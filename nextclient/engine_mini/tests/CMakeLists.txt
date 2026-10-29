@@ -60,6 +60,7 @@ add_executable(${TARGET_NAME}
         ResourceDescriptorTests.cpp
         PreviewModelBridgeTests.cpp
         StudioModelCacheTests.cpp
+        VoiceChannelTests.cpp
         StudioModelTestFiles.cpp
         StudioPreviewContextTests.cpp
         CmdCheckerTests.cpp

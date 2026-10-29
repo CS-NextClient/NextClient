@@ -130,3 +130,20 @@ void S_UnloadSounds(const std::unordered_set<std::string>& names)
         sfx->name[0] = '\0';
     }
 }
+
+void S_MoveVoiceChannels(std::span<goldsrc::channel_t> channels, int old_viewentity, int new_viewentity)
+{
+    if (old_viewentity == new_viewentity)
+    {
+        return;
+    }
+
+    for (goldsrc::channel_t& channel : channels)
+    {
+        // The engine reserves the '?' sound name prefix for network voice data.
+        if (channel.entnum == old_viewentity && channel.sfx != nullptr && channel.sfx->name[0] == '?')
+        {
+            channel.entnum = new_viewentity;
+        }
+    }
+}

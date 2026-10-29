@@ -461,6 +461,8 @@ static void OnGameInitializing(void* mainwindow, HDC* pmaindc, HGLRC* pbaseRC, c
     v.Assign(p_key_dest, GET_VARIABLE_NAME(p_key_dest), eng()->key_dest);
     v.Assign(p_known_sfx, GET_VARIABLE_NAME(p_known_sfx), eng()->known_sfx);
     v.Assign(p_num_sfx, GET_VARIABLE_NAME(p_num_sfx), eng()->num_sfx);
+    v.Validate(eng()->channels, "channels");
+    v.Validate(eng()->total_channels, "total_channels");
     v.Assign(p_gHostSpawnCount, GET_VARIABLE_NAME(p_gHostSpawnCount), eng()->gHostSpawnCount);
     v.Assign(p_net_local_adr, GET_VARIABLE_NAME(p_net_local_adr), eng()->net_local_adr);
     v.Assign(p_ip_sockets, GET_VARIABLE_NAME(p_ip_sockets), eng()->ip_sockets);
@@ -608,6 +610,17 @@ static void OnGameInitializing(void* mainwindow, HDC* pmaindc, HGLRC* pbaseRC, c
 
         CL_HTTPSetDownloadUrl(url);
         next->Invoke();
+    });
+
+    g_Unsubs.emplace_back(eng()->SVC_SetView |= [engine_data = eng()](const auto& next) {
+        int old_viewentity = cl->viewentity;
+        next->Invoke();
+
+        S_MoveVoiceChannels(
+            {*engine_data->channels, static_cast<std::size_t>(*engine_data->total_channels)},
+            old_viewentity,
+            cl->viewentity
+        );
     });
 
     g_Unsubs.emplace_back(eng()->CL_HTTPCancel_f += []() {
