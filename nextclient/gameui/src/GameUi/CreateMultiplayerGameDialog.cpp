@@ -19,10 +19,15 @@
 //extern CTaskbar *g_pTaskbar;
 
 #include <vgui/ILocalize.h>
+#include <vgui/ISystem.h>
+#include <vgui/MouseCode.h>
+#include <vgui_controls/Controls.h>
+#include <vgui_controls/Menu.h>
 
 #include "FileSystem.h"
 #include <KeyValues.h>
 #include <goldsrc/client_api.h>
+#include "GameUi/Controls/cvar_context_menu.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -30,12 +35,19 @@
 // CS
 #include <vgui_controls/RadioButton.h>
 
+namespace
+{
+    constexpr char kMapSearchConfig[] = "CreateMultiplayerGameServerPage";
+    constexpr char kMapPrefixSearchKey[] = "MapPrefixSearch";
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Constructor
 //-----------------------------------------------------------------------------
 CCreateMultiplayerGameDialog::CCreateMultiplayerGameDialog(vgui2::Panel *parent) : PropertyDialog(parent, "CreateMultiplayerGameDialog")
 {
     SetSize(348, 460);
+    SetHandleRightMousePressFromChildren(true);
 
     m_bBotsEnabled = false;
     if (1/*!stricmp( ModInfo().GetGameDescription(), "Condition Zero" )*/)
@@ -49,6 +61,9 @@ CCreateMultiplayerGameDialog::CCreateMultiplayerGameDialog(vgui2::Panel *parent)
     SetOKButtonText("#GameUI_Start");
 
     m_pServerPage = new CCreateMultiplayerGameServerPage(this, "ServerPage");
+    KeyValues* config = vgui2::system()->GetUserConfigFileData(kMapSearchConfig, 0);
+    m_pServerPage->SetMapPrefixSearchEnabled(config && config->GetBool(kMapPrefixSearchKey, false));
+
     m_pGameplayPage = new CCreateMultiplayerGameGameplayPage(this, "GameplayPage");
     m_pBotPage = NULL;
 
@@ -164,14 +179,89 @@ void CCreateMultiplayerGameDialog::Activate()
 
 void CCreateMultiplayerGameDialog::OnKeyCodeTyped(vgui2::KeyCode code)
 {
+    // The menu forwards Enter if it has no highlighted item.
+    if (code == vgui2::KEY_ENTER && map_search_menu_
+        && (map_search_menu_->IsVisible() || map_search_menu_->HasFocus()))
+    {
+        return;
+    }
+
     if (!GameUI().IsInLevel() && code == vgui2::KEY_ESCAPE)
     {
         Close();
+    }
+    else if (code == vgui2::KEY_APP)
+    {
+        ShowMapSearchMenu(false);
     }
     else
     {
         BaseClass::OnKeyCodeTyped(code);
     }
+}
+
+void CCreateMultiplayerGameDialog::OnMousePressed(vgui2::MouseCode code)
+{
+    if (code == vgui2::MOUSE_RIGHT)
+    {
+        open_map_search_menu_ = true;
+        return;
+    }
+
+    BaseClass::OnMousePressed(code);
+}
+
+void CCreateMultiplayerGameDialog::OnThink()
+{
+    BaseClass::OnThink();
+
+    if (open_map_search_menu_)
+    {
+        // Dispatch the old popup's focus-loss message before reopening it.
+        open_map_search_menu_ = false;
+        if (IsVisible())
+        {
+            ShowMapSearchMenu(true);
+        }
+    }
+}
+
+void CCreateMultiplayerGameDialog::ShowMapSearchMenu(bool at_cursor)
+{
+    if (!map_search_menu_)
+    {
+        map_search_menu_ = new vgui2::Menu(this, "MapSearchSettings");
+        ContextMenu_AddHeader(*map_search_menu_, "#GameUI_MapSearchMenuTitle");
+        map_prefix_search_item_id_ = map_search_menu_->AddCheckableMenuItem(
+            "#GameUI_MapPrefixSearch", new KeyValues("ToggleMapPrefixSearch"), this);
+    }
+
+    map_search_menu_->SetMenuItemChecked(map_prefix_search_item_id_, m_pServerPage->IsMapPrefixSearchEnabled());
+
+    if (at_cursor)
+    {
+        vgui2::Menu::PlaceContextMenu(this, map_search_menu_);
+    }
+    else
+    {
+        map_search_menu_->InvalidateLayout(true);
+        map_search_menu_->PositionRelativeToPanel(this, vgui2::Menu::DOWN, 0, true);
+    }
+}
+
+void CCreateMultiplayerGameDialog::OnToggleMapPrefixSearch()
+{
+    bool enabled = !m_pServerPage->IsMapPrefixSearchEnabled();
+    m_pServerPage->SetMapPrefixSearchEnabled(enabled);
+
+    KeyValues* config = vgui2::system()->GetUserConfigFileData(kMapSearchConfig, 0);
+    if (config)
+    {
+        config->SetBool(kMapPrefixSearchKey, enabled);
+        vgui2::system()->SaveUserConfigFile();
+    }
+
+    RequestFocus();
 }
 
 void CCreateMultiplayerGameDialog::ApplyMultiplayerGameSettings()
@@ -333,5 +423,11 @@ bool CCreateMultiplayerGameDialog::OnOK(bool applyOnly)
 //-----------------------------------------------------------------------------
 void CCreateMultiplayerGameDialog::OnClose()
 {
+    open_map_search_menu_ = false;
+    if (map_search_menu_)
+    {
+        map_search_menu_->SetVisible(false);
+    }
+
     BaseClass::OnClose();
 }

@@ -7,6 +7,8 @@
 
 #include "CreateMultiplayerGameServerPage.h"
 
+#include <cwchar>
+
 #include <KeyValues.h>
 #include <vgui_controls/ComboBox.h>
 #include <vgui_controls/RadioButton.h>
@@ -20,6 +22,96 @@
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
+
+namespace
+{
+    constexpr int kVisibleMapRows = 12;
+}
+
+void CCreateMultiplayerGameServerPage::OnThink()
+{
+    BaseClass::OnThink();
+
+    vgui2::Menu* menu = m_pMapList->GetMenu();
+    bool menu_visible = menu->IsVisible();
+    bool visibility_changed = menu_visible != map_menu_visible_;
+    map_menu_visible_ = menu_visible;
+
+    if (menu_visible || visibility_changed)
+    {
+        int item_id = menu->GetActiveItem();
+        if (menu->IsValidMenuID(item_id))
+        {
+            wchar_t name[256] = {};
+            menu->GetItemText(item_id, name, sizeof(name) - sizeof(name[0]));
+
+            wchar_t display[256];
+            m_pMapList->GetText(display, sizeof(display));
+            if (std::wcscmp(display, name) != 0)
+            {
+                // ComboBox::OnSetText closes the dropdown.
+                m_pMapList->SetText(name);
+            }
+        }
+    }
+
+    if (!m_pMapList->HasFocus() && !menu->HasFocus())
+    {
+        ResetMapSearchPrefix();
+        return;
+    }
+
+    const wchar_t* prefix = menu->GetTypeAheadPrefix();
+    bool show_prefix = prefix[0] != L'\0';
+    if (show_prefix)
+    {
+        wchar_t display[256];
+        map_search_prefix_->GetText(display, sizeof(display));
+        if (std::wcscmp(display, prefix) != 0)
+        {
+            map_search_prefix_->SetText(prefix);
+        }
+    }
+
+    if (map_search_prefix_->IsVisible() != show_prefix)
+    {
+        map_search_prefix_->SetVisible(show_prefix);
+    }
+}
+
+void CCreateMultiplayerGameServerPage::OnPageHide()
+{
+    ResetMapSearchPrefix();
+    BaseClass::OnPageHide();
+}
+
+void CCreateMultiplayerGameServerPage::OnKeyCodePressed(vgui2::KeyCode code)
+{
+    if (code == vgui2::KEY_APP && m_pMapList->HasFocus())
+    {
+        OnKeyCodeTyped(code);
+        return;
+    }
+
+    BaseClass::OnKeyCodePressed(code);
+}
+
+bool CCreateMultiplayerGameServerPage::IsMapPrefixSearchEnabled() const
+{
+    return m_pMapList->GetMenu()->GetTypeAheadMode() == vgui2::Menu::TYPE_AHEAD_MODE;
+}
+
+void CCreateMultiplayerGameServerPage::SetMapPrefixSearchEnabled(bool enabled)
+{
+    m_pMapList->GetMenu()->SetTypeAheadMode(enabled ? vgui2::Menu::TYPE_AHEAD_MODE : vgui2::Menu::COMPAT_MODE);
+    ResetMapSearchPrefix();
+}
+
+void CCreateMultiplayerGameServerPage::ResetMapSearchPrefix()
+{
+    m_pMapList->GetMenu()->ResetTypeAhead();
+    map_search_prefix_->SetVisible(false);
+}
 
 #define RANDOM_MAP "< Random Map >"
 
@@ -45,7 +137,10 @@ CCreateMultiplayerGameServerPage::CCreateMultiplayerGameServerPage(vgui2::Panel 
 //	szHostName[sizeof( szHostName ) - 1] = '\0';
 
     // we can use this if we decide we want to put "listen server" at the end of the game name
-    m_pMapList = new vgui2::ComboBox(this, "MapList", 12, false);
+    m_pMapList = new vgui2::ComboBox(this, "MapList", kVisibleMapRows, false);
+    map_search_prefix_ = new vgui2::Label(this, "MapSearchPrefix", "");
+    map_search_prefix_->SetMouseInputEnabled(false);
+    map_search_prefix_->SetKeyBoardInputEnabled(false);
 
     m_pBotQuotaCombo = new vgui2::TextEntry( this, "BotQuotaCombo" );
     m_pEnableTutorCheck = new CCvarToggleCheckButton( this, "CheckButtonTutor", "#CStrike_Tutor_Enabled", "tutor_enable" );
@@ -213,6 +308,7 @@ void CCreateMultiplayerGameServerPage::LoadMapList()
 {
     // clear the current list (if any)
     m_MapNames.RemoveAll();
+    ResetMapSearchPrefix();
     m_pMapList->DeleteAllItems();
 
     // add special "name" to represent loading a randomly selected map

@@ -14,20 +14,12 @@
 
 namespace
 {
-    // The cvar name in bold; picking it copies the name to the clipboard.
-    class CvarNameMenuItem : public vgui2::MenuItem
+    class BoldMenuItem : public vgui2::MenuItem
     {
-        DECLARE_CLASS_SIMPLE(CvarNameMenuItem, vgui2::MenuItem);
-
-    private:
-        std::string cvar_name_;
+        DECLARE_CLASS_SIMPLE(BoldMenuItem, vgui2::MenuItem);
 
     public:
-        CvarNameMenuItem(vgui2::Menu* parent, const wchar_t* text, const char* cvar_name) :
-            BaseClass(parent, "CvarName", text),
-            cvar_name_(cvar_name)
-        {
-        }
+        using BaseClass::BaseClass;
 
         void ApplySchemeSettings(vgui2::IScheme* scheme) override
         {
@@ -39,6 +31,21 @@ namespace
                 SetFont(bold);
             }
         }
+    };
+
+    class CvarNameMenuItem : public BoldMenuItem
+    {
+        DECLARE_CLASS_SIMPLE(CvarNameMenuItem, BoldMenuItem);
+
+    private:
+        std::string cvar_name_;
+
+    public:
+        CvarNameMenuItem(vgui2::Menu* parent, const wchar_t* text, const char* cvar_name) :
+            BaseClass(parent, "CvarName", text),
+            cvar_name_(cvar_name)
+        {
+        }
 
         void FireActionSignal() override
         {
@@ -47,6 +54,12 @@ namespace
             BaseClass::FireActionSignal();
         }
     };
+}
+
+void ContextMenu_AddHeader(vgui2::Menu& menu, const char* title)
+{
+    menu.AddMenuItem(new BoldMenuItem(&menu, "ContextMenuHeader", title));
+    menu.AddSeparator();
 }
 
 bool CvarContextMenu_Show(vgui2::Panel* host, vgui2::Menu*& menu, const char* cvar_name, bool with_reset)

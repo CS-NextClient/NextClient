@@ -19,6 +19,18 @@
 		"NumericInputOnly"		"0"
 		"unicode"		"0"
 	}
+	"MapSearchPrefix"
+	{
+		"ControlName"		"Label"
+		"fieldName"		"MapSearchPrefix"
+		"xpos"		"66"
+		"ypos"		"6"
+		"wide"		"242"
+		"tall"		"18"
+		"visible"		"0"
+		"textAlignment"		"west"
+		"brighttext"		"1"
+	}
 	"BotQuotaCombo"
 	{
 		"ControlName"		"TextEntry"
