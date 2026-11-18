@@ -19,9 +19,9 @@ namespace nitroapi
     public:
         explicit NitroApiHelper(NitroApiInterface* nitro_api) : nitro_api_(nitro_api) { }
 
-        virtual ~NitroApiHelper() {
-            for (auto& unsubscriber : unsubscribers_)
-                unsubscriber->Unsubscribe();
+        virtual ~NitroApiHelper()
+        {
+            UnsubscribeAll();
         }
 
         void DeferUnsub(std::shared_ptr<Unsubscriber> unsubscriber) {
@@ -82,5 +82,15 @@ namespace nitroapi
 
         template<class... TArgs>
         char* Con_DPrintf(const char* format, TArgs&&... args) { return eng()->Con_DPrintf.GetFunc()(format, std::forward<TArgs>(args)...); };
+
+    protected:
+        void UnsubscribeAll()
+        {
+            for (const std::shared_ptr<Unsubscriber>& unsubscriber : unsubscribers_)
+            {
+                unsubscriber->Unsubscribe();
+            }
+            unsubscribers_.clear();
+        }
     };
 }

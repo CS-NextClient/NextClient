@@ -274,12 +274,12 @@
     {
       "name": "CHudAmmo",
       "header": "goldsrc/cstrike/hud_elements.h",
-      "completeness": "prefix"
+      "completeness": "complete"
     },
     {
       "name": "CHudAmmoSecondary",
       "header": "goldsrc/cstrike/hud_elements.h",
-      "completeness": "prefix"
+      "completeness": "complete"
     },
     {
       "name": "CHudStatusBar",
@@ -318,7 +318,8 @@
     },
     {
       "name": "CHudBattery",
-      "header": "goldsrc/cstrike/hud_elements.h"
+      "header": "goldsrc/cstrike/hud_elements.h",
+      "completeness": "complete"
     },
     {
       "name": "CHudFlashlight",
@@ -330,7 +331,8 @@
     },
     {
       "name": "CHudAccountBalance",
-      "header": "goldsrc/cstrike/hud_elements.h"
+      "header": "goldsrc/cstrike/hud_elements.h",
+      "completeness": "complete"
     },
     {
       "name": "CHudNightVision",

@@ -60,6 +60,7 @@ namespace nitroapi
         RegisterStudioMethod<StaticHookId::CStudioModelRenderer__StudioSaveBones>(&studio_animation_.StudioSaveBones);
         RegisterStudioMethod<StaticHookId::CStudioModelRenderer__StudioMergeBones>(&studio_animation_.StudioMergeBones);
 
+        RegisterVar(&client_data_->hud_weapons, "gWR");
         RegisterVar(&client_data_->g_iShotsFired, "g_iShotsFired");
         RegisterVar(&client_data_->g_PlayerExtraInfo, "g_PlayerExtraInfo");
         RegisterVar(&client_data_->gEngfuncs, "gEngfuncs");
@@ -124,6 +125,9 @@ namespace nitroapi
 
         if (IsWindows())
         {
+            RegisterFuncThiscall<StaticHookId::CHudBattery__Draw>(&client_data_->CHudBattery__Draw);
+            RegisterFuncThiscall<StaticHookId::CHudAccountBalance__Draw>(&client_data_->CHudAccountBalance__Draw);
+            RegisterFuncThiscall<StaticHookId::CHudAmmo__Draw>(&client_data_->CHudAmmo__Draw);
             RegisterFuncThiscall<StaticHookId::CHudAmmo__DrawCrosshair>(&client_data_->CHudAmmo__DrawCrosshair);
             RegisterFuncThiscall<StaticHookId::CHudHealth__Draw>(&client_data_->CHudHealth__Draw);
             RegisterFuncThiscall<StaticHookId::CHudHealth__DrawRadar>(&client_data_->CHudHealth__DrawRadar);
@@ -137,6 +141,9 @@ namespace nitroapi
         }
         else
         {
+            RegisterFuncCdecl<StaticHookId::CHudBattery__Draw>(&client_data_->CHudBattery__Draw);
+            RegisterFuncCdecl<StaticHookId::CHudAccountBalance__Draw>(&client_data_->CHudAccountBalance__Draw);
+            RegisterFuncCdecl<StaticHookId::CHudAmmo__Draw>(&client_data_->CHudAmmo__Draw);
             RegisterFuncCdecl<StaticHookId::CHudAmmo__DrawCrosshair>(&client_data_->CHudAmmo__DrawCrosshair);
             RegisterFuncCdecl<StaticHookId::CHudHealth__Draw>(&client_data_->CHudHealth__Draw);
             RegisterFuncCdecl<StaticHookId::CHudHealth__DrawRadar>(&client_data_->CHudHealth__DrawRadar);
@@ -209,7 +216,7 @@ namespace nitroapi
         client_data_->gHUD->m_Health = (goldsrc::cstrike::CHudHealth*)(hud + HudOffset(0x1F4, 0x1F0));
         client_data_->gHUD->m_Spectator = (goldsrc::cstrike::CHudSpectator*)(hud + HudOffset(0x358, 0x350));
         //        client_data_->gHUD->m_Geiger = (goldsrc::cstrike::CHudGeiger*)(hud + 0x1AC0);
-        //        client_data_->gHUD->m_Battery = (goldsrc::cstrike::CHudBattery*)(hud + 0x1AD8);
+        client_data_->gHUD->m_Battery = reinterpret_cast<goldsrc::cstrike::CHudBattery*>(hud + HudOffset(0x1AD8, 0x1AD0));
         //        client_data_->gHUD->m_Train = (goldsrc::cstrike::CHudTrain*)(hud + 0x1B08);
         //        client_data_->gHUD->m_Flash = (goldsrc::cstrike::CHudFlashlight*)(hud + 0x1B24);
         //        client_data_->gHUD->m_Message = (goldsrc::cstrike::CHudMessage*)(hud + 0x1B64);
@@ -217,10 +224,10 @@ namespace nitroapi
         //        client_data_->gHUD->m_DeathNotice = (goldsrc::cstrike::CHudDeathNotice*)(hud + 0x3E08);
         //        client_data_->gHUD->m_SayText = (goldsrc::cstrike::CHudSayText*)(hud + 0x3E30);
         //        client_data_->gHUD->m_Menu = (goldsrc::cstrike::CHudMenu*)(hud + 0x3E4C);
-        //        client_data_->gHUD->m_AmmoSecondary = (goldsrc::cstrike::CHudAmmoSecondary*)(hud + 0x3E70);
+        client_data_->gHUD->m_AmmoSecondary = reinterpret_cast<goldsrc::cstrike::CHudAmmoSecondary*>(hud + HudOffset(0x3E70, 0x5E68));
         //        client_data_->gHUD->m_TextMessage = (goldsrc::cstrike::CHudTextMessage*)(hud + 0x5E98); // UNVERIFIED
         //        client_data_->gHUD->m_StatusIcons = (goldsrc::cstrike::CHudStatusIcons*)(hud + 0x3E9C);
-        //        client_data_->gHUD->m_accountBalance = (goldsrc::cstrike::CHudAccountBalance*)(hud + 0x3EB0);
+        client_data_->gHUD->m_accountBalance = reinterpret_cast<goldsrc::cstrike::CHudAccountBalance*>(hud + HudOffset(0x3FA0, 0x5F98));
         //        client_data_->gHUD->m_roundTimer = (goldsrc::cstrike::CHudRoundTimer*)(hud + 0x3FA0);
         //        client_data_->gHUD->m_progressBar = (goldsrc::cstrike::CHudProgressBar*)(hud + 0x3FDC);
         client_data_->gHUD->m_NightVision = (goldsrc::cstrike::CHudNightVision*)(hud + HudOffset(0x4048, 0x6040));
@@ -228,7 +235,7 @@ namespace nitroapi
         //        client_data_->gHUD->m_scenarioStatus = (goldsrc::cstrike::CHudScenarioStatus*)(hud + 0x4068);
         //        client_data_->gHUD->m_sniperScope = (goldsrc::cstrike::CHudSniperScope*)(hud + 0x40DC);
         client_data_->gHUD->m_VGUI2Print = (goldsrc::cstrike::CHudVGUI2Print*)(hud + HudOffset(0x4104, 0x60FC));
-        //        client_data_->gHUD->m_scrinfo = (goldsrc::SCREENINFO*)(hud + 0x6930); // UNVERIFIED
+        client_data_->gHUD->m_scrinfo = reinterpret_cast<goldsrc::SCREENINFO*>(hud + HudOffset(0x4534, 0x692C));
 
         if (StudioAnimation_IsResolved(studio_animation_))
         {

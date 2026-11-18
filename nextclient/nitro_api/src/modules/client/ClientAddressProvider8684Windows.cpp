@@ -64,6 +64,9 @@ namespace nitroapi
         {StaticHookId::HUD_DirectorMessage, SearchConfig("HUD_DirectorMessage", SearchType::ExportFunc)},
         {StaticHookId::HUD_GetStudioModelInterface, SearchConfig("HUD_GetStudioModelInterface", SearchType::ExportFunc)},
 
+        {StaticHookId::CHudBattery__Draw, SearchConfig(0x442D0)},
+        {StaticHookId::CHudAccountBalance__Draw, SearchConfig(0x43340)},
+        {StaticHookId::CHudAmmo__Draw, SearchConfig(0x41DF0)},
         {StaticHookId::CHudAmmo__DrawCrosshair, SearchConfig(0x426C0)},
         {StaticHookId::CHudHealth__Draw, SearchConfig(0x4B410)},
         {StaticHookId::CHudHealth__DrawRadar, SearchConfig(0x4CAF0)},
@@ -87,6 +90,7 @@ namespace nitroapi
         {"cl_righthand", SearchConfig(0x13dbc0)},
         {"g_bHoldingShield", SearchConfig(0x100110)},
         {"isCZ", SearchConfig(0xeb694)},
+        {"gWR", SearchConfig(0x11E7C0)},
         {"gHUD", SearchConfig(0x121530)},
         {"g_iShotsFired", SearchConfig(0x1213A4)},
         {"g_PlayerExtraInfo", SearchConfig(0x12F420)},

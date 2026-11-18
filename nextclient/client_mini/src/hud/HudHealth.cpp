@@ -10,8 +10,8 @@
 #include <goldsrc/cstrike/hud_elements.h>
 
 #include "DrawUtils.h"
+#include "hud/vitals.h"
 
-constexpr int MAX_HEALTH_TO_RENDER = 99999999;
 constexpr int MAX_HEALTH_DIGITS_TO_RENDER = 8;
 
 HudHealth::HudHealth(nitroapi::NitroApiInterface* nitro_api)
@@ -33,13 +33,13 @@ void HudHealth::Draw(float flTime) {
     if (m_fPlayerDead || ~m_iWeaponBits & (1 << (goldsrc::cstrike::WEAPON_SUIT))) 
 		return;
 
-	int health = std::min(m_iHealth, MAX_HEALTH_TO_RENDER);
+	int health = std::min(m_iHealth, vitals::kMaxAmount);
 
 	int width, height;
 	GetScreenResolution(width, height);
 
-    int x = 10;
-    int y = height - 15 - m_iFontHeight;
+    int x = vitals::kHealthX;
+    int y = vitals::HealthY(height, m_iFontHeight);
 
     int a;
     ncl_math::Color color;
@@ -66,7 +66,7 @@ void HudHealth::Draw(float flTime) {
     SPR_Set(gHUD()->GetSprite(sprite_cross_handle_), color.r, color.g, color.b);
     SPR_DrawAdditive(0, x, y + abs(m_iFontHeight - sprite_cross_height_) / 2, &gHUD()->GetSpriteRect(sprite_cross_handle_));
 
-    x += sprite_cross_width_ + 2;
+    x += sprite_cross_width_ + vitals::kHealthIconSpacing;
     DrawUtils::DrawHudNumber(x, y, health, color, MAX_HEALTH_DIGITS_TO_RENDER, FALSE);
 }
 

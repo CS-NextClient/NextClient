@@ -22028,6 +22028,173 @@
       "used": true,
       "required": "by_value"
     },
+    "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:358:7": {
+      "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:358:7",
+      "file": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h",
+      "tag": "class",
+      "name": "CHudBattery",
+      "typedef_name": null,
+      "pack": null,
+      "bases": [
+        {
+          "type": "CHudBase",
+          "desugared": null,
+          "access": "public",
+          "virtual": false
+        }
+      ],
+      "fields": [
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:372:6",
+          "name": "m_HUD_suit_empty",
+          "type": "int",
+          "desugared": null,
+          "bits": null,
+          "access": "public",
+          "offset": 20,
+          "bit_range": null
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:373:6",
+          "name": "m_HUD_suit_full",
+          "type": "int",
+          "desugared": null,
+          "bits": null,
+          "access": "public",
+          "offset": 24,
+          "bit_range": null
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:374:6",
+          "name": "m_HUD_suithelmet_empty",
+          "type": "int",
+          "desugared": null,
+          "bits": null,
+          "access": "public",
+          "offset": 28,
+          "bit_range": null
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:375:6",
+          "name": "m_HUD_suithelmet_full",
+          "type": "int",
+          "desugared": null,
+          "bits": null,
+          "access": "public",
+          "offset": 32,
+          "bit_range": null
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:376:6",
+          "name": "m_iBat",
+          "type": "int",
+          "desugared": null,
+          "bits": null,
+          "access": "public",
+          "offset": 36,
+          "bit_range": null
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:377:8",
+          "name": "m_fFade",
+          "type": "float",
+          "desugared": null,
+          "bits": null,
+          "access": "public",
+          "offset": 40,
+          "bit_range": null
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:378:6",
+          "name": "m_iArmorType",
+          "type": "int",
+          "desugared": null,
+          "bits": null,
+          "access": "public",
+          "offset": 44,
+          "bit_range": null
+        }
+      ],
+      "methods": [
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:361:14",
+          "name": "Init",
+          "type": "int () __attribute__((thiscall))",
+          "qualifiers": [
+            "virtual"
+          ],
+          "access": "public"
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:362:14",
+          "name": "VidInit",
+          "type": "int () __attribute__((thiscall))",
+          "qualifiers": [
+            "virtual"
+          ],
+          "access": "public"
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:363:14",
+          "name": "Draw",
+          "type": "int (float) __attribute__((thiscall))",
+          "qualifiers": [
+            "virtual"
+          ],
+          "access": "public"
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:40:2:MsgFunc_Battery",
+          "name": "MsgFunc_Battery",
+          "type": "int (const char *, int, void *) __attribute__((thiscall))",
+          "qualifiers": [],
+          "access": "public"
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:40:2:MsgFunc_ArmorType",
+          "name": "MsgFunc_ArmorType",
+          "type": "int (const char *, int, void *) __attribute__((thiscall))",
+          "qualifiers": [],
+          "access": "public"
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:368:6",
+          "name": "GetArmorPercent",
+          "type": "int () __attribute__((thiscall)) const",
+          "qualifiers": [],
+          "access": "public"
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:369:7",
+          "name": "HasHelmet",
+          "type": "bool () __attribute__((thiscall)) const",
+          "qualifiers": [],
+          "access": "public"
+        }
+      ],
+      "nested": [],
+      "enums": [],
+      "typedefs": [],
+      "variables": [],
+      "scope": "",
+      "layout": {
+        "size": 48,
+        "align": 4,
+        "bases": [
+          {
+            "offset": 0,
+            "type": "class CHudBase",
+            "virtual": false,
+            "primary": true
+          }
+        ],
+        "pointers": []
+      },
+      "used_fields": [],
+      "used_methods": [],
+      "used": true,
+      "required": "by_value"
+    },
     "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:433:7": {
       "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:433:7",
       "file": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h",
@@ -22608,6 +22775,205 @@
       "scope": "",
       "layout": {
         "size": 240,
+        "align": 4,
+        "bases": [
+          {
+            "offset": 0,
+            "type": "class CHudBase",
+            "virtual": false,
+            "primary": true
+          }
+        ],
+        "pointers": []
+      },
+      "used_fields": [],
+      "used_methods": [],
+      "used": true,
+      "required": "by_value"
+    },
+    "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:521:7": {
+      "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:521:7",
+      "file": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h",
+      "tag": "class",
+      "name": "CHudAccountBalance",
+      "typedef_name": null,
+      "pack": null,
+      "bases": [
+        {
+          "type": "CHudBase",
+          "desugared": null,
+          "access": "public",
+          "virtual": false
+        }
+      ],
+      "fields": [
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:532:6",
+          "name": "m_iAccount",
+          "type": "int",
+          "desugared": null,
+          "bits": null,
+          "access": "public",
+          "offset": 20,
+          "bit_range": null
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:536:6",
+          "name": "m_HUD_dollar",
+          "type": "int",
+          "desugared": null,
+          "bits": null,
+          "access": "public",
+          "offset": 24,
+          "bit_range": null
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:537:6",
+          "name": "m_HUD_minus",
+          "type": "int",
+          "desugared": null,
+          "bits": null,
+          "access": "public",
+          "offset": 28,
+          "bit_range": null
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:538:6",
+          "name": "m_HUD_plus",
+          "type": "int",
+          "desugared": null,
+          "bits": null,
+          "access": "public",
+          "offset": 32,
+          "bit_range": null
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:539:6",
+          "name": "m_iAccountDelta",
+          "type": "int",
+          "desugared": null,
+          "bits": null,
+          "access": "public",
+          "offset": 36,
+          "bit_range": null
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:540:8",
+          "name": "m_fFade",
+          "type": "float",
+          "desugared": null,
+          "bits": null,
+          "access": "public",
+          "offset": 40,
+          "bit_range": null
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:541:8",
+          "name": "m_fFadeFast",
+          "type": "float",
+          "desugared": null,
+          "bits": null,
+          "access": "public",
+          "offset": 44,
+          "bit_range": null
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:542:6",
+          "name": "m_bShowDelta",
+          "type": "int",
+          "desugared": null,
+          "bits": null,
+          "access": "public",
+          "offset": 48,
+          "bit_range": null
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:543:6",
+          "name": "m_iBlinkCount",
+          "type": "int",
+          "desugared": null,
+          "bits": null,
+          "access": "public",
+          "offset": 52,
+          "bit_range": null
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:544:8",
+          "name": "m_fBlinkTime",
+          "type": "float",
+          "desugared": null,
+          "bits": null,
+          "access": "public",
+          "offset": 56,
+          "bit_range": null
+        }
+      ],
+      "methods": [
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:524:14",
+          "name": "Init",
+          "type": "int () __attribute__((thiscall))",
+          "qualifiers": [
+            "virtual"
+          ],
+          "access": "public"
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:525:14",
+          "name": "VidInit",
+          "type": "int () __attribute__((thiscall))",
+          "qualifiers": [
+            "virtual"
+          ],
+          "access": "public"
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:526:14",
+          "name": "Draw",
+          "type": "int (float) __attribute__((thiscall))",
+          "qualifiers": [
+            "virtual"
+          ],
+          "access": "public"
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:527:15",
+          "name": "Reset",
+          "type": "void () __attribute__((thiscall))",
+          "qualifiers": [
+            "virtual"
+          ],
+          "access": "public"
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:40:2:MsgFunc_Money",
+          "name": "MsgFunc_Money",
+          "type": "int (const char *, int, void *) __attribute__((thiscall))",
+          "qualifiers": [],
+          "access": "public"
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:40:2:MsgFunc_BlinkAcct",
+          "name": "MsgFunc_BlinkAcct",
+          "type": "int (const char *, int, void *) __attribute__((thiscall))",
+          "qualifiers": [],
+          "access": "public"
+        },
+        {
+          "key": "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:533:6",
+          "name": "GetBalance",
+          "type": "int () __attribute__((thiscall)) const",
+          "qualifiers": [],
+          "access": "public"
+        }
+      ],
+      "nested": [],
+      "enums": [],
+      "typedefs": [],
+      "variables": [],
+      "scope": "",
+      "layout": {
+        "size": 60,
         "align": 4,
         "bases": [
           {
@@ -25744,6 +26110,17 @@
       "stock_full_size": 116,
       "effective_pack": null
     },
+    "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:358:7": {
+      "source": "client",
+      "die": "11bdc9",
+      "original_probe_id": "gcc:hud-vitals-account",
+      "compiler_probe_id": "gcc:hud-vitals-account",
+      "independent_check_id": "clang:hud-vitals-account",
+      "full_field_count": 7,
+      "original_full_size": 48,
+      "stock_full_size": 48,
+      "effective_pack": null
+    },
     "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:433:7": {
       "source": "client",
       "die": "cb53a",
@@ -25786,6 +26163,17 @@
       "full_field_count": 7,
       "original_full_size": 52,
       "stock_full_size": 52,
+      "effective_pack": null
+    },
+    "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:521:7": {
+      "source": "client",
+      "die": "1029a4",
+      "original_probe_id": "gcc:hud-vitals-account",
+      "compiler_probe_id": "gcc:hud-vitals-account",
+      "independent_check_id": "clang:hud-vitals-account",
+      "full_field_count": 10,
+      "original_full_size": 60,
+      "stock_full_size": 60,
       "effective_pack": null
     },
     "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:547:7": {
@@ -26185,12 +26573,12 @@
   },
   "self_check": {
     "completed": true,
-    "asserted": 3103,
+    "asserted": 3145,
     "failed": 0,
     "unresolvable": 0,
     "other_errors": 0,
-    "required_records": 122,
-    "verified_records": 122,
+    "required_records": 124,
+    "verified_records": 124,
     "missing_records": [],
     "full_fields_measured": 1877,
     "base_offsets_measured": 8,
@@ -31336,6 +31724,41 @@
           "dep/NclNitroApi/dep/ncl-hl1-source-sdk/engine/APIProxy.h:363:16",
           "dep/NclNitroApi/dep/ncl-hl1-source-sdk/engine/APIProxy.h:621:9",
           "dep/NclNitroApi/dep/ncl-hl1-source-sdk/engine/eiface.h:106:16"
+        ]
+      },
+      "gcc:hud-vitals-account": {
+        "completed": true,
+        "compile_exit": 0,
+        "records": [
+          "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:358:7",
+          "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:521:7"
+        ],
+        "measured": 21,
+        "command": [
+          "g++",
+          "-m32",
+          "-std=c++17",
+          "-Wno-invalid-offsetof",
+          "-fsyntax-only",
+          ".superpowers/issue-148/hud-layout-probe.cpp"
+        ]
+      },
+      "clang:hud-vitals-account": {
+        "completed": true,
+        "compile_exit": 0,
+        "records": [
+          "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:358:7",
+          "dep/NclNitroApi/include/nitroapi/modules/client/cl_dll/hud.h:521:7"
+        ],
+        "measured": 21,
+        "command": [
+          "clang++",
+          "-target",
+          "i686-linux-gnu",
+          "-std=c++17",
+          "-Wno-invalid-offsetof",
+          "-fsyntax-only",
+          ".superpowers/issue-148/hud-layout-probe.cpp"
         ]
       }
     }

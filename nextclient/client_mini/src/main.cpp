@@ -261,6 +261,8 @@ static void UserMsg_CurWeaponPost(const char* name, int size, void* data, int re
     {
         g_CurrentWeaponId = weaponId;
     }
+
+    g_GameHud->get_ammo().UpdateContext();
 }
 
 static void UserMsg_InitHUDPost(const char* name, int size, void* data, int result)
@@ -332,6 +334,7 @@ static void HUD_ProcessPlayerStateHandler(goldsrc::entity_state_t* dst, const go
     {
         g_iUser1 = src->iuser1;
         g_iUser2 = src->iuser2;
+        g_GameHud->get_ammo().UpdateContext();
     }
 
     next->Invoke(dst, src);

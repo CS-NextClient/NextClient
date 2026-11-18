@@ -191,5 +191,10 @@ namespace nitroapi
         NitroFunctionVoid<goldsrc::cstrike::CHudVGUI2Print* const, const wchar_t*, int*, int*> CHudVGUI2Print__GetStringSize;
 
         StudioAnimationData* studio_animation{};
+
+        NitroFunction<int, goldsrc::cstrike::CHudAmmo*, float> CHudAmmo__Draw;
+        goldsrc::cstrike::WEAPON* hud_weapons{}; // gWR starts with rgWeapons[32].
+        NitroFunction<int, goldsrc::cstrike::CHudBattery*, float> CHudBattery__Draw;
+        NitroFunction<int, goldsrc::cstrike::CHudAccountBalance*, float> CHudAccountBalance__Draw;
     };
 } // namespace nitroapi

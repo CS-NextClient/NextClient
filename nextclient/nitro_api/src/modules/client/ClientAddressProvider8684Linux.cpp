@@ -82,6 +82,9 @@ namespace nitroapi
         {StaticHookId::HUD_DirectorMessage, SearchConfig("HUD_DirectorMessage", SearchType::ExportFunc)},
         {StaticHookId::HUD_GetStudioModelInterface, SearchConfig("HUD_GetStudioModelInterface", SearchType::ExportFunc)},
 
+        {StaticHookId::CHudBattery__Draw, SearchConfig("_ZN11CHudBattery4DrawEf", SearchType::ExportFunc)},
+        {StaticHookId::CHudAccountBalance__Draw, SearchConfig("_ZN18CHudAccountBalance4DrawEf", SearchType::ExportFunc)},
+        {StaticHookId::CHudAmmo__Draw, SearchConfig("_ZN8CHudAmmo4DrawEf", SearchType::ExportFunc)},
         {StaticHookId::CHudAmmo__DrawCrosshair, SearchConfig("_ZN8CHudAmmo13DrawCrosshairEfi", SearchType::ExportFunc)},
         {StaticHookId::CHudHealth__Draw, SearchConfig("_ZN10CHudHealth4DrawEf", SearchType::ExportFunc)},
         {StaticHookId::CHudHealth__DrawRadar, SearchConfig("_ZN10CHudHealth9DrawRadarEf", SearchType::ExportFunc)},
@@ -106,6 +109,7 @@ namespace nitroapi
         {"cl_righthand", SearchConfig("cl_righthand", SearchType::ExportFunc)},
         {"g_bHoldingShield", SearchConfig("g_bHoldingShield", SearchType::ExportFunc)},
         {"isCZ", SearchConfig("isCZ", SearchType::ExportFunc)},
+        {"gWR", SearchConfig("gWR", SearchType::ExportFunc)},
         {"gHUD", SearchConfig("gHUD", SearchType::ExportFunc)},
         {"g_iShotsFired", SearchConfig("g_iShotsFired", SearchType::ExportFunc)},
         {"g_PlayerExtraInfo", SearchConfig("g_PlayerExtraInfo", SearchType::ExportFunc)},

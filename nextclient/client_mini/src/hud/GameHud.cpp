@@ -1,6 +1,8 @@
 #include "GameHud.h"
+
 #include <goldsrc/client_api.h>
 
+#include "hud/HudArmor.h"
 #include "hud/radar/integration/RadarConfig.h"
 #include "hud/radar/integration/RadarDebug.h"
 
@@ -14,6 +16,7 @@ GameHud::GameHud(
 {
     health_ = std::make_shared<HudHealth>(nitro_api);
     all_hud_.push_back(health_);
+    all_hud_.push_back(std::make_shared<HudArmor>(nitro_api));
 
     crosshair_ = std::make_shared<HudCrosshair>(nitro_api);
     all_hud_.push_back(crosshair_);

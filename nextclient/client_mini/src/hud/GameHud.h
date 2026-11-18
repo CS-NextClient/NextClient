@@ -45,6 +45,11 @@ public:
     void Reset();
     void InitHUDData();		// called every time a server is connected to
 
+    [[nodiscard]] HudAmmo& get_ammo() const
+    {
+        return *ammo_;
+    }
+
     [[nodiscard]] std::shared_ptr<HudSpriteStore> get_sprite_store() const { return sprite_store_; }
     [[nodiscard]] std::shared_ptr<HudDeathNotice> get_deathnotice() const { return death_notice_; }
 

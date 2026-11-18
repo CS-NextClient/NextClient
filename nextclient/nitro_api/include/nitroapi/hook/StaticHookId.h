@@ -374,6 +374,10 @@ namespace nitroapi
         CStudioModelRenderer__StudioSaveBones,
         CStudioModelRenderer__StudioMergeBones,
 
+        CHudAmmo__Draw,
+        CHudBattery__Draw,
+        CHudAccountBalance__Draw,
+
         LAST_ITEM
     };
 }

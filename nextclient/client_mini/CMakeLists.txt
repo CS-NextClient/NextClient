@@ -182,6 +182,12 @@ add_library(${PROJECT_NAME} SHARED
         src/hud/HudBaseHelper.h
         src/hud/GameHud.h
         src/hud/GameHud.cpp
+        src/hud/ExtendedAmmo.cpp
+        src/hud/ammo_layout.cpp
+        src/hud/ammo_layout.h
+        src/hud/account_layout.cpp
+        src/hud/vitals.cpp
+        src/hud/HudArmor.cpp
         src/hud/HudAmmo.h
         src/hud/HudAmmo.cpp
         src/studio/StudioAnimation.h

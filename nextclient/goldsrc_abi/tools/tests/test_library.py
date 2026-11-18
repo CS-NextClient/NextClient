@@ -336,7 +336,7 @@ class CommittedInputTest(unittest.TestCase):
                    for filename in filenames}
 
         modelled = {entry["path"] for entry in built["headers"]} | {built["fwd"]["path"]}
-        maintained = {"goldsrc/efx_api.h", "goldsrc/cstrike/studio_renderer.h"}
+        maintained = {"goldsrc/efx_api.h", "goldsrc/cstrike/studio_renderer.h", "goldsrc/cstrike/hud_weapon.h"}
         self.assertEqual(modelled | maintained, on_disk)
 
 

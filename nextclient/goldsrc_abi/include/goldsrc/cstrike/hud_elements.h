@@ -7,7 +7,22 @@
 
 namespace goldsrc::cstrike
 {
-    class alignas(4) CHudAmmo : public CHudBase
+    class CHudAccountBalance : public CHudBase
+    {
+    public:
+        int m_iAccount;
+        int m_HUD_dollar;
+        int m_HUD_minus;
+        int m_HUD_plus;
+        int m_iAccountDelta;
+        float m_fFade;
+        float m_fFadeFast;
+        int m_bShowDelta;
+        int m_iBlinkCount;
+        float m_fBlinkTime;
+    };
+
+    class CHudAmmo : public CHudBase
     {
     public:
         struct RGBA
@@ -18,10 +33,29 @@ namespace goldsrc::cstrike
             unsigned char a;
         };
 
-        unsigned char unmodelled_[112 - 20];
+        float m_fFade;
+        CHudAmmo::RGBA m_rgba;
+        WEAPON* m_pWeapon;
+        int m_HUD_bucket0;
+        int m_HUD_selection;
+        HSPRITE_t m_hObserverCrosshair;
+        wrect_t m_rcObserverCrosshair;
+        int m_bObserverCrosshair;
+        int m_iAmmoLastCheck;
+        float m_flCrosshairDistance;
+        int m_iAlpha;
+        int m_R;
+        int m_G;
+        int m_B;
+        int m_cvarR;
+        int m_cvarG;
+        int m_cvarB;
+        int m_iCurrentCrosshair;
+        bool m_bAdditive;
+        int m_iCrosshairScaleBase;
     };
 
-    class alignas(4) CHudAmmoSecondary : public CHudBase
+    class CHudAmmoSecondary : public CHudBase
     {
     public:
         enum
@@ -29,7 +63,21 @@ namespace goldsrc::cstrike
             MAX_SEC_AMMO_VALUES = 4
         };
 
-        unsigned char unmodelled_[44 - 20];
+        int m_HUD_ammoicon;
+        int m_iAmmoAmounts[4];
+        float m_fFade;
+    };
+
+    class CHudBattery : public CHudBase
+    {
+    public:
+        int m_HUD_suit_empty;
+        int m_HUD_suit_full;
+        int m_HUD_suithelmet_empty;
+        int m_HUD_suithelmet_full;
+        int m_iBat;
+        float m_fFade;
+        int m_iArmorType;
     };
 
     class alignas(4) CHudMessage : public CHudBase

@@ -6,6 +6,12 @@ include(GoogleTest)
 
 add_executable(${TARGET_NAME}
 
+        ExtendedAmmoTests.cpp
+        HudArmorTests.cpp
+        ../src/hud/ExtendedAmmo.cpp
+        ../src/hud/ammo_layout.cpp
+        ../src/hud/account_layout.cpp
+        ../src/hud/vitals.cpp
         RadarPerformanceTests.cpp
         cvar_definition_tests.cpp
         ../src/hud/radar/integration/Performance.cpp
@@ -99,6 +105,8 @@ add_executable(${TARGET_NAME}
 target_link_libraries(${TARGET_NAME} PRIVATE
         NextClient::profiling
         NextClient::engine_mini
+        ncl_utils::ncl_utils
+        data_types::data_types
         GTest::gtest
         GTest::gtest_main
         ncl_math::ncl_math
