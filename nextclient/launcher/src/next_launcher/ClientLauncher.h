@@ -9,6 +9,7 @@
 #include <format>
 #include <optional>
 
+#include <engine_launcher_api.h>
 #include <interface.h>
 
 #include "Registry.h"
@@ -44,6 +45,8 @@ private:
         Exit,
         Restart,
     };
+
+    struct EngineSession;
 
 #ifdef _WIN32
     static constexpr char kEngineDll[] = "hw.dll";
@@ -109,12 +112,20 @@ private:
 
     void PrepareEngineCommandLine();
     EngineSessionResult RunEngine();
+    CSysModule* LoadSteamProxy();
+    void ReportModuleLoadError(const std::string& error);
+    void SubscribeEngineHooks(EngineSession& session, nitroapi::NitroApiInterface& api);
+    void SubscribeVideoHooks(EngineSession& session, nitroapi::NitroApiInterface& api, CSysModule* engine_module);
+    void SubscribeBorderlessHooks(EngineSession& session, nitroapi::EngineData& engine_data);
+    EngineRunResult RunEngineMainLoop(EngineSession& session, IEngineAPI& engine, CSysModule* filesystem_module);
+    EngineSessionResult FinishEngineSession(EngineSession& session, EngineRunResult result);
     NextProcess BuildRestartProcess();
     NextProcess BuildNewGameProcess();
 
     void CreateConsoleWindowAndRedirectOutput();
 
     bool OnVideoModeFailed();
+    void RecoverBorderlessMode(EngineSession& session, goldsrc::cl_enginefunc_t& engine);
     void FixScreenResolution();
     bool GlobalMutexCheck();
 
@@ -139,33 +150,24 @@ private:
     template<class T>
     std::tuple<T*, CSysModule*> LoadModule(const char* module_name, const char* interface_version)
     {
-        auto raise_error = [this](const std::string& error) {
-            analytics_->SendCrashMonitoringEvent("LoadModule Error", error.c_str(), true);
-#ifdef _WIN32
-            MessageBoxA(NULL, error.c_str(), kErrorTitle, MB_OK | MB_ICONERROR | MB_DEFAULT_DESKTOP_ONLY);
-#else
-            fprintf(stderr, "%s: %s\n", kErrorTitle, error.c_str());
-#endif
-        };
-
         CSysModule* module = Sys_LoadModule(module_name);
         if (module == nullptr)
         {
-            raise_error(std::format("Module {} not found", module_name));
+            ReportModuleLoadError(std::format("Module {} not found", module_name));
             return {};
         }
 
         CreateInterfaceFn factory = Sys_GetFactory(module);
         if (factory == nullptr)
         {
-            raise_error(std::format("Factory {} not found in {}", interface_version, module_name));
+            ReportModuleLoadError(std::format("Factory {} not found in {}", interface_version, module_name));
             return {};
         }
 
         T* interface_api = (T*)factory(interface_version, nullptr);
         if (interface_api == nullptr)
         {
-            raise_error(std::format("Can't get {} from {}", interface_version, module_name));
+            ReportModuleLoadError(std::format("Can't get {} from {}", interface_version, module_name));
             return {};
         }
 

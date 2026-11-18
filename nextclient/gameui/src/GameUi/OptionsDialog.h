@@ -16,20 +16,7 @@ class COptionsDialog : public vgui2::PropertyDialog
     CUtlDict<vgui2::PropertyPage*> m_tabNames;
 
 public:
-    COptionsDialog(vgui2::Panel* parent, render::ShaderRendererInterface* renderer);
-    ~COptionsDialog(void);
-
-    void OnKeyCodeTyped(vgui2::KeyCode code) override;
-    void OpenTab(const char* tabName);
-    void OpenCrosshairSettings();
-
-public:
-    void Activate(void);
-
-public:
-    void OnClose(void);
-
-public:
+    // Keep the VGUI registration field between the tab map and the page pointers to preserve the panel layout.
     MESSAGE_FUNC(OnGameUIHidden, "GameUIHidden");
 
 private:
@@ -41,4 +28,15 @@ private:
     class COptionsSubVideo *m_pOptionsSubVideo;
     class COptionsSubVoice *m_pOptionsSubVoice;
     class OptionsSubMiscellaneous *m_pOptionsSubMiscellaneous;
+
+public:
+    COptionsDialog(vgui2::Panel* parent, render::ShaderRendererInterface* renderer);
+    ~COptionsDialog(void);
+
+    void OnCommand(const char* command) override;
+    void OnKeyCodeTyped(vgui2::KeyCode code) override;
+    void OpenTab(const char* tabName);
+    void OpenCrosshairSettings();
+    void Activate(void);
+    void OnClose(void);
 };

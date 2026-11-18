@@ -119,20 +119,11 @@ void CRegistry::DeleteKey(const char *key)
 int CRegistry::ReadInt(const char* key, int defaultValue)
 {
     if (!m_bValid)
-        return defaultValue;
-
-    std::optional<std::string> value = m_config->get_value(m_context, key);
-    if (!value)
-        return defaultValue;
-
-    try
-    {
-        return std::stoi(*value);
-    }
-    catch (...)
     {
         return defaultValue;
     }
+
+    return m_config->GetValueInt(m_context, key, defaultValue);
 }
 
 void CRegistry::WriteInt(const char* key, int value)
@@ -140,7 +131,7 @@ void CRegistry::WriteInt(const char* key, int value)
     if (!m_bValid)
         return;
 
-    m_config->set_value(m_context, key, std::to_string(value), true);
+    m_config->SetValue(m_context, key, std::to_string(value), true);
 }
 
 const char* CRegistry::ReadString(const char* key, const char* defaultValue)
@@ -148,7 +139,7 @@ const char* CRegistry::ReadString(const char* key, const char* defaultValue)
     if (!m_bValid)
         return defaultValue;
 
-    std::optional<std::string> value = m_config->get_value(m_context, key);
+    std::optional<std::string> value = m_config->GetValue(m_context, key);
     if (!value)
         return defaultValue;
 
@@ -161,7 +152,7 @@ void CRegistry::WriteString(const char* key, const char* value)
     if (!m_bValid)
         return;
 
-    m_config->set_value(m_context, key, value, true);
+    m_config->SetValue(m_context, key, value, true);
 }
 
 void CRegistry::Init()

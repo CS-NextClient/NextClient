@@ -12,25 +12,25 @@ class CmdCheckerConfigProviderMock : public nitro_utils::ConfigProviderInterface
     nitro_utils::transparent_string_map<std::vector<std::string>> list_sections_;
 
 public:
-    MOCK_METHOD(std::optional<std::vector<std::string>>, get_list, (const std::string& list_section), (override));
-    MOCK_METHOD(std::optional<std::string>, get_value, (const std::string& key_value_section, const std::string& key), (override));
+    MOCK_METHOD(std::optional<std::vector<std::string>>, GetList, (const std::string& list_section), (override));
+    MOCK_METHOD(std::optional<std::string>, GetValue, (const std::string& key_value_section, const std::string& key), (override));
     MOCK_METHOD(
         std::optional<nitro_utils::transparent_string_map<std::string>>,
-        get_all_values,
+        GetAllValues,
         (const std::string& key_value_section),
         (override)
     );
 
     explicit CmdCheckerConfigProviderMock()
     {
-        ON_CALL(*this, get_list).WillByDefault([this](const std::string& list_section)
+        ON_CALL(*this, GetList).WillByDefault([this](const std::string& list_section)
             -> std::optional<std::vector<std::string>> {
             auto it = list_sections_.find(list_section);
             if (it == list_sections_.end()) return std::nullopt;
             return it->second;
         });
 
-        ON_CALL(*this, get_value).WillByDefault([this](const std::string& key_value_section, const std::string& key)
+        ON_CALL(*this, GetValue).WillByDefault([this](const std::string& key_value_section, const std::string& key)
             -> std::optional<std::string> {
             auto sec_it = key_value_sections_.find(key_value_section);
             if (sec_it == key_value_sections_.end()) return std::nullopt;
@@ -39,7 +39,7 @@ public:
             return val_it->second;
         });
 
-        ON_CALL(*this, get_all_values).WillByDefault([this](const std::string& key_value_section)
+        ON_CALL(*this, GetAllValues).WillByDefault([this](const std::string& key_value_section)
             -> std::optional<nitro_utils::transparent_string_map<std::string>> {
             auto it = key_value_sections_.find(key_value_section);
             if (it == key_value_sections_.end()) return std::nullopt;

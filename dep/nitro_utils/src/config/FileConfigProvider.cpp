@@ -1,10 +1,438 @@
-#include <nitro_utils/config_utils.h>
-#include <nitro_utils/string_utils.h>
+#include <nitro_utils/config/FileConfigProvider.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cerrno>
+#include <cstdio>
+#include <filesystem>
 #include <fstream>
+#include <string_view>
+#include <utility>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <Windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
+#include <nitro_utils/string_utils.h>
+
+namespace
+{
+    using nitro_utils::FileConfigProvider;
+    using nitro_utils::StringCase;
+
+    enum class LineType
+    {
+        Ignored,
+        Section,
+        ListItem,
+        KeyValue
+    };
+
+    struct ConfigSection
+    {
+        std::string name;
+        bool is_list{};
+    };
+
+    struct ConfigLine
+    {
+        LineType type{};
+        std::string_view key;
+        std::string_view value;
+    };
+
+    constexpr std::string_view kUtf8Bom = "\xef\xbb\xbf";
+    constexpr std::string_view kConfigWhitespace = " \t\r\n\v\f";
+    constexpr std::filesystem::perms kWritePermissions =
+        std::filesystem::perms::owner_write | std::filesystem::perms::group_write | std::filesystem::perms::others_write;
+
+    size_t FindConfigComment(std::string_view text)
+    {
+        return std::min(text.find("//"), text.find_first_of(";#"));
+    }
+
+    std::string_view ReadConfigToken(std::string_view& text)
+    {
+        if (text.empty())
+        {
+            return text;
+        }
+
+        size_t end;
+        if (text.front() == '"' || text.front() == '\'')
+        {
+            size_t closing = text.find(text.front(), 1);
+            end = closing == text.npos ? text.size() : closing + 1;
+        }
+        else
+        {
+            end = std::min({text.find_first_of(kConfigWhitespace), FindConfigComment(text), text.size()});
+        }
+
+        std::string_view token = text.substr(0, end);
+        text.remove_prefix(end);
+        text.remove_prefix(std::min(text.find_first_not_of(kConfigWhitespace), text.size()));
+        return token;
+    }
+
+    std::string_view UnquoteConfigToken(std::string_view token)
+    {
+        if (!token.empty() && (token.front() == '"' || token.front() == '\''))
+        {
+            char quote = token.front();
+            token.remove_prefix(1);
+            if (token.ends_with(quote))
+            {
+                token.remove_suffix(1);
+            }
+        }
+
+        return token;
+    }
+
+    std::optional<std::string> FormatConfigToken(const std::string& value, std::string_view previous = {})
+    {
+        if (value.find_first_of("\r\n") != value.npos)
+        {
+            return std::nullopt;
+        }
+
+        if (!previous.empty() && (previous.front() == '"' || previous.front() == '\'') && value.find(previous.front()) == value.npos)
+        {
+            return previous.front() + value + previous.front();
+        }
+
+        if (!value.starts_with('"') && !value.starts_with('\'') && value.find_first_of(kConfigWhitespace) == value.npos &&
+            FindConfigComment(value) == value.npos)
+        {
+            return value;
+        }
+
+        if (value.find('"') == value.npos)
+        {
+            return '"' + value + '"';
+        }
+        if (value.find('\'') == value.npos)
+        {
+            return '\'' + value + '\'';
+        }
+
+        return std::nullopt;
+    }
+
+    bool ReplaceConfigValue(std::string& line, std::string_view token, const std::string& value)
+    {
+        std::optional<std::string> formatted = FormatConfigToken(value, token);
+        if (!formatted)
+        {
+            return false;
+        }
+
+        if (token.empty() && !formatted->empty())
+        {
+            formatted->insert(0, " ");
+        }
+
+        line.replace(token.data() - line.data(), token.size(), *formatted);
+        return true;
+    }
+
+    bool CommitConfigFile(const std::filesystem::path& temporary, const std::filesystem::path& path, std::filesystem::file_status status)
+    {
+#ifdef _WIN32
+        if (std::filesystem::exists(status))
+        {
+            return ReplaceFileW(path.c_str(), temporary.c_str(), nullptr, 0, nullptr, nullptr) != 0;
+        }
+
+        return MoveFileW(temporary.c_str(), path.c_str()) != 0;
+#else
+        std::error_code error;
+        if (std::filesystem::exists(status))
+        {
+            std::filesystem::permissions(temporary, status.permissions(), error);
+            if (error)
+            {
+                return false;
+            }
+        }
+
+        std::filesystem::rename(temporary, path, error);
+        return !error;
+#endif
+    }
+
+    bool ReplaceConfig(const std::filesystem::path& path, const std::string& text, std::filesystem::file_status status)
+    {
+        if (std::filesystem::exists(status))
+        {
+            std::fstream writable(path, std::ios::binary | std::ios::in | std::ios::out);
+            if (!writable || (status.permissions() & kWritePermissions) == std::filesystem::perms::none)
+            {
+                return false;
+            }
+        }
+
+        static std::atomic<unsigned> sequence{};
+        std::filesystem::path temporary;
+        FILE* file = nullptr;
+
+        do
+        {
+            temporary = path;
+            temporary += ".tmp." + std::to_string(sequence++);
+
+#ifdef _WIN32
+            file = _wfopen(temporary.c_str(), L"wbx");
+#else
+            int descriptor = open(temporary.c_str(), O_CREAT | O_EXCL | O_WRONLY, 0600);
+            file = descriptor < 0 ? nullptr : fdopen(descriptor, "wb");
+            if (descriptor >= 0 && !file)
+            {
+                close(descriptor);
+                unlink(temporary.c_str());
+                return false;
+            }
+#endif
+        } while (!file && errno == EEXIST);
+
+        if (!file)
+        {
+            return false;
+        }
+
+        bool written = std::fwrite(text.data(), 1, text.size(), file) == text.size();
+        bool closed = std::fclose(file) == 0;
+        if (written && closed && CommitConfigFile(temporary, path, status))
+        {
+            return true;
+        }
+
+        std::error_code error;
+        std::filesystem::remove(temporary, error);
+        return false;
+    }
+
+    ConfigLine ParseConfigLine(std::string_view line, ConfigSection& section)
+    {
+        using nitro_utils::trim_view;
+
+        std::string_view before_comment = trim_view(line.substr(0, FindConfigComment(line)), kConfigWhitespace);
+        if (before_comment.empty())
+        {
+            return {};
+        }
+
+        if (before_comment.starts_with('[') && before_comment.ends_with(']'))
+        {
+            std::vector<std::string_view> tokens;
+            nitro_utils::split(before_comment.substr(1, before_comment.size() - 2), ":", tokens);
+            section.name = tokens.front();
+            section.is_list = tokens.size() > 1 && tokens[1] == "list";
+            return {LineType::Section, {}, {}};
+        }
+
+        if (section.is_list)
+        {
+            return {LineType::ListItem, {}, before_comment};
+        }
+
+        line = trim_view(line, kConfigWhitespace);
+        std::string_view key = ReadConfigToken(line);
+        std::string_view value = ReadConfigToken(line);
+        if (!line.empty() && FindConfigComment(line) != 0)
+        {
+            return {};
+        }
+
+        if (value.empty())
+        {
+            value = key.substr(key.size());
+        }
+
+        return {LineType::KeyValue, UnquoteConfigToken(key), value};
+    }
+
+    bool ResolveConfigPath(std::filesystem::path& path, std::filesystem::file_status& status)
+    {
+        std::error_code error;
+        status = std::filesystem::symlink_status(path, error);
+        if (error && error != std::errc::no_such_file_or_directory)
+        {
+            return false;
+        }
+
+        if (std::filesystem::is_symlink(status))
+        {
+            path = std::filesystem::canonical(path, error);
+            if (error)
+            {
+                return false;
+            }
+
+            status = std::filesystem::status(path, error);
+            if (error)
+            {
+                return false;
+            }
+        }
+
+        return !std::filesystem::exists(status) || std::filesystem::is_regular_file(status);
+    }
+
+    bool WriteConfigChanges(
+        std::filesystem::path path,
+        const std::string& section_name,
+        const std::vector<FileConfigProvider::ValueChange>& values
+    )
+    {
+        std::filesystem::file_status status;
+        if (!ResolveConfigPath(path, status))
+        {
+            return false;
+        }
+
+        nitro_utils::transparent_string_map<const FileConfigProvider::ValueChange*, StringCase::Insensitive> replacements;
+        for (const auto& change : values)
+        {
+            replacements[change.key] = &change;
+        }
+
+        std::string text;
+        std::string_view newline = "\n";
+        bool has_bom = false;
+        bool changed = false;
+        size_t insertion = section_name.empty() ? 0 : std::string::npos;
+        nitro_utils::basic_transparent_string_set<StringCase::Insensitive> found;
+
+        bool file_exists = std::filesystem::exists(status);
+        std::ifstream input(path, std::ios::binary);
+        if (file_exists && !input)
+        {
+            return false;
+        }
+
+        ConfigSection section;
+        std::string line;
+        bool first_line = true;
+        while (std::getline(input, line))
+        {
+            if (first_line)
+            {
+                has_bom = line.starts_with(kUtf8Bom);
+                if (has_bom)
+                {
+                    line.erase(0, kUtf8Bom.size());
+                }
+                if (!input.eof() && line.ends_with('\r'))
+                {
+                    newline = "\r\n";
+                }
+
+                first_line = false;
+            }
+
+            ConfigLine entry = ParseConfigLine(line, section);
+            if (entry.type == LineType::KeyValue && section.name == section_name)
+            {
+                auto change = replacements.find(entry.key);
+                if (change != replacements.end())
+                {
+                    found.emplace(entry.key);
+                    changed = true;
+                    if (!change->second->value)
+                    {
+                        continue;
+                    }
+
+                    if (!ReplaceConfigValue(line, entry.value, *change->second->value))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            text += line;
+            if (!input.eof())
+            {
+                text += '\n';
+            }
+            if (entry.type == LineType::Section && !section_name.empty() && !section.is_list && section.name == section_name)
+            {
+                insertion = text.size();
+            }
+        }
+
+        if (file_exists && (input.bad() || !input.eof()))
+        {
+            return false;
+        }
+        input.close();
+
+        std::string additions;
+        for (const auto& change : values)
+        {
+            const auto& value = replacements.at(change.key)->value;
+            if (value && found.insert(change.key).second)
+            {
+                std::optional<std::string> key_token =
+                    FormatConfigToken(change.key, change.key.empty() || change.key.starts_with('[') ? "\"" : "");
+                std::optional<std::string> value_token = FormatConfigToken(*value);
+                if (!key_token || !value_token)
+                {
+                    return false;
+                }
+
+                additions += *key_token + " " + *value_token;
+                additions += newline;
+            }
+        }
+
+        if (!additions.empty())
+        {
+            if (insertion == std::string::npos)
+            {
+                std::string header = "[" + section_name + "]";
+                if (section_name.find_first_of("\r\n") != section_name.npos || ParseConfigLine(header, section).type != LineType::Section ||
+                    section.name != section_name || section.is_list)
+                {
+                    return false;
+                }
+
+                insertion = text.size();
+                additions.insert(0, header + std::string(newline));
+            }
+            if (insertion > 0 && text[insertion - 1] != '\n')
+            {
+                additions.insert(0, newline);
+            }
+
+            text.insert(insertion, additions);
+            changed = true;
+        }
+
+        if (!changed)
+        {
+            return true;
+        }
+
+        if (has_bom)
+        {
+            text.insert(0, kUtf8Bom);
+        }
+
+        return ReplaceConfig(path, text, status);
+    }
+} // namespace
 
 namespace nitro_utils
 {
-    // NOTE: all keys and values are stored in lowercase (affected only for key-value sections)
     FileConfigProvider::FileConfigProvider(const std::string& file_path) :
         file_path_(file_path)
     {
@@ -16,298 +444,122 @@ namespace nitro_utils
         key_value_sections_.clear();
         list_sections_.clear();
 
-        ParseFile(file_path_,
-                  [this](const std::string& section, const std::string& list_item, int line) { list_sections_[section].emplace_back(list_item); },
-                  [this](const std::string& section, const std::string& key, const std::string& value, int line) { key_value_sections_[section][key] = value; });
-    }
-
-    void FileConfigProvider::ParseFile(const std::string& file_path,
-                                       const std::function<void(const std::string& section, const std::string& list_item, int line)>& on_list_item,
-                                       const std::function<void(const std::string& section, const std::string& key, const std::string& value, int line)>& on_key_value)
-    {
-        std::ifstream file(file_path, std::ios::in);
-        if (!file.is_open())
-            return;
-
-        std::string current_section;
-        SectionType current_section_type = SectionType::KeyValue;
-
+        std::ifstream input(file_path_, std::ios::binary);
         std::string line;
-        int line_num = 0;
-        while (std::getline(file, line))
+        ConfigSection section;
+        bool first_line = true;
+        while (std::getline(input, line))
         {
-            line_num++;
-
-            RemoveUtf8Bom(line, line_num);
-            RemoveComments(line);
-            trim(line);
-
-            if (line.empty())
-                continue;
-
-            if (TryParseSection(line, current_section, current_section_type))
-                continue;
-
-            if (current_section_type == SectionType::List)
+            std::string_view content = line;
+            if (first_line && content.starts_with(kUtf8Bom))
             {
-                on_list_item(current_section, line, line_num);
+                content.remove_prefix(kUtf8Bom.size());
             }
-            else
+            first_line = false;
+
+            ConfigLine entry = ParseConfigLine(content, section);
+            if (entry.type == LineType::ListItem)
             {
-                std::string key;
-                std::string value;
-
-                std::vector<std::string> args;
-                size_t argsNum = split_in_args(line, args, 3);
-
-                if (argsNum == 3)
-                    continue;
-
-                if (argsNum > 0)
-                    key = args[0];
-
-                if (argsNum > 1)
-                    value = args[1];
-
-                to_lower(key);
-                to_lower(value);
-
-                on_key_value(current_section, key, value, line_num);
+                list_sections_[section.name].emplace_back(entry.value);
             }
-        }
-
-        file.close();
-    }
-
-    void FileConfigProvider::RemoveUtf8Bom(std::string& line, int line_num)
-    {
-        if (line_num != 1)
-            return;
-
-        if (line.length() >= 3 &&
-            line[0] == '\xEF' &&
-            line[1] == '\xBB' &&
-            line[2] == '\xBF')
-        {
-            line = line.substr(3);
+            else if (entry.type == LineType::KeyValue)
+            {
+                key_value_sections_[section.name][to_lower_copy(std::string(entry.key))] =
+                    to_lower_copy(std::string(UnquoteConfigToken(entry.value)));
+            }
         }
     }
 
-    void FileConfigProvider::RemoveComments(std::string &line)
+    std::optional<std::vector<std::string>> FileConfigProvider::GetList(const std::string& section)
     {
-        std::vector<size_t> foundComments;
-        foundComments.push_back(line.find("//", 0));
-        foundComments.push_back(line.find_first_of(";", 0));
-        foundComments.push_back(line.find_first_of("#", 0));
-
-        // TODO lol wtf
-        size_t firstCommIdx = 100500;
-        for (const auto &commIdx : foundComments)
+        auto list = list_sections_.find(section);
+        if (list == list_sections_.end())
         {
-            if (commIdx != -1)
-            {
-                if (commIdx < firstCommIdx)
-                {
-                    firstCommIdx = commIdx;
-                }
-            }
+            return std::nullopt;
         }
 
-        if (firstCommIdx != 100500)
-        {
-            line = line.substr(0, firstCommIdx);
-        }
+        return list->second;
     }
 
-    bool FileConfigProvider::TryParseSection(const std::string &line, std::string &section_name_out, SectionType &section_type_out)
+    std::optional<std::string> FileConfigProvider::GetValue(const std::string& section, const std::string& key)
     {
-        if (line.length() < 2)
-            return false;
-
-        if (line[0] != '[')
-            return false;
-
-        if (line[line.length() - 1] != ']')
-            return false;
-
-        std::string section_content = line.substr(1, line.length() - 2);
-        std::vector<std::string_view> tokens;
-        split(section_content, ":", tokens);
-
-        if (tokens.empty())
-            return false;
-
-        section_type_out = SectionType::KeyValue;
-        section_name_out = tokens[0];
-
-        if (tokens.size() > 1 && tokens[1] == "list")
+        auto values = key_value_sections_.find(section);
+        if (values == key_value_sections_.end())
         {
-            section_type_out = SectionType::List;
+            return std::nullopt;
+        }
+
+        auto entry = values->second.find(to_lower_copy(key));
+        if (entry == values->second.end())
+        {
+            return std::nullopt;
+        }
+
+        return entry->second;
+    }
+
+    std::optional<transparent_string_map<std::string>> FileConfigProvider::GetAllValues(const std::string& section)
+    {
+        auto values = key_value_sections_.find(section);
+        if (values == key_value_sections_.end())
+        {
+            return std::nullopt;
+        }
+
+        return values->second;
+    }
+
+    bool FileConfigProvider::SetValue(const std::string& section, const std::string& key, const std::string& value, bool update_config_file)
+    {
+        if (update_config_file && !WriteConfigChanges(file_path_, section, {{key, value}}))
+        {
+            return false;
+        }
+
+        ApplyChange(section, key, value);
+        return true;
+    }
+
+    bool FileConfigProvider::RemoveValue(const std::string& section, const std::string& key, bool update_config_file)
+    {
+        if (update_config_file)
+        {
+            return SaveValues(section, {{key, std::nullopt}});
+        }
+
+        ApplyChange(section, key, std::nullopt);
+        return true;
+    }
+
+    bool FileConfigProvider::SaveValues(const std::string& section, const std::vector<ValueChange>& values)
+    {
+        if (!values.empty() && !WriteConfigChanges(file_path_, section, values))
+        {
+            return false;
+        }
+
+        for (const auto& change : values)
+        {
+            ApplyChange(section, change.key, change.value ? std::optional(to_lower_copy(*change.value)) : std::nullopt);
         }
 
         return true;
     }
 
-    std::optional<std::vector<std::string>> FileConfigProvider::get_list(const std::string &list_section)
+    void FileConfigProvider::ApplyChange(const std::string& section, const std::string& key, std::optional<std::string> value)
     {
-        if (list_sections_.count(list_section) == 0)
-            return std::nullopt;
-
-        return list_sections_[list_section];
-    }
-
-    std::optional<std::string> FileConfigProvider::get_value(const std::string &key_value_section, const std::string &key)
-    {
-        if (key_value_sections_.count(key_value_section) == 0)
-            return std::nullopt;
-
-        auto& section = key_value_sections_[key_value_section];
-        if (section.count(key) == 0)
-            return std::nullopt;
-
-        return section[key];
-    }
-
-    std::optional<transparent_string_map<std::string>> FileConfigProvider::get_all_values(const std::string& key_value_section)
-    {
-        if (key_value_sections_.count(key_value_section) == 0)
-            return std::nullopt;
-
-        return key_value_sections_[key_value_section];
-    }
-
-    bool FileConfigProvider::set_value(const std::string &key_value_section, const std::string &key_set, const std::string &value_set, bool update_config_file)
-    {
-        key_value_sections_[key_value_section][key_set] = value_set;
-
-        if (!update_config_file)
-            return true;
-
-        int section_line = 0;
-        int value_line = 0;
-
-        ParseFile(file_path_,
-                  [](const std::string& section, const std::string& list_item, int line) { },
-                  [key_value_section, key_set, value_set, &section_line, &value_line](const std::string& section, const std::string& key, const std::string& value, int line)
+        std::string normalized_key = to_lower_copy(key);
+        if (value)
         {
-            if (key_value_section == section)
-            {
-                if (section_line == 0)
-                    section_line = line;
-
-                if (key_set == key && value_line == 0)
-                    value_line = line;
-            }
-        });
-
-        std::string key_value_cfg;
-        if (contains(value_set, " "))
-            key_value_cfg = key_set + " \"" + value_set + "\"";
+            key_value_sections_[section][normalized_key] = std::move(*value);
+        }
         else
-            key_value_cfg = key_set + " " + value_set;
-
-        std::vector<std::string> lines = ReadAllLinesFromConfig();
-
-        std::fstream file(file_path_, std::ios::out);
-        if (!file.is_open())
-            return false;
-
-        // in case when section and key is not defined, and it's "zero" section
-        if (section_line == 0 && value_line == 0 && key_value_section.empty())
         {
-            file << key_value_cfg << std::endl;
-        }
-
-        for (int i = 0; i < lines.size(); i++)
-        {
-            const auto& line = lines[i];
-            int line_num = i + 1;
-
-                // in case when section is defined, but key is not
-            if (section_line > 0 && section_line == line_num && value_line == 0)
+            auto values = key_value_sections_.find(section);
+            if (values != key_value_sections_.end())
             {
-                file << line << std::endl;
-                file << key_value_cfg << std::endl;
-                continue;
+                values->second.erase(normalized_key);
             }
-                // in case when section and key is defined
-            else if (section_line > 0 && value_line > 0 && value_line == line_num)
-            {
-                file << key_value_cfg << std::endl;
-                continue;
-            }
-
-            file << line << std::endl;
         }
-
-        // in case when section and key is not defined, and it's NOT "zero" section
-        if (section_line == 0 && value_line == 0 && !key_value_section.empty())
-        {
-            file << "[" <<key_value_section  << "]" << std::endl;
-            file << key_value_cfg << std::endl;
-        }
-
-        file.close();
-
-        return true;
     }
-
-    bool FileConfigProvider::remove_value(const std::string &key_value_section, const std::string &key_remove, bool update_config_file)
-    {
-        auto section_it = key_value_sections_.find(key_value_section);
-        if (section_it != key_value_sections_.end())
-            section_it->second.erase(key_remove);
-
-        if (!update_config_file)
-            return true;
-
-        int value_line = 0;
-
-        ParseFile(file_path_,
-                  [](const std::string& section, const std::string& list_item, int line) { },
-                  [key_value_section, key_remove, &value_line](const std::string& section, const std::string& key, const std::string& value, int line)
-        {
-            if (key_value_section == section && key_remove == key && value_line == 0)
-                value_line = line;
-        });
-
-        // nothing to remove from the file
-        if (value_line == 0)
-            return true;
-
-        std::vector<std::string> lines = ReadAllLinesFromConfig();
-
-        std::fstream file(file_path_, std::ios::out);
-        if (!file.is_open())
-            return false;
-
-        for (int i = 0; i < lines.size(); i++)
-        {
-            if (i + 1 == value_line)
-                continue;
-
-            file << lines[i] << std::endl;
-        }
-
-        file.close();
-
-        return true;
-    }
-
-    std::vector<std::string> FileConfigProvider::ReadAllLinesFromConfig()
-    {
-        std::vector<std::string> lines;
-
-        std::fstream file(file_path_, std::ios::in);
-        if (!file.is_open())
-            return {};
-
-        std::string line;
-        while (std::getline(file, line))
-            lines.emplace_back(line);
-
-        file.close();
-
-        return lines;
-    }
-}
+} // namespace nitro_utils

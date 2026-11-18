@@ -1,6 +1,7 @@
 set(TARGET_NAME "gameui-tests")
 
 find_package(GTest CONFIG REQUIRED)
+find_package(SDL2 REQUIRED)
 
 include(GoogleTest)
 
@@ -20,6 +21,13 @@ add_executable(${TARGET_NAME}
         MaterialPreviewStateTests.cpp
         MaterialPreviewPointerTests.cpp
         VideoSettingsTests.cpp
+        VideoSettingsSaveTests.cpp
+        ../src/GameUi/OptionsDialog/VideoSettings.cpp
+        VideoOptionsControlTests.cpp
+        ../src/GameUi/OptionsDialog/OptionsDialogCommand.cpp
+        RecoveryMessageTests.cpp
+        ../../launcher/src/next_launcher/recovery_message.cpp
+        BorderlessRecoveryTests.cpp
         ../../launcher/src/next_launcher/CommandLine.cpp
         ../src/GameUi/MaterialEditor/MaterialPreviewState.cpp
         ImageFileCacheTests.cpp
@@ -31,6 +39,10 @@ add_executable(${TARGET_NAME}
         ServerGameModeNamesTests.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/../src/ServerBrowser/ServerBrowserText.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/../src/ServerBrowser/ServerFilterCounts.cpp
+)
+
+set_source_files_properties(VideoOptionsControlTests.cpp ../src/GameUi/OptionsDialog/OptionsDialogCommand.cpp
+        PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/video_options_fakes"
 )
 
 set_target_properties(${TARGET_NAME} PROPERTIES
@@ -56,6 +68,7 @@ endif()
 target_link_libraries(${TARGET_NAME} PRIVATE
         GTest::gtest
         GTest::gtest_main
+        SDL2::SDL2
         hl1_source_sdk::hl1_source_sdk
         nitro_utils::nitro_utils
         NextClient::engine_mini

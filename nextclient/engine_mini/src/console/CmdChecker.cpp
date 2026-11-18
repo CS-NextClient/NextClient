@@ -114,7 +114,7 @@ void CmdChecker::LogCmd(bool is_cmd_allowed, const std::string_view& cmd, Comman
 
 void CmdChecker::InitBlockedCommands(std::shared_ptr<nitro_utils::ConfigProviderInterface> config_provider)
 {
-    auto blocked_commands = config_provider->get_all_values("cmd_filter");
+    auto blocked_commands = config_provider->GetAllValues("cmd_filter");
     if (!blocked_commands)
     {
         return;

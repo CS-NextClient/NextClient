@@ -1,6 +1,7 @@
 #include "GameUi.h"
 //#include "BaseUI.h"
 #include "OptionsSubVideo.h"
+#include "GameUi/OptionsDialog/DisplayModeComboBox.h"
 #include "CvarSlider.h"
 #include "CvarToggleCheckButton.h"
 #include "IGameUIFuncs.h"
@@ -9,6 +10,8 @@
 #include "KeyToggleCheckButton.h"
 
 #include <utility>
+#include <SDL_video.h>
+#include <vgui_controls/MenuItem.h>
 #include <vgui_controls/Tooltip.h>
 #include <vgui_controls/CheckButton.h>
 #include <vgui_controls/ComboBox.h>
@@ -17,7 +20,6 @@
 #include <goldsrc/client_api.h>
 #include <next_engine_mini/ShaderRendererInterface.h>
 #include <next_engine_mini/render_cvars.h>
-#include <next_launcher/video_settings.h>
 #include <tier1/strtools.h>
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -28,6 +30,13 @@ namespace
 {
     constexpr cvars::CvarDefinition kStudioShaderDef = render::FindCvar("r_studio_shader");
     static_assert(kStudioShaderDef.name != nullptr);
+
+    bool CheckBorderlessScalingSupport()
+    {
+        return (SDL_GL_ExtensionSupported("GL_ARB_texture_rectangle") || SDL_GL_ExtensionSupported("GL_NV_texture_rectangle")) &&
+               SDL_GL_GetProcAddress("glGenFramebuffersEXT") && SDL_GL_GetProcAddress("glBindFramebufferEXT") &&
+               SDL_GL_GetProcAddress("glBlitFramebufferEXT");
+    }
 } // namespace
 
 inline bool IsWideScreen ( int width, int height )
@@ -51,9 +60,6 @@ COptionsSubVideo::COptionsSubVideo(
     m_pUserConfig(std::move(config)),
     m_Renderer(renderer)
 {
-    memset( &m_OrigSettings, 0, sizeof( m_OrigSettings ) );
-    memset( &m_CurrentSettings, 0, sizeof( m_CurrentSettings ) );
-
     m_pBrightnessSlider = new CCvarSlider( this, "Brightness", "#GameUI_Brightness",
                                            0.0f, 2.0f, "brightness" );
 
@@ -110,9 +116,11 @@ COptionsSubVideo::COptionsSubVideo(
     m_pColorDepth->AddItem("#GameUI_HighBitDepth", NULL);
     m_pColorDepth->SetVisible( false ); // default hide
 
-    m_pWindowed = new vgui2::CheckButton( this, "Windowed", "#GameUI_Windowed" );
-    m_pWindowed->SetSelected(m_CurrentSettings.windowed != 0);
-    m_pWindowed->SetVisible(true);
+    m_pDisplayMode = new video_options::DisplayModeComboBox(this);
+    m_pDisplayMode->AddItem("#GameUI_DisplayFullscreen", nullptr);
+    m_pDisplayMode->AddItem("#GameUI_DisplayBorderless", nullptr);
+    m_pDisplayMode->AddItem("#GameUI_DisplayWindowed", nullptr);
+    m_pDisplayMode->AddActionSignalTarget(this);
 
     m_pHDModels = new vgui2::CheckButton( this, "HDModels", "#GameUI_HDModels" );
     m_pHDModels->SetSelected(m_CurrentSettings.hdmodels != 0);
@@ -123,7 +131,6 @@ COptionsSubVideo::COptionsSubVideo(
     m_pAddonsFolder->SetVisible(false);
 
     m_pLowVideoDetail = new vgui2::CheckButton( this, "LowVideoDetail", "#GameUI_LowVideoDetail" );
-    m_pLowVideoDetail->SetSelected(m_CurrentSettings.vid_level != 0);
     m_pLowVideoDetail->SetVisible(true);
 
     m_pDisableMultitexture = new vgui2::CheckButton( this, "DisableMultitexture", "#GameUI_DisableMultitexture" );
@@ -133,7 +140,6 @@ COptionsSubVideo::COptionsSubVideo(
     m_pDisableMultitexture->GetTooltip()->SetText("#GameUI_DisableMultitexture_Tooltip");
 
     m_pStretchAspect = new vgui2::CheckButton( this, "StretchAspect", "#GameUI_StretchAspect" );
-    m_pStretchAspect->SetSelected(m_CurrentSettings.stretch_aspect != 0);
     m_pStretchAspect->SetVisible(true);
 
     m_pMsaa = new vgui2::ComboBox(this, "Msaa", 3, false);
@@ -145,7 +151,7 @@ COptionsSubVideo::COptionsSubVideo(
 
     LoadControlSettings("Resource\\OptionsSubVideo.res");
     m_pMsaa->GetTooltip()->SetTooltipMaxWidth(360);
-    UpdateMsaaAvailability();
+    ResetDisplayModeControls();
     PrepareResolutionList();
 
     m_pShaderRenderer->SetEnabled(false);
@@ -163,6 +169,13 @@ COptionsSubVideo::COptionsSubVideo(
     {
         m_pDetailTextures->SetVisible( false );
     }
+}
+
+void COptionsSubVideo::OnPageShow()
+{
+    BaseClass::OnPageShow();
+    int item = m_pDisplayMode->GetItemIDFromRow(static_cast<int>(video_settings::ScreenMode::Borderless));
+    m_pDisplayMode->SetItemEnabled(item, CheckBorderlessScalingSupport());
 }
 
 void COptionsSubVideo::OnThink()
@@ -184,9 +197,45 @@ void COptionsSubVideo::UpdateShaderRenderingAvailability()
     m_pShaderRenderer->GetTooltip()->SetText(available ? "#GameUI_ShaderRenderingTooltip" : "#GameUI_ShaderRenderingUnavailableTooltip");
 }
 
+void COptionsSubVideo::ReadDisplayModeControls()
+{
+    if (m_CurrentSettings.screen_mode != video_settings::ScreenMode::Borderless)
+    {
+        m_CurrentSettings.stretch_aspect = m_pStretchAspect->IsSelected();
+        m_CurrentSettings.vid_level = m_pLowVideoDetail->IsSelected();
+    }
+
+    int row = m_pDisplayMode->GetRowByItemId(m_pDisplayMode->GetActiveItem());
+    video_settings::ScreenMode mode = static_cast<video_settings::ScreenMode>(row);
+    if (m_CurrentSettings.screen_mode != mode)
+    {
+        m_CurrentSettings.screen_mode = mode;
+        ResetDisplayModeControls();
+    }
+}
+
+void COptionsSubVideo::ResetDisplayModeControls()
+{
+    int item_id = m_pDisplayMode->GetItemIDFromRow(static_cast<int>(m_CurrentSettings.screen_mode));
+    vgui2::MenuItem* item = m_pDisplayMode->GetMenu()->GetMenuItem(item_id);
+    bool enabled = item->IsEnabled();
+
+    // VGUI updates the caption even when a disabled item rejects silent activation.
+    item->SetEnabled(true);
+    m_pDisplayMode->SilentActivateItem(item_id);
+    item->SetEnabled(enabled);
+
+    bool borderless = m_CurrentSettings.screen_mode == video_settings::ScreenMode::Borderless;
+    m_pStretchAspect->SilentSetSelected(borderless || m_CurrentSettings.stretch_aspect != 0);
+    m_pStretchAspect->SetEnabled(!borderless);
+    m_pLowVideoDetail->SilentSetSelected(!borderless && m_CurrentSettings.vid_level != 0);
+    m_pLowVideoDetail->SetEnabled(!borderless);
+    UpdateMsaaAvailability();
+}
+
 void COptionsSubVideo::ResetMsaaSelection()
 {
-    int samples = m_CurrentSettings.msaa_samples;
+    int samples = m_SavedSettings.msaa_samples;
     int row = samples == 0 ? 1 : samples == 4 ? 2 : 0;
     m_pMsaa->SilentActivateItemByRow(row);
 }
@@ -200,7 +249,17 @@ void COptionsSubVideo::UpdateMsaaAvailability()
     }
 
     m_pMsaa->SetEnabled(available);
-    m_pMsaa->GetTooltip()->SetText(available ? "#GameUI_MsaaTooltip" : "#GameUI_MsaaLowDetailTooltip");
+    if (available)
+    {
+        m_pMsaa->GetTooltip()->SetText("#GameUI_MsaaTooltip");
+        return;
+    }
+
+    wchar_t detail_caption[128];
+    wchar_t hint[512];
+    m_pLowVideoDetail->GetText(detail_caption, sizeof(detail_caption));
+    g_pVGuiLocalize->ConstructString(hint, sizeof(hint), g_pVGuiLocalize->Find("#GameUI_MsaaLowDetailTooltip"), 1, detail_caption);
+    m_pMsaa->GetTooltip()->SetText(CStrAutoEncode(hint).ToString());
 }
 
 void COptionsSubVideo::PrepareResolutionList( void )
@@ -311,14 +370,11 @@ void COptionsSubVideo::OnResetData()
     // reset UI elements
     m_pBrightnessSlider->Reset();
     m_pGammaSlider->Reset();
-    m_pWindowed->SetSelected(m_CurrentSettings.windowed);
     m_pHDModels->SetSelected(m_CurrentSettings.hdmodels);
     m_pAddonsFolder->SetSelected(m_CurrentSettings.addons_folder);
-    m_pLowVideoDetail->SetSelected(m_CurrentSettings.vid_level != 0);
     ResetMsaaSelection();
-    UpdateMsaaAvailability();
+    ResetDisplayModeControls();
     m_pDisableMultitexture->SetSelected(m_CurrentSettings.disable_multitexture);
-    m_pStretchAspect->SetSelected(m_CurrentSettings.stretch_aspect);
     m_pDetailTextures->Reset();
     m_pVsync->Reset();
     m_pShaderRenderer->Reset();
@@ -369,8 +425,6 @@ void COptionsSubVideo::SetCurrentResolutionComboItem()
 //-----------------------------------------------------------------------------
 void COptionsSubVideo::OnApplyChanges()
 {
-    bool bChanged = m_pBrightnessSlider->HasBeenModified() || m_pGammaSlider->HasBeenModified();
-
     m_pBrightnessSlider->ApplyChanges();
     m_pGammaSlider->ApplyChanges();
     m_pVsync->ApplyChanges();
@@ -381,7 +435,11 @@ void COptionsSubVideo::OnApplyChanges()
         m_pShaderRenderer->ApplyChanges();
     }
 
-    ApplyVidSettings(bChanged);
+    if (m_bRestartRequired)
+    {
+        m_bRestartRequired = false;
+        ApplyVidSettings();
+    }
 }
 
 //-----------------------------------------------------------------------------
@@ -390,18 +448,26 @@ void COptionsSubVideo::OnApplyChanges()
 void COptionsSubVideo::GetVidSettings()
 {
     // Get original settings
-    CVidSettings *p = &m_OrigSettings;
+    video_options::VideoSettings* p = &m_SavedSettings;
 
     g_pGameUIFuncs->GetCurrentVideoMode( &p->w, &p->h, &p->bpp );
-    g_pGameUIFuncs->GetCurrentRenderer(p->renderer, 128, &p->windowed, &p->hdmodels, &p->addons_folder, &p->vid_level);
-    p->disable_multitexture = m_pUserConfig->get_value_int("disable_multitexture", 0);
-    p->stretch_aspect = m_pUserConfig->get_value_int("stretch_aspect", 0);
+    int windowed = 0;
+    g_pGameUIFuncs->GetCurrentRenderer(p->renderer, sizeof(p->renderer), &windowed, &p->hdmodels, &p->addons_folder, &p->vid_level);
+    int stored_mode = m_pUserConfig->GetValueInt(video_settings::kScreenModeKey, static_cast<int>(video_settings::ScreenMode::Automatic));
+    p->screen_mode = video_settings::ResolveScreenMode(video_settings::ReadScreenMode(stored_mode), windowed != 0);
+    if (p->screen_mode == video_settings::ScreenMode::Borderless)
+    {
+        p->vid_level = m_pUserConfig->GetValueInt(video_settings::kBorderlessVideoLevelKey, p->vid_level);
+    }
+
+    p->disable_multitexture = m_pUserConfig->GetValueInt("disable_multitexture", 0);
+    p->stretch_aspect = m_pUserConfig->GetValueInt("stretch_aspect", 0);
     p->msaa_samples =
-        video_settings::NormalizeMsaaMode(m_pUserConfig->get_value_int(video_settings::kMsaaSamplesKey, video_settings::kDefaultMsaaSamples));
+        video_settings::NormalizeMsaaMode(m_pUserConfig->GetValueInt(video_settings::kMsaaSamplesKey, video_settings::kDefaultMsaaSamples));
 
     strlwr( p->renderer );
 
-    m_CurrentSettings = m_OrigSettings;
+    m_CurrentSettings = m_SavedSettings;
 }
 
 //-----------------------------------------------------------------------------
@@ -409,14 +475,17 @@ void COptionsSubVideo::GetVidSettings()
 //-----------------------------------------------------------------------------
 void COptionsSubVideo::RevertVidSettings()
 {
-    m_CurrentSettings = m_OrigSettings;
+    m_CurrentSettings = m_SavedSettings;
 }
 
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void COptionsSubVideo::ApplyVidSettings(bool bForceRefresh)
+bool COptionsSubVideo::SavePendingSettings()
 {
+    ReadDisplayModeControls();
+    video_options::VideoSettings selected = m_CurrentSettings;
+
     // Retrieve text from active controls and parse out strings
     if ( m_pMode )
     {
@@ -424,17 +493,14 @@ void COptionsSubVideo::ApplyVidSettings(bool bForceRefresh)
         m_pMode->GetText(sz, 256);
         m_pColorDepth->GetText(colorDepth, sizeof(colorDepth));
 
-        int w, h;
-        sscanf( sz, "%i x %i", &w, &h );
-        m_CurrentSettings.w = w;
-        m_CurrentSettings.h = h;
+        sscanf(sz, "%i x %i", &selected.w, &selected.h);
         if (strstr(colorDepth, "32"))
         {
-            m_CurrentSettings.bpp = 32;
+            selected.bpp = 32;
         }
         else
         {
-            m_CurrentSettings.bpp = 16;
+            selected.bpp = 16;
         }
     }
 
@@ -442,57 +508,44 @@ void COptionsSubVideo::ApplyVidSettings(bool bForceRefresh)
     {
         char sz[ 256 ];
         m_pRenderer->GetText(sz, sizeof(sz));
-        strcpy( m_CurrentSettings.renderer, "gl" );
-    }
-
-    if ( m_pWindowed )
-    {
-        bool checked = m_pWindowed->IsSelected();
-        m_CurrentSettings.windowed = checked ? 1 : 0;
+        strcpy(selected.renderer, "gl");
     }
 
     if ( m_pHDModels )
     {
         bool checked = m_pHDModels->IsSelected();
-        m_CurrentSettings.hdmodels = checked ? 1 : 0;
+        selected.hdmodels = checked ? 1 : 0;
     }
 
     if ( m_pAddonsFolder )
     {
         bool checked = m_pAddonsFolder->IsSelected();
-        m_CurrentSettings.addons_folder = checked ? 1 : 0;
-    }
-
-    if ( m_pLowVideoDetail )
-    {
-        bool checked = m_pLowVideoDetail->IsSelected();
-        m_CurrentSettings.vid_level = checked ? 1 : 0;
+        selected.addons_folder = checked ? 1 : 0;
     }
 
     if ( m_pDisableMultitexture )
     {
         bool checked = m_pDisableMultitexture->IsSelected();
-        m_CurrentSettings.disable_multitexture = checked ? 1 : 0;
+        selected.disable_multitexture = checked ? 1 : 0;
     }
 
-    if ( m_pStretchAspect )
+    selected.msaa_samples = m_pMsaa->GetActiveItemUserData()->GetInt("samples");
+
+    bool sliders_modified = m_pBrightnessSlider->HasBeenModified() || m_pGammaSlider->HasBeenModified();
+    video_options::SaveResult result = m_SavedSettings.SaveChanges(*m_pUserConfig, selected, sliders_modified);
+    if (result == video_options::SaveResult::Failed)
     {
-        bool checked = m_pStretchAspect->IsSelected();
-        m_CurrentSettings.stretch_aspect = checked ? 1 : 0;
+        return false;
     }
 
-    if (m_pMsaa->IsEnabled())
-    {
-        KeyValues* msaa_data = m_pMsaa->GetActiveItemUserData();
-        m_CurrentSettings.msaa_samples = msaa_data->GetInt("samples");
-    }
+    m_CurrentSettings = m_SavedSettings;
+    m_bRestartRequired = result == video_options::SaveResult::RestartRequired;
+    return true;
+}
 
-    if ( memcmp( &m_OrigSettings, &m_CurrentSettings, sizeof( CVidSettings ) ) == 0 && !bForceRefresh)
-    {
-        return;
-    }
-
-    CVidSettings *p = &m_CurrentSettings;
+void COptionsSubVideo::ApplyVidSettings()
+{
+    const video_options::VideoSettings* p = &m_SavedSettings;
 
     char szCmd[ 256 ];
     // Set mode
@@ -500,18 +553,15 @@ void COptionsSubVideo::ApplyVidSettings(bool bForceRefresh)
     engine->pfnClientCmd( szCmd );
 
     // Set renderer
-    sprintf( szCmd, "_setrenderer %s %s\n", p->renderer, p->windowed ? "windowed" : "fullscreen" );
+    sprintf(szCmd, "_setrenderer %s %s\n", p->renderer, p->screen_mode == video_settings::ScreenMode::Windowed ? "windowed" : "fullscreen");
     engine->pfnClientCmd(szCmd);
     sprintf( szCmd, "_sethdmodels %d\n", p->hdmodels );
     engine->pfnClientCmd(szCmd);
     sprintf( szCmd, "_setaddons_folder %d\n", p->addons_folder );
     engine->pfnClientCmd(szCmd);
-    sprintf( szCmd, "_set_vid_level %d\n", p->vid_level );
+    bool borderless = p->screen_mode == video_settings::ScreenMode::Borderless;
+    sprintf(szCmd, "_set_vid_level %d\n", borderless ? 0 : p->vid_level);
     engine->pfnClientCmd(szCmd);
-
-    m_pUserConfig->set_value("", "disable_multitexture", std::to_string(p->disable_multitexture), true);
-    m_pUserConfig->set_value("", "stretch_aspect", std::to_string(p->stretch_aspect), true);
-    m_pUserConfig->set_value("", video_settings::kMsaaSamplesKey, std::to_string(p->msaa_samples), true);
 
     // Force restart of entire engine
     engine->pfnClientCmd("fmod stop\n");
@@ -525,14 +575,6 @@ void COptionsSubVideo::OnButtonChecked(KeyValues *data)
 {
     int state = data->GetInt("state");
     Panel* pPanel = (Panel*) data->GetPtr("panel", NULL);
-
-    if (pPanel == m_pWindowed)
-    {
-        if (state != m_CurrentSettings.windowed)
-        {
-            OnDataChanged();
-        }
-    }
 
     if (pPanel == m_pHDModels)
     {
@@ -550,11 +592,11 @@ void COptionsSubVideo::OnButtonChecked(KeyValues *data)
         }
     }
 
-    if (pPanel == m_pLowVideoDetail)
+    if (pPanel == m_pLowVideoDetail && m_pLowVideoDetail->IsEnabled())
     {
         UpdateMsaaAvailability();
 
-        if (state != m_CurrentSettings.vid_level)
+        if (m_pLowVideoDetail->IsSelected() != (m_SavedSettings.vid_level != 0))
         {
             OnDataChanged();
         }
@@ -568,9 +610,9 @@ void COptionsSubVideo::OnButtonChecked(KeyValues *data)
         }
     }
 
-    if (pPanel == m_pStretchAspect)
+    if (pPanel == m_pStretchAspect && m_pStretchAspect->IsEnabled())
     {
-        if (state != m_CurrentSettings.stretch_aspect)
+        if (m_pStretchAspect->IsSelected() != (m_SavedSettings.stretch_aspect != 0))
         {
             OnDataChanged();
         }
@@ -603,6 +645,14 @@ void COptionsSubVideo::OnTextChanged(Panel *pPanel, const char *pszText)
         sprintf(sz, "%i x %i", m_CurrentSettings.w, m_CurrentSettings.h);
 
         if (strcmp(pszText, sz))
+        {
+            OnDataChanged();
+        }
+    }
+    else if (pPanel == m_pDisplayMode)
+    {
+        ReadDisplayModeControls();
+        if (m_CurrentSettings.screen_mode != m_SavedSettings.screen_mode)
         {
             OnDataChanged();
         }

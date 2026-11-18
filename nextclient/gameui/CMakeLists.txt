@@ -11,6 +11,7 @@ else ()
 endif ()
 
 find_package(concurrencpp CONFIG REQUIRED)
+find_package(SDL2 REQUIRED)
 
 set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -70,6 +71,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
         nitro_utils::nitro_utils
         data_encoding::data_encoding
         concurrencpp::concurrencpp
+        SDL2::SDL2
         ncl_image::ncl_image
         view::view
         cvars::cvars

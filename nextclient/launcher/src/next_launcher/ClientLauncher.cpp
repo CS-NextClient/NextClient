@@ -14,6 +14,10 @@
 
 #include <easylogging++.h>
 #include <magic_enum/magic_enum.hpp>
+#include <IGameUIFuncs.h>
+#include <SDL_hints.h>
+#include <SDL_messagebox.h>
+#include <SDL_video.h>
 
 #ifndef _WIN32
     #include <fcntl.h>
@@ -29,7 +33,6 @@
 #include <updater_gui_app/updater_gui_app.h>
 #endif
 
-#include <engine_launcher_api.h>
 #include <nitroapi/NitroApiInterface.h>
 #include <nitro_utils/config_utils.h>
 #include <nitro_utils/string_utils.h>
@@ -43,13 +46,67 @@
 #include "DefaultUserInfo.h"
 #include "RegistryUserStorage.h"
 #include "EngineCommons.h"
+#include "EngineSession.h"
 #include "exception_handler.h"
+#include "recovery_message.h"
 #ifdef _WIN32
 #include "taskbar_icon.h"
 #endif
 
 static const char* NITRO_API_LOG_TAG = "launcher";
 
+namespace
+{
+    constexpr video_settings::RecoveryMessage kWindowedRestartMessage{
+        "GameUI_BorderlessWindowedRestart",
+        "Borderless fullscreen is unavailable at this resolution on this graphics driver. The game will restart in a window."
+    };
+    constexpr video_settings::RecoveryMessage kWindowedNextLaunchMessage{
+        "GameUI_BorderlessWindowedNextLaunch",
+        "Error initializing Main frame buffer. Borderless fullscreen is unavailable. The next launch will use windowed mode."
+    };
+    constexpr video_settings::RecoveryMessage kRecoverySaveFailedMessage{
+        "GameUI_BorderlessRecoverySaveFailed",
+        "Borderless fullscreen is unavailable. The launcher could not save recovery settings to user_game_config.ini."
+    };
+
+    void SetWindowSamples(int samples)
+    {
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, samples > 0 ? 1 : 0);
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, samples);
+    }
+
+    std::shared_ptr<nitroapi::Unsubscriber> SubscribeWindowMsaa(nitroapi::SDL2Data& sdl, IGameUIFuncs& video, int samples)
+    {
+        return sdl.SDL_CreateWindowFunc |= [&video, samples, created = false](
+            const char* title, int x, int y, int width, int height, uint32_t flags, const auto& next
+        ) mutable -> void* {
+            if (created || !(flags & SDL_WINDOW_OPENGL))
+            {
+                return next->Invoke(title, x, y, width, height, flags);
+            }
+
+            // GoldSrc creates a hidden window before applying fullscreen or borderless presentation.
+            int windowed = 0;
+            int video_level = 0;
+            video.GetCurrentRenderer(nullptr, 0, &windowed, nullptr, nullptr, &video_level);
+            if (!windowed)
+            {
+                created = true;
+                return next->Invoke(title, x, y, width, height, flags);
+            }
+
+            SetWindowSamples(video_level > 0 ? 0 : samples);
+            void* window = next->Invoke(title, x, y, width, height, flags);
+            SetWindowSamples(0);
+
+            created = window != nullptr;
+            // GoldSrc retries window creation with a simpler pixel format if the first request fails.
+            samples = 0;
+            return window;
+        };
+    }
+} // namespace
 
 ClientLauncher::ClientLauncher(HINSTANCE module_instance, const char* cmd_line) :
     module_instance_(module_instance)
@@ -111,7 +168,7 @@ void ClientLauncher::Run()
 {
     LOG(INFO) << "Branch: " << user_info_client_->GetUpdateBranch();
 
-    if (config_provider_->get_value_int("create_console_window", 0))
+    if (config_provider_->GetValueInt("create_console_window", 0))
         CreateConsoleWindowAndRedirectOutput();
 
     InitializeSentry();
@@ -226,59 +283,41 @@ ClientLauncher::EngineSessionResult ClientLauncher::RunEngine()
 
     CheckVideoModeCrash();
 
-    char post_restart_cmd_line[4096] = { '\0' };
-
-    std::vector<std::shared_ptr<nitroapi::Unsubscriber>> unsubscribers;
-
     auto [nitro_api, nitro_api_module] = LoadModule<nitroapi::NitroApiInterface>("nitro_api2.dll", NITROAPI_INTERFACE_VERSION);
     if (nitro_api == nullptr)
+    {
         return EngineSessionResult::Exit;
+    }
 
     auto [filesystem, filesystem_module] = LoadModule<IFileSystem>("FileSystem_Proxy.dll", FILESYSTEM_INTERFACE_VERSION);
     if (filesystem == nullptr)
+    {
         return EngineSessionResult::Exit;
+    }
 
     auto [engine_mini, engine_mini_module] = LoadModule<EngineMiniInterface>("next_engine_mini.dll", ENGINE_MINI_INTERFACE_VERSION);
     if (engine_mini == nullptr)
+    {
         return EngineSessionResult::Exit;
+    }
 
     auto [client_mini, client_mini_module] = LoadModule<ClientMiniInterface>("cstrike/cl_dlls/client_mini.dll", CLIENT_MINI_INTERFACE_VERSION);
     if (client_mini == nullptr)
+    {
         return EngineSessionResult::Exit;
+    }
 
     auto [gameui_next, gameui_next_module] = LoadModule<IGameUINext>(kGameUiDll, GAMEUI_NEXT_INTERFACE_VERSION);
     if (gameui_next == nullptr)
-        return EngineSessionResult::Exit;
-
-    CSysModule* steam_proxy_module = Sys_LoadModule("steam_api.dll");
-    if (steam_proxy_module == nullptr)
     {
-        std::string error = "Module steam_api.dll not found";
-
-        analytics_->SendCrashMonitoringEvent("LoadModule Error", error.c_str(), true);
-#ifdef _WIN32
-        MessageBoxA(NULL, error.c_str(), kErrorTitle, MB_OK | MB_ICONERROR | MB_DEFAULT_DESKTOP_ONLY);
-#else
-        fprintf(stderr, "%s: %s\n", kErrorTitle, error.c_str());
-#endif
         return EngineSessionResult::Exit;
     }
 
-    auto steam_proxy_set_seh = (NextSteamProxy_SetSEHFunc)GetProcAddress((HMODULE)steam_proxy_module, "NextSteamProxy_SetSEH");
-    if (steam_proxy_set_seh == nullptr)
+    CSysModule* steam_proxy = LoadSteamProxy();
+    if (!steam_proxy)
     {
-        std::string error = "NextSteamProxy_SetSEH not found in steam_api.dll.\n"
-                            "Make sure you use the steam_api.dll from NextClient and not the original steam_api.dll";
-
-        analytics_->SendCrashMonitoringEvent("LoadModule Error", error.c_str(), true);
-#ifdef _WIN32
-        MessageBoxA(NULL, error.c_str(), kErrorTitle, MB_OK | MB_ICONERROR | MB_DEFAULT_DESKTOP_ONLY);
-#else
-        fprintf(stderr, "%s: %s\n", kErrorTitle, error.c_str());
-#endif
         return EngineSessionResult::Exit;
     }
-    steam_proxy_set_seh(ExceptionHandler);
 
     filesystem->Mount();
     filesystem->AddSearchPath("", "ROOT");
@@ -287,66 +326,19 @@ ClientLauncher::EngineSessionResult ClientLauncher::RunEngine()
     nitro_api->SetSEHCallback(ExceptionHandler);
     ncl_perf::Profiling_Start();
 
-    CCommandLine engine_command_line;
-    video_settings::PrepareEngineCommandLine(
-        engine_command_line,
-        *cmd_line_,
-        config_provider_->get_value_int(video_settings::kMsaaSamplesKey, video_settings::kDefaultMsaaSamples)
-    );
-
-    nitro_api->Initialize(&engine_command_line, filesystem, hl_registry_.get());
-
-    unsubscribers.emplace_back(nitro_api->GetEngineData()->Sys_Error |= [this](const char* error, const auto& next) {
-        Sys_ErrorHandler(error);
-        next->Invoke(error);
-    });
-
-    unsubscribers.emplace_back(nitro_api->GetClientData()->HUD_Init += [this] {
-        HUD_InitHandler();
-    });
-
-#ifdef _WIN32
-    unsubscribers.emplace_back(
-        nitro_api->GetEngineData()->Sys_InitGame += [](char* lpOrgCmdLine, char* pBaseDir, void* pwnd, int bIsDedicated, bool ret) {
-            if (ret)
-            {
-                HWND hwnd = FindCurrentProcessSDLWindow();
-                if (hwnd)
-                    SetTaskbarIcon(hwnd);
-            }
-        }
-    );
-#else
-    // The Windows engine finds cl_dlls/GameUI.dll through the filesystem, so the
-    // mod's copy wins. hw.so hardcodes Valve's one instead - point it at ours.
-    unsubscribers.emplace_back(
-        nitro_api->GetEngineData()->Sys_LoadModule |= [](const char* module_name, const auto& next) {
-            if (std::string_view(module_name) == "valve/cl_dlls/gameui.so")
-                return next->Invoke(kGameUiDll);
-
-            return next->Invoke(module_name);
-        }
-    );
-
-    // steamclient.so puts LC_ALL=C into the environment before Sys_InitGame, so everything that
-    // later calls setlocale(..., "") ends up in C, and Sys_InitGame then shows a blocking warning
-    // unless the locale is exactly en_US.UTF-8. Put back what hl_linux sets: it keeps UTF-8
-    // character classes for non-ASCII text and parses numbers like C.
-    unsubscribers.emplace_back(
-        nitro_api->GetEngineData()->Sys_InitGame |= [](char* lpOrgCmdLine, char* pBaseDir, void* pwnd, int bIsDedicated, const auto& next) {
-            setenv("LC_ALL", "en_US.UTF-8", 1);
-            setlocale(LC_ALL, "en_US.UTF-8");
-            return next->Invoke(lpOrgCmdLine, pBaseDir, pwnd, bIsDedicated);
-        }
-    );
-#endif
+    EngineSession session(*config_provider_, *cmd_line_, steam_proxy);
+    nitro_api->Initialize(&session.command_line, filesystem, hl_registry_.get());
+    SubscribeEngineHooks(session, *nitro_api);
 
     auto [engine, engine_module] = LoadModule<IEngineAPI>(kEngineDll, VENGINE_LAUNCHER_API_VERSION);
     if (engine == nullptr)
     {
+        session.Unsubscribe();
         ncl_perf::Profiling_Stop();
         return EngineSessionResult::Exit;
     }
+
+    SubscribeVideoHooks(session, *nitro_api, engine_module);
 
     std::string versions = CreateVersionsString(nitro_api, engine_mini, client_mini, gameui_next);
     nitro_api->WriteLog(NITRO_API_LOG_TAG, versions.c_str());
@@ -356,7 +348,217 @@ ClientLauncher::EngineSessionResult ClientLauncher::RunEngine()
 
     EngineCommons::Init(nitro_api, user_info_client_, versions, available_branches_);
 
-    LOG(INFO) << "Engine command line: '" << engine_command_line.GetCmdLine() << "'";
+    EngineRunResult result = RunEngineMainLoop(session, *engine, filesystem_module);
+    EngineCommons::Reset();
+
+    LOG(INFO) << "IEngineAPI::Run done";
+    analytics_->AddBreadcrumb("Info", std::format("IEngineAPI::Run done, result: {}", (int)result).c_str());
+
+    client_mini->Uninitialize();
+    engine_mini->Uninitialize();
+    filesystem->Unmount();
+    session.Unsubscribe();
+
+    nitro_api->UnInitialize();
+    ncl_perf::Profiling_Stop();
+
+    Sys_UnloadModule(client_mini_module);
+    Sys_UnloadModule(engine_mini_module);
+    Sys_UnloadModule(engine_module);
+    Sys_UnloadModule(gameui_next_module);
+    Sys_UnloadModule(filesystem_module);
+    Sys_UnloadModule(nitro_api_module);
+
+    return FinishEngineSession(session, result);
+}
+
+CSysModule* ClientLauncher::LoadSteamProxy()
+{
+    CSysModule* module = Sys_LoadModule("steam_api.dll");
+    if (!module)
+    {
+        ReportModuleLoadError("Module steam_api.dll not found");
+        return nullptr;
+    }
+
+    auto set_handler = reinterpret_cast<NextSteamProxy_SetSEHFunc>(
+        GetProcAddress(reinterpret_cast<HMODULE>(module), "NextSteamProxy_SetSEH")
+    );
+    if (!set_handler)
+    {
+        ReportModuleLoadError(
+            "NextSteamProxy_SetSEH not found in steam_api.dll.\n"
+            "Make sure you use the steam_api.dll from NextClient and not the original steam_api.dll"
+        );
+        return nullptr;
+    }
+
+    set_handler(ExceptionHandler);
+    return module;
+}
+
+void ClientLauncher::ReportModuleLoadError(const std::string& error)
+{
+    analytics_->SendCrashMonitoringEvent("LoadModule Error", error.c_str(), true);
+#ifdef _WIN32
+    MessageBoxA(nullptr, error.c_str(), kErrorTitle, MB_OK | MB_ICONERROR | MB_DEFAULT_DESKTOP_ONLY);
+#else
+    fprintf(stderr, "%s: %s\n", kErrorTitle, error.c_str());
+#endif
+}
+
+void ClientLauncher::SubscribeEngineHooks(EngineSession& session, nitroapi::NitroApiInterface& api)
+{
+    nitroapi::EngineData& engine_data = *api.GetEngineData();
+    session.unsubscribers.emplace_back(engine_data.Sys_Error |= [this, &session](const char* error, const auto& next) {
+        if (session.recovery.IsFramebufferError(error))
+        {
+            // Sys_Error terminates the process before the engine can execute recovery commands.
+            bool saved = session.recovery.SaveWindowedModeForNextLaunch();
+            session.SetRecoveryMessage(saved ? kWindowedNextLaunchMessage : kRecoverySaveFailedMessage);
+            Sys_ErrorHandler(session.recovery_message.c_str());
+
+            // The original variadic Sys_Error treats its argument as a printf format.
+            nitro_utils::replace_all(session.recovery_message, "%", "%%");
+            next->Invoke(session.recovery_message.c_str());
+            return;
+        }
+
+        Sys_ErrorHandler(error);
+        next->Invoke(error);
+    });
+
+    session.unsubscribers.emplace_back(api.GetClientData()->HUD_Init += [this] {
+        HUD_InitHandler();
+    });
+
+#ifdef _WIN32
+    session.unsubscribers.emplace_back(
+        engine_data.Sys_InitGame += [](char* lpOrgCmdLine, char* pBaseDir, void* pwnd, int bIsDedicated, bool ret) {
+            if (ret)
+            {
+                HWND hwnd = FindCurrentProcessSDLWindow();
+                if (hwnd)
+                {
+                    SetTaskbarIcon(hwnd);
+                }
+            }
+        }
+    );
+#else
+    // The Windows engine finds cl_dlls/GameUI.dll through the filesystem, so the
+    // mod's copy wins. hw.so hardcodes Valve's one instead - point it at ours.
+    session.unsubscribers.emplace_back(
+        engine_data.Sys_LoadModule |= [](const char* module_name, const auto& next) {
+            if (std::string_view(module_name) == "valve/cl_dlls/gameui.so")
+            {
+                return next->Invoke(kGameUiDll);
+            }
+
+            return next->Invoke(module_name);
+        }
+    );
+
+    // steamclient.so puts LC_ALL=C into the environment before Sys_InitGame, so everything that
+    // later calls setlocale(..., "") ends up in C, and Sys_InitGame then shows a blocking warning
+    // unless the locale is exactly en_US.UTF-8. Put back what hl_linux sets: it keeps UTF-8
+    // character classes for non-ASCII text and parses numbers like C.
+    session.unsubscribers.emplace_back(
+        engine_data.Sys_InitGame |= [](char* lpOrgCmdLine, char* pBaseDir, void* pwnd, int bIsDedicated, const auto& next) {
+            setenv("LC_ALL", "en_US.UTF-8", 1);
+            setlocale(LC_ALL, "en_US.UTF-8");
+            return next->Invoke(lpOrgCmdLine, pBaseDir, pwnd, bIsDedicated);
+        }
+    );
+#endif
+}
+
+void ClientLauncher::SubscribeVideoHooks(EngineSession& session, nitroapi::NitroApiInterface& api, CSysModule* engine_module)
+{
+    IGameUIFuncs* video = static_cast<IGameUIFuncs*>(Sys_GetFactory(engine_module)(IGAMEUIFUNCS_NAME, nullptr));
+    if (session.msaa_samples != video_settings::kDefaultMsaaSamples)
+    {
+        nitroapi::SDL2Data* sdl = api.GetSDL2Data();
+        if (sdl && sdl->SDL_CreateWindowFunc.GetHook() && video)
+        {
+            session.unsubscribers.emplace_back(SubscribeWindowMsaa(*sdl, *video, session.msaa_samples));
+        }
+    }
+
+    nitroapi::EngineData& engine_data = *api.GetEngineData();
+    if (session.screen_mode == video_settings::ScreenMode::Borderless)
+    {
+        SubscribeBorderlessHooks(session, engine_data);
+    }
+    else if (session.screen_mode == video_settings::ScreenMode::Windowed && video && session.recovery.is_level_pending())
+    {
+        session.unsubscribers.emplace_back(engine_data.Host_FrameInternal += [video, &engine_data, &session](float) {
+            if (!session.recovery.is_level_pending())
+            {
+                return;
+            }
+
+            int level = 0;
+            video->GetCurrentRenderer(nullptr, 0, nullptr, nullptr, nullptr, &level);
+            if (const char* command = session.recovery.OnWindowedFrame(level))
+            {
+                engine_data.cl_enginefunc->pfnClientCmd(command);
+            }
+        });
+    }
+}
+
+void ClientLauncher::SubscribeBorderlessHooks(EngineSession& session, nitroapi::EngineData& engine_data)
+{
+    SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
+    auto* hook = engine_data.GL_SetMode.GetHook();
+    if (hook && hook->GetOriginalFunctionAddress())
+    {
+        auto set_mode =
+            [&session](void* window, HDC* dc, HGLRC* context, const char* driver, const char* cmd_line, const auto& next) {
+                session.recovery.BeginModeSetup();
+                goldsrc::qboolean result = next->Invoke(window, dc, context, driver, cmd_line);
+
+                // GoldSrc can report success after falling back to an exclusive display mode.
+                uint32_t flags = result ? SDL_GetWindowFlags(static_cast<SDL_Window*>(window)) : 0;
+                session.recovery.FinishModeSetup((flags & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP);
+                return result;
+            };
+        session.unsubscribers.emplace_back(engine_data.GL_SetMode |= set_mode);
+    }
+
+    auto after_init = [this, &session, &engine_data](char*, char*, void*, int, bool initialized) {
+        if (!initialized)
+        {
+            if (session.recovery.get_mode_status() == video_settings::BorderlessRecovery::ModeStatus::Unavailable)
+            {
+                bool saved = session.recovery.SaveWindowedModeForNextLaunch();
+                session.SetRecoveryMessage(saved ? kWindowedRestartMessage : kRecoverySaveFailedMessage);
+                session.video_failure_result = saved ? EngineSessionResult::Restart : EngineSessionResult::Exit;
+            }
+
+            return;
+        }
+
+        if (session.recovery.get_mode_status() == video_settings::BorderlessRecovery::ModeStatus::DesktopFullscreen)
+        {
+            return;
+        }
+
+        // GoldSrc rebuilds the startup command buffer before the first frame.
+        session.unsubscribers.emplace_back(engine_data.Host_FrameInternal += [this, &engine_data, &session](float) {
+            if (session.recovery_message.empty())
+            {
+                RecoverBorderlessMode(session, *engine_data.cl_enginefunc);
+            }
+        });
+    };
+    session.unsubscribers.emplace_back(engine_data.Sys_InitGame += after_init);
+}
+
+EngineRunResult ClientLauncher::RunEngineMainLoop(EngineSession& session, IEngineAPI& engine, CSysModule* filesystem_module)
+{
+    LOG(INFO) << "Engine command line: '" << session.command_line.GetCmdLine() << "'";
 
     LOG(INFO) << "IEngineAPI::Run";
     analytics_->AddBreadcrumb("Info", "IEngineAPI::Run");
@@ -369,62 +571,45 @@ ClientLauncher::EngineSessionResult ClientLauncher::RunEngine()
     std::string base_dir = GetCurrentProcessDirectoryAbsoulute().string();
 #endif
 
-    EngineRunResult engine_run_result = engine->Run(
+    return engine.Run(
         module_instance_,
         base_dir.c_str(),
-        engine_command_line.GetCmdLine(),
-        post_restart_cmd_line,
+        session.command_line.GetCmdLine(),
+        session.post_restart_cmd_line,
         Sys_GetFactoryThis(),
         Sys_GetFactory(filesystem_module)
     );
+}
 
-    EngineCommons::Reset();
-
-    LOG(INFO) << "IEngineAPI::Run done";
-    analytics_->AddBreadcrumb("Info", std::format("IEngineAPI::Run done, result: {}", (int)engine_run_result).c_str());
-
-    client_mini->Uninitialize();
-
-    engine_mini->Uninitialize();
-
-
-    filesystem->Unmount();
-
-    for (auto& unsub : unsubscribers)
-        unsub->Unsubscribe();
-
-    nitro_api->UnInitialize();
-    ncl_perf::Profiling_Stop();
-
-    Sys_UnloadModule(client_mini_module);
-    Sys_UnloadModule(engine_mini_module);
-    Sys_UnloadModule(engine_module);
-    Sys_UnloadModule(gameui_next_module);
-    Sys_UnloadModule(filesystem_module);
-    Sys_UnloadModule(nitro_api_module);
-
-    EngineSessionResult engine_session_result{};
-
-    switch (engine_run_result)
+ClientLauncher::EngineSessionResult ClientLauncher::FinishEngineSession(EngineSession& session, EngineRunResult result)
+{
+    if (!session.recovery_message.empty())
     {
-        case ENGRUN_QUITTING:
-            engine_session_result = EngineSessionResult::Exit;
-            break;
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, kErrorTitle, session.recovery_message.c_str(), nullptr);
+    }
 
-        case ENGRUN_UNSUPPORTED_VIDEOMODE:
-            engine_session_result = OnVideoModeFailed() ? EngineSessionResult::Exit : EngineSessionResult::Restart;
-            break;
-
-        default:
-            engine_session_result = EngineSessionResult::Restart;
-            break;
+    if (!session.recovery.ClearAppliedLevel())
+    {
+        LOG(WARNING) << "Could not clear the restored video detail level in " << config_provider_->get_file_path();
     }
 
     config_provider_->ReloadFromFile();
+    ModifyCmdLineAfterRestart(session.post_restart_cmd_line);
 
-    ModifyCmdLineAfterRestart(post_restart_cmd_line);
+    if (session.video_failure_result)
+    {
+        return *session.video_failure_result;
+    }
 
-    return engine_session_result;
+    switch (result)
+    {
+        case ENGRUN_QUITTING:
+            return EngineSessionResult::Exit;
+        case ENGRUN_UNSUPPORTED_VIDEOMODE:
+            return OnVideoModeFailed() ? EngineSessionResult::Exit : EngineSessionResult::Restart;
+        default:
+            return EngineSessionResult::Restart;
+    }
 }
 
 void ClientLauncher::PrepareEngineCommandLine()
@@ -451,7 +636,7 @@ UpdaterResult ClientLauncher::RunUpdater(UpdaterFlags updater_flags)
         user_storage_,
         analytics_,
         updater_flags,
-        config_provider_->get_value_string("language", "english"),
+        config_provider_->GetValueString("language", "english"),
         [this](NextUpdaterEvent event) {
             analytics_->SendAnalyticsLog(AnalyticsLogType::Error, std::format("updater error, state: {}, error: {}", magic_enum::enum_name(event.state), event.error_description).c_str());
         },
@@ -478,6 +663,28 @@ void ClientLauncher::CreateConsoleWindowAndRedirectOutput()
 #endif
     // No console to allocate outside Windows - a Linux launch already has stdout/
     // stderr attached to whatever terminal (or none) started it.
+}
+
+void ClientLauncher::RecoverBorderlessMode(EngineSession& session, goldsrc::cl_enginefunc_t& engine)
+{
+    bool saved = session.recovery.SaveWindowedMode();
+    session.SetRecoveryMessage(saved ? kWindowedRestartMessage : kRecoverySaveFailedMessage);
+    LOG(WARNING) << session.recovery_message;
+
+    if (!saved)
+    {
+        engine.pfnClientCmd("quit\n");
+        return;
+    }
+
+    int detail = config_provider_->GetValueInt(video_settings::kBorderlessVideoLevelKey, -1);
+    if (detail >= 0)
+    {
+        engine.pfnClientCmd(detail ? "_set_vid_level 1\n" : "_set_vid_level 0\n");
+    }
+
+    engine.pfnClientCmd("_setrenderer gl windowed\n");
+    engine.pfnClientCmd("_restart\n");
 }
 
 bool ClientLauncher::OnVideoModeFailed()
@@ -628,13 +835,8 @@ void ClientLauncher::InitializeCmdLine(const char* cmd_line)
         return;
     }
 
-    std::string launch_parameters = config_provider_->get_value_string("launch_parameters", "");
+    std::string launch_parameters = config_provider_->GetValueString("launch_parameters", "");
     cmd_line_->CreateCmdLine(std::format("{} {}", cmd_line, launch_parameters).c_str());
-
-    if (config_provider_->get_value_int("stretch_aspect", 0))
-    {
-        cmd_line_->AppendParm("-stretchaspect", nullptr);
-    }
 }
 
 void ClientLauncher::ModifyCmdLineAfterRestart(const char* cmd_line)
@@ -669,15 +871,6 @@ void ClientLauncher::ModifyCmdLineAfterRestart(const char* cmd_line)
     if (strstr(cmd_line, "+load"))
     {
         cmd_line_->RemoveParm("+load");
-    }
-
-    if (config_provider_->get_value_int("stretch_aspect", 0))
-    {
-        cmd_line_->AppendParm("-stretchaspect", nullptr);
-    }
-    else
-    {
-        cmd_line_->RemoveParm("-stretchaspect");
     }
 
     cmd_line_->SetParm("-novid", nullptr);

@@ -11,10 +11,13 @@
 #pragma once
 #endif
 
+#include <memory>
+
 #include <vgui_controls/Panel.h>
 #include <vgui_controls/ComboBox.h>
 #include <vgui_controls/PropertyPage.h>
 #include <nitro_utils/config/FileConfigProvider.h>
+#include "GameUi/OptionsDialog/VideoSettings.h"
 #include "VideoAdvancedDialog.h"
 #include "IGameUIFuncs.h"
 
@@ -38,54 +41,22 @@ class COptionsSubVideo : public vgui2::PropertyPage
 {
     DECLARE_CLASS_SIMPLE( COptionsSubVideo, vgui2::PropertyPage );
 
-public:
-    COptionsSubVideo(vgui2::Panel* parent, std::shared_ptr<nitro_utils::FileConfigProvider> config, render::ShaderRendererInterface* renderer);
-    ~COptionsSubVideo();
-
-    virtual void OnResetData();
-    virtual void OnApplyChanges();
-    virtual void OnCommand(const char *command);
-    void OnThink() override;
-
 private:
-    struct CVidSettings
-    {
-        int			w, h;
-        int			bpp;
-        int			windowed;
-        int			hdmodels;
-        int			addons_folder;
-        int			vid_level;
-        int			disable_multitexture;
-        int			stretch_aspect;
-        int msaa_samples;
-        char		renderer[ 128 ];
-    };
-
     std::shared_ptr<nitro_utils::FileConfigProvider> m_pUserConfig;
     render::ShaderRendererInterface* m_Renderer;
 
-    CVidSettings		m_OrigSettings;
-    CVidSettings		m_CurrentSettings;
+    video_options::VideoSettings m_SavedSettings;
+    video_options::VideoSettings m_CurrentSettings;
 
-    void		GetVidSettings();
-    void		RevertVidSettings();
-    void		ApplyVidSettings(bool bForceRefresh);
-
-    void        SetCurrentResolutionComboItem();
-    void UpdateShaderRenderingAvailability();
-    void UpdateMsaaAvailability();
-    void ResetMsaaSelection();
-
+    // These message registrations contribute fields before the control pointers.
     MESSAGE_FUNC( OnDataChanged, "ControlModified" );
     MESSAGE_FUNC_PARAMS( OnButtonChecked, "CheckButtonChecked", panel);
     MESSAGE_FUNC_PTR_CHARPTR( OnTextChanged, "TextChanged", panel, text );
-    void		PrepareResolutionList( void );
 
     vgui2::ComboBox *m_pMode;
     vgui2::ComboBox *m_pRenderer;
     vgui2::ComboBox *m_pColorDepth;
-    vgui2::CheckButton *m_pWindowed;
+    vgui2::ComboBox* m_pDisplayMode{};
     vgui2::ComboBox *m_pAspectRatio;
     vgui2::ComboBox* m_pMsaa{};
     CCvarToggleCheckButton *m_pDetailTextures;
@@ -105,8 +76,34 @@ private:
 
     int             m_iStartResolution;
     bool			m_bStartWidescreen;
+    bool m_bRestartRequired{};
 
     vgui2::DHANDLE<CVideoAdvancedDialog> m_hVideoAdvancedDialog;
+
+public:
+    COptionsSubVideo(vgui2::Panel* parent, std::shared_ptr<nitro_utils::FileConfigProvider> config, render::ShaderRendererInterface* renderer);
+    ~COptionsSubVideo();
+
+    virtual void OnResetData();
+    virtual void OnApplyChanges();
+    virtual void OnCommand(const char *command);
+    void OnPageShow() override;
+    void OnThink() override;
+    bool SavePendingSettings();
+
+private:
+    void		GetVidSettings();
+    void		RevertVidSettings();
+    void ApplyVidSettings();
+
+    void        SetCurrentResolutionComboItem();
+    void UpdateShaderRenderingAvailability();
+    void ReadDisplayModeControls();
+    void ResetDisplayModeControls();
+    void UpdateMsaaAvailability();
+    void ResetMsaaSelection();
+
+    void		PrepareResolutionList( void );
 };
 
 

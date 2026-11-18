@@ -431,7 +431,7 @@ bool HttpDownloadManager::ValidateDownloadedData(const std::string &data)
     if (data.size() > 2048)
         return true;
 
-    auto bad_content = config_provider_->get_list("invalid_file_content");
+    auto bad_content = config_provider_->GetList("invalid_file_content");
     if (!bad_content)
         return true;
 

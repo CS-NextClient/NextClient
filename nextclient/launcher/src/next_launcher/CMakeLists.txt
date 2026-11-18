@@ -4,6 +4,7 @@ set(OUTPUT_NAME "cstrike")
 find_package(ZLIB REQUIRED)
 find_package(CURL REQUIRED)
 find_package(OpenGL REQUIRED)
+find_package(SDL2 REQUIRED)
 find_package(magic_enum CONFIG REQUIRED)
 
 file(GLOB_RECURSE LAUNCHER_SOURCES
@@ -31,6 +32,7 @@ target_include_directories(${TARGET_NAME} PRIVATE
 
 target_link_libraries(${TARGET_NAME} PRIVATE
         NextClient::profiling
+        SDL2::SDL2
         nitro_api::nitro_api
         NextClient::client_mini
         NextClient::engine_mini
@@ -50,7 +52,9 @@ target_link_libraries(${TARGET_NAME} PRIVATE
 if (WIN32)
     target_link_libraries(${TARGET_NAME} PRIVATE
             Dbghelp.lib
+            delayimp
     )
+    target_link_options(${TARGET_NAME} PRIVATE /DELAYLOAD:SDL2.dll)
 else ()
     # Without --as-needed (the default outside Debian/Ubuntu) the exe gets a DT_NEEDED on
     # libvstdlib.so, whose InterfaceReg::s_pInterfaceRegs then preempts the registry of every

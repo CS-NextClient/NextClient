@@ -286,7 +286,7 @@ void GL_Config()
 // On Linux the string lives in .rodata, hence the SetProtect.
 void GL_Init()
 {
-    g_DisableMultitexture = g_UserConfig->get_value_int("disable_multitexture", 0);
+    g_DisableMultitexture = g_UserConfig->GetValueInt("disable_multitexture", 0);
 
     if (g_DisableMultitexture)
     {

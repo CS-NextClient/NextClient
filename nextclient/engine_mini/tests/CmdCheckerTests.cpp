@@ -31,7 +31,7 @@ protected:
 
     std::string Filter(const std::string& input, CommandSource source = CommandSource::Stufftext)
     {
-        EXPECT_CALL(*config_provider_mock_, get_all_values(_));
+        EXPECT_CALL(*config_provider_mock_, GetAllValues(_));
 
         std::string result;
         CmdChecker(logger_mock_, config_provider_mock_).FilterCmd(input, source, result);
@@ -276,7 +276,7 @@ TEST_F(ParseCmdTest, NoConfig_AllowsEverything)
     EXPECT_CALL(*logger_mock_, LogCommand(StrEq("bind"), StrEq("x"), LogCommandType::AllowServerCommand));
 
     auto config_provider = std::make_shared<CmdCheckerConfigProviderMock>();
-    EXPECT_CALL(*config_provider, get_all_values(_));
+    EXPECT_CALL(*config_provider, GetAllValues(_));
 
     std::string result;
     CmdChecker(logger_mock_, config_provider).FilterCmd("bind x", CommandSource::Stufftext, result);

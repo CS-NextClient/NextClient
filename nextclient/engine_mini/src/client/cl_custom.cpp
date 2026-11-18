@@ -31,7 +31,7 @@ bool IsSafeFileToDownload(const std::string &filename)
         return false;
     }
 
-    auto bad_dir = g_SettingGuard->get_list("bad_dir");
+    auto bad_dir = g_SettingGuard->GetList("bad_dir");
     if (bad_dir)
     {
         for (const auto &dir: *bad_dir)
@@ -41,7 +41,7 @@ bool IsSafeFileToDownload(const std::string &filename)
         }
     }
 
-    auto allow_file_ext = g_SettingGuard->get_list("extension_allow");
+    auto allow_file_ext = g_SettingGuard->GetList("extension_allow");
     if (allow_file_ext)
     {
         for (const auto &file_ext: *allow_file_ext)

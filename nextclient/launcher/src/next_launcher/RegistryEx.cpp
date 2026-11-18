@@ -129,7 +129,7 @@ bool CRegistryEx::Read(const std::string &key, int& output) {
     if (!m_bValid)
         return false;
 
-    std::optional<std::string> value = m_config->get_value(m_context, key);
+    std::optional<std::string> value = m_config->GetValue(m_context, key);
     if (!value)
         return false;
 
@@ -149,7 +149,7 @@ bool CRegistryEx::Read(const std::string &key, std::string& output) {
     if (!m_bValid)
         return false;
 
-    std::optional<std::string> value = m_config->get_value(m_context, key);
+    std::optional<std::string> value = m_config->GetValue(m_context, key);
     if (!value)
         return false;
 
@@ -162,21 +162,21 @@ bool CRegistryEx::Write(const std::string &key, int input) {
     if (!m_bValid)
         return false;
 
-    return m_config->set_value(m_context, key, std::to_string(input), true);
+    return m_config->SetValue(m_context, key, std::to_string(input), true);
 }
 
 bool CRegistryEx::Write(const std::string &key, std::string input) {
     if (!m_bValid)
         return false;
 
-    return m_config->set_value(m_context, key, input, true);
+    return m_config->SetValue(m_context, key, input, true);
 }
 
 bool CRegistryEx::DeleteKey(const std::string &key) {
     if (!m_bValid)
         return false;
 
-    return m_config->remove_value(m_context, key, true);
+    return m_config->RemoveValue(m_context, key, true);
 }
 
 #endif

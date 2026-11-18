@@ -1,10 +1,38 @@
 #include "CommandLine.h"
+
 #include <algorithm>
-#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <utility>
+
+#include <tier1/strtools.h>
+
+namespace
+{
+    char* NextArgument(char* argument)
+    {
+        bool quoted = false;
+        bool escaped = false;
+        while (*argument && (quoted || !V_isspace(*argument)))
+        {
+            if (*argument == '"' && !escaped)
+            {
+                quoted = !quoted;
+            }
+
+            escaped = *argument == '\\' && !escaped;
+            ++argument;
+        }
+
+        while (V_isspace(*argument))
+        {
+            ++argument;
+        }
+
+        return argument;
+    }
+} // namespace
 
 CCommandLine::CCommandLine()
 {
@@ -63,7 +91,7 @@ void CCommandLine::CreateCmdLine(const char* commandline)
         }
 
         szFull += *pszSource;
-        allowAtSign = !!isspace((unsigned char)*pszSource);
+        allowAtSign = V_isspace(*pszSource);
         ++pszSource;
     }
 
@@ -150,47 +178,43 @@ const char* CCommandLine::CheckParm(const char* psz, const char** ppszValue) con
     return result;
 }
 
-void CCommandLine::RemoveParm(const char* pszParm)
+void CCommandLine::RemoveParm(const char* parameter)
 {
-    if (!m_pszCmdLine || !pszParm || !(*pszParm))
-        return;
-
-    size_t uiParmNameLength = strlen(pszParm);
-    char* pszSearch = m_pszCmdLine;
-
-    while (true)
+    if (!m_pszCmdLine || !parameter || !*parameter)
     {
-        char* pszParmLocation = strstr(pszSearch, pszParm);
+        return;
+    }
 
-        //No more occurences found; trim trailing whitespace and exit.
-        if (!pszParmLocation)
+    size_t name_length = strlen(parameter);
+    char* argument = m_pszCmdLine;
+    while (V_isspace(*argument))
+    {
+        ++argument;
+    }
+
+    while (*argument)
+    {
+        if (strncmp(argument, parameter, name_length) != 0 || (argument[name_length] && !V_isspace(argument[name_length])))
         {
-            size_t uiLength = strlen(m_pszCmdLine);
-            while (uiLength > 0 && m_pszCmdLine[uiLength - 1] == ' ')
-                m_pszCmdLine[--uiLength] = '\0';
-
-            return;
-        }
-
-        //Match only a whole parameter token, not a prefix, so "-full" doesn't hit "-fulldump".
-        char chBefore = pszParmLocation == m_pszCmdLine ? ' ' : pszParmLocation[-1];
-        char chAfter = pszParmLocation[uiParmNameLength];
-
-        if (chBefore != ' ' || (chAfter != ' ' && chAfter != '\0'))
-        {
-            pszSearch = pszParmLocation + 1;
+            argument = NextArgument(argument);
             continue;
         }
 
-        //Find the start of the next command; the parameter's value(s) are removed with it.
-        //TODO: this doesn't check if the value is quoted and contains a '+' or '-'. - Solokiller
-        char* pszNextStart = pszParmLocation + uiParmNameLength;
-        while (*pszNextStart && *pszNextStart != '-' && *pszNextStart != '+')
-            ++pszNextStart;
+        char* next = NextArgument(argument + name_length);
+        while (*next && *next != '-' && *next != '+')
+        {
+            next = NextArgument(next);
+        }
 
-        //Move the trailing commands (if any) forward, including the null terminator.
-        memmove(pszParmLocation, pszNextStart, strlen(pszNextStart) + 1);
-        pszSearch = pszParmLocation;
+        if (!*next)
+        {
+            while (argument > m_pszCmdLine && V_isspace(argument[-1]))
+            {
+                --argument;
+            }
+        }
+
+        memmove(argument, next, strlen(next) + 1);
     }
 }
 
