@@ -36,6 +36,7 @@
 #include "invert_mouse.h"
 #include "multi_button_binds.h"
 #include "say_text_wrap.h"
+#include "steam_avatars.h"
 #include "studio/StudioAnimation.h"
 #include "studiorenderer.h"
 #include "view.h"
@@ -127,6 +128,8 @@ static void HUD_InitPost()
     ColorChatInConsolePatch();
 
     RadarHooks_PatchHudText();
+
+    SteamAvatars_Init();
 }
 
 static int HUD_RedrawHandler(float flTime, int iIntermission, HUD_RedrawNext next)
@@ -193,6 +196,9 @@ static int HUD_VidInitHandler(HUD_VidInitNext next)
 
     ViewVidInit();
     g_GameHud->VidInit();
+
+    // in case Steam was not up yet at HUD_Init; does nothing once patched
+    SteamAvatars_Init();
 
     return 1;
 }
