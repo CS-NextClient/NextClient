@@ -19,6 +19,10 @@ NextClient extends Counter-Strike 1.6 for players and developers of server modif
 
 To work on the client source, follow the [build and IDE setup guide](docs/building.md).
 
+### Publishing a client based on NextClient
+
+If you publish a build of your client based on NextClient, use a distinct name for your client. You may describe it as a client based on NextClient.
+
 ## Main features
 
  - Windows and Linux support (x86)
