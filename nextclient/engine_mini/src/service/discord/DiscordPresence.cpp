@@ -1,5 +1,13 @@
 #include "DiscordPresence.h"
 
+#include <cstring>
+#include <cstdio>
+#include <cwchar>
+#include <ctime>
+
+#include <tao/json.hpp>
+#include <strtools.h>
+
 #include "engine.h"
 #include "common/net_ws.h"
 #include "console/console.h"
@@ -8,13 +16,8 @@
 #include "DiscordWorker.h"
 
 #include <service/geoip/GeoIpCountryDatabase.h>
+#include <connect_link/connect_link.h>
 #include <cvars/cvar_defaults.h>
-#include <tao/json.hpp>
-#include <strtools.h>
-#include <cstring>
-#include <cstdio>
-#include <cwchar>
-#include <ctime>
 
 namespace
 {
@@ -209,10 +212,7 @@ void DiscordPresence_Frame()
     {
         if (event.type == DiscordEvent::Type::Join)
         {
-            // The session only lets through a.b.c.d:port, so nothing else can get into the command
-            char command[64];
-            snprintf(command, sizeof(command), "connect %s\n", event.text.c_str());
-            gEngfuncs.pfnClientCmd(command);
+            connect_link::QueueConnect(event.text, gEngfuncs.pfnClientCmd, connect_link::AddressFormat::Ipv4WithPort);
         }
 
         Con_Printf("Discord: %s%s\n", event.type == DiscordEvent::Type::Join ? "join " : "", event.text.c_str());

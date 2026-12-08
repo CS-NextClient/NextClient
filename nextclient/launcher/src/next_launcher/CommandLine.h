@@ -1,4 +1,8 @@
 #pragma once
+
+#include <optional>
+#include <string_view>
+
 #include "icommandline.h"
 
 class CCommandLine : public ICommandLine
@@ -12,6 +16,8 @@ public:
     void CreateCmdLine(const char* commandline) override;
     void CreateCmdLine(int argc, char **argv) override;
     const char* GetCmdLine() const override;
+    std::optional<std::string_view> FindParameterValue(const char* parameter) const;
+    void ApplyRestartArguments(const char* cmd_line);
 
     const char* CheckParm(const char* psz, const char** ppszValue = nullptr) const override;
     void RemoveParm(const char* pszParm) override;

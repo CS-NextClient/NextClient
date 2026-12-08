@@ -1,48 +1,57 @@
+#include <string_view>
 
 #include <gtest/gtest.h>
 #include <strtools.h>
 
-#include "service/discord/DiscordValidation.h"
+#include <connect_link/connect_link.h>
+
+namespace
+{
+    bool IsValidDiscordAddress(std::string_view address)
+    {
+        return connect_link::NormalizeAddress(address, connect_link::AddressFormat::Ipv4WithPort).has_value();
+    }
+} // namespace
 
 TEST(DiscordValidationTest, AcceptsIpWithPort)
 {
-    EXPECT_TRUE(Discord_IsSafeJoinAddress("46.174.50.220:27015"));
-    EXPECT_TRUE(Discord_IsSafeJoinAddress("0.0.0.0:0"));
-    EXPECT_TRUE(Discord_IsSafeJoinAddress("255.255.255.255:65535"));
+    EXPECT_TRUE(IsValidDiscordAddress("46.174.50.220:27015"));
+    EXPECT_TRUE(IsValidDiscordAddress("0.0.0.0:0"));
+    EXPECT_TRUE(IsValidDiscordAddress("255.255.255.255:65535"));
+    EXPECT_TRUE(IsValidDiscordAddress("00001.2.3.4:00000"));
 }
 
 TEST(DiscordValidationTest, RejectsAddressesThatInjectCommands)
 {
-    EXPECT_FALSE(Discord_IsSafeJoinAddress("1.2.3.4:27015;quit"));
-    EXPECT_FALSE(Discord_IsSafeJoinAddress("1.2.3.4:27015\nquit"));
-    EXPECT_FALSE(Discord_IsSafeJoinAddress("1.2.3.4 27015"));
-    EXPECT_FALSE(Discord_IsSafeJoinAddress("\"1.2.3.4:27015\""));
+    EXPECT_FALSE(IsValidDiscordAddress("1.2.3.4:27015;quit"));
+    EXPECT_FALSE(IsValidDiscordAddress("1.2.3.4:27015\nquit"));
+    EXPECT_FALSE(IsValidDiscordAddress("1.2.3.4 27015"));
+    EXPECT_FALSE(IsValidDiscordAddress("\"1.2.3.4:27015\""));
 }
 
 TEST(DiscordValidationTest, RejectsAnythingButIpWithPort)
 {
-    EXPECT_FALSE(Discord_IsSafeJoinAddress(nullptr));
-    EXPECT_FALSE(Discord_IsSafeJoinAddress(""));
-    EXPECT_FALSE(Discord_IsSafeJoinAddress("::::"));
-    EXPECT_FALSE(Discord_IsSafeJoinAddress("cs.example-server.ru:27015"));
-    EXPECT_FALSE(Discord_IsSafeJoinAddress("1.2.3.4"));
-    EXPECT_FALSE(Discord_IsSafeJoinAddress("1.2.3.4:"));
-    EXPECT_FALSE(Discord_IsSafeJoinAddress("1.2.3:27015"));
-    EXPECT_FALSE(Discord_IsSafeJoinAddress("1.2.3.4.5:27015"));
-    EXPECT_FALSE(Discord_IsSafeJoinAddress("1..3.4:27015"));
+    EXPECT_FALSE(IsValidDiscordAddress(""));
+    EXPECT_FALSE(IsValidDiscordAddress("::::"));
+    EXPECT_FALSE(IsValidDiscordAddress("cs.example-server.ru:27015"));
+    EXPECT_FALSE(IsValidDiscordAddress("1.2.3.4"));
+    EXPECT_FALSE(IsValidDiscordAddress("1.2.3.4:"));
+    EXPECT_FALSE(IsValidDiscordAddress("1.2.3:27015"));
+    EXPECT_FALSE(IsValidDiscordAddress("1.2.3.4.5:27015"));
+    EXPECT_FALSE(IsValidDiscordAddress("1..3.4:27015"));
 }
 
 TEST(DiscordValidationTest, RejectsOutOfRangeNumbers)
 {
-    EXPECT_FALSE(Discord_IsSafeJoinAddress("256.1.1.1:27015"));
-    EXPECT_FALSE(Discord_IsSafeJoinAddress("1.2.3.4:65536"));
-    EXPECT_FALSE(Discord_IsSafeJoinAddress("1.2.3.4:4294967297"));
+    EXPECT_FALSE(IsValidDiscordAddress("256.1.1.1:27015"));
+    EXPECT_FALSE(IsValidDiscordAddress("1.2.3.4:65536"));
+    EXPECT_FALSE(IsValidDiscordAddress("1.2.3.4:4294967297"));
 }
 
 TEST(DiscordValidationTest, RejectsNonAsciiAddresses)
 {
-    EXPECT_FALSE(Discord_IsSafeJoinAddress("\xD1\x81\xD0\xB5\xD1\x80\xD0\xB2\xD0\xB5\xD1\x80.\xD1\x80\xD1\x84:27015"));
-    EXPECT_FALSE(Discord_IsSafeJoinAddress("\xD9\xA1.2.3.4:27015"));
+    EXPECT_FALSE(IsValidDiscordAddress("\xD1\x81\xD0\xB5\xD1\x80\xD0\xB2\xD0\xB5\xD1\x80.\xD1\x80\xD1\x84:27015"));
+    EXPECT_FALSE(IsValidDiscordAddress("\xD9\xA1.2.3.4:27015"));
 }
 
 TEST(DiscordValidationTest, AcceptsUtf8OfEveryLength)

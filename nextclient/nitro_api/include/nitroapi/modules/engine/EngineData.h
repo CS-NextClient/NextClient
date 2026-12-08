@@ -690,5 +690,6 @@ namespace nitroapi
         NitroFunctionVoid<const char*> Cbuf_AddFilteredText;
 
         goldsrc::dlight_t (*cl_elights)[64]{};
+        goldsrc::sizebuf_t* cmd_text{};
     };
 }

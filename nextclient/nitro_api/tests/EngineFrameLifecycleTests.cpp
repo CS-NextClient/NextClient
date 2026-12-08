@@ -136,6 +136,8 @@ namespace
         {0, const_cast<char*>(goldsrc::OFF_SVC_MESSAGES_P), {}}
     };
 
+    goldsrc::sizebuf_t g_CommandBuffer{};
+
     template <class T>
     nitroapi::SearchConfig Address(T* pointer)
     {
@@ -152,6 +154,7 @@ namespace
         };
         std::unordered_map<std::string, nitroapi::SearchConfig> strings_ = {
             {"EngineMsgBase", Address(g_Messages)},
+            {"cmd_text", Address(&g_CommandBuffer)},
             {"Host_EndGame", Address(&EndGame)}
         };
 
@@ -245,6 +248,11 @@ namespace
         }
     };
 } // namespace
+
+TEST_F(EngineFrameLifecycleTest, ResolvesTheStockCommandBuffer)
+{
+    EXPECT_EQ(data->cmd_text, &g_CommandBuffer);
+}
 
 TEST_F(EngineFrameLifecycleTest, ExplicitOwnerPreservesArgumentsAndResults)
 {

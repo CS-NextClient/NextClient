@@ -1,0 +1,16 @@
+add_library(connect_link STATIC src/connect_link.cpp)
+add_library(connect_link::connect_link ALIAS connect_link)
+target_compile_features(connect_link PUBLIC cxx_std_20)
+target_include_directories(connect_link PUBLIC include)
+
+if (WIN32)
+    target_sources(connect_link PRIVATE src/ConnectReceiverWindows.cpp src/url_protocol_registry.cpp)
+    target_link_libraries(connect_link PRIVATE advapi32 shell32 user32)
+elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_sources(connect_link PRIVATE src/ConnectReceiverLinux.cpp)
+    set_target_properties(connect_link PROPERTIES POSITION_INDEPENDENT_CODE ON)
+endif ()
+
+if (NEXTCLIENT_BUILD_TESTS)
+    add_subdirectory(tests)
+endif ()

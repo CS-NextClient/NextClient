@@ -1,35 +1,29 @@
 #include "DiscordUrlScheme.h"
 
-#include "console/console.h"
+#include <string>
 
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <spawn.h>
-#include <sys/wait.h>
-#include <cstring>
-#include <vector>
-#include <pwd.h>
-#include <unistd.h>
+#ifndef _WIN32
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
+#include <vector>
 
+#include <pwd.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#else
+#include <connect_link/url_protocol_registry.h>
+#endif
+
+#include "console/console.h"
+
+#ifndef _WIN32
 extern char** environ;
 #endif
 
-#include <string>
-
 #ifdef _WIN32
-
-namespace
-{
-    bool SetRegistryString(const std::wstring& key, const wchar_t* name, const std::wstring& value)
-    {
-        DWORD size = static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t));
-        return RegSetKeyValueW(HKEY_CURRENT_USER, key.c_str(), name, REG_SZ, value.c_str(), size) == ERROR_SUCCESS;
-    }
-} // namespace
 
 void DiscordUrlScheme_Register(const char* app_id)
 {
@@ -41,18 +35,16 @@ void DiscordUrlScheme_Register(const char* app_id)
     }
 
     // app_id is all digits, so widening char by char is enough
-    std::wstring key = L"Software\\Classes\\discord-";
+    std::wstring scheme = L"discord-";
     for (const char* c = app_id; *c != '\0'; c++)
     {
-        key += static_cast<wchar_t>(*c);
+        scheme += static_cast<wchar_t>(*c);
     }
 
     std::wstring command = L"\"" + std::wstring(exe_path) + L"\"";
 
-    bool ok = SetRegistryString(key, nullptr, L"URL:NextClient") && SetRegistryString(key, L"URL Protocol", L"") &&
-              SetRegistryString(key + L"\\shell\\open\\command", nullptr, command);
-
-    if (!ok)
+    LSTATUS status = connect_link::RegisterUrlProtocol(scheme, L"URL:NextClient", command);
+    if (status != ERROR_SUCCESS)
     {
         Con_Printf("Discord: could not register the join URL scheme\n");
     }

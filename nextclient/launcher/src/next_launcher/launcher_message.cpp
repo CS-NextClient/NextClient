@@ -1,4 +1,4 @@
-#include "recovery_message.h"
+#include "launcher_message.h"
 
 #include <fstream>
 #include <iomanip>
@@ -8,12 +8,12 @@
 
 #include <SDL_stdinc.h>
 
-namespace video_settings
+namespace next_launcher
 {
-    std::string LoadRecoveryMessage(
+    std::string LoadLauncherMessage(
         const std::filesystem::path& resource_directory,
         std::string_view language,
-        const RecoveryMessage& message
+        const LauncherMessage& message
     )
     {
         if (language.empty() || language.find_first_not_of("abcdefghijklmnopqrstuvwxyz") != std::string_view::npos)
@@ -31,7 +31,7 @@ namespace video_settings
 
         bytes.append(2, '\0');
 
-        // GL_SetMode can fail before VGUI initializes its localization table.
+        // Launcher dialogs can appear before VGUI initializes its localization table.
         std::unique_ptr<char, decltype(&SDL_free)> utf8(SDL_iconv_string("UTF-8", "UTF-16LE", bytes.data(), bytes.size()), SDL_free);
         if (!utf8)
         {
@@ -58,4 +58,4 @@ namespace video_settings
 
         return message.fallback;
     }
-} // namespace video_settings
+} // namespace next_launcher

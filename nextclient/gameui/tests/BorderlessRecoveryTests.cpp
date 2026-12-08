@@ -104,6 +104,21 @@ TEST_F(BorderlessRecoveryTest, OnlyTheStockFramebufferErrorDuringModeSetupTrigge
     EXPECT_EQ(recovery.get_mode_status(), video_settings::BorderlessRecovery::ModeStatus::DesktopFullscreen);
 }
 
+TEST_F(BorderlessRecoveryTest, StartupCommandsWaitForBorderlessMode)
+{
+    nitro_utils::FileConfigProvider config(path_.string());
+    video_settings::BorderlessRecovery recovery(config);
+    EXPECT_FALSE(recovery.IsStartupVideoReady(video_settings::ScreenMode::Borderless, false));
+
+    recovery.BeginModeSetup();
+    recovery.FinishModeSetup(false);
+    EXPECT_FALSE(recovery.IsStartupVideoReady(video_settings::ScreenMode::Borderless, false));
+
+    recovery.BeginModeSetup();
+    recovery.FinishModeSetup(true);
+    EXPECT_TRUE(recovery.IsStartupVideoReady(video_settings::ScreenMode::Borderless, false));
+}
+
 TEST_F(BorderlessRecoveryTest, RestartsOnlyOnceAfterTheEngineAppliesTheSavedLevel)
 {
     nitro_utils::FileConfigProvider config(path_.string());
@@ -112,6 +127,7 @@ TEST_F(BorderlessRecoveryTest, RestartsOnlyOnceAfterTheEngineAppliesTheSavedLeve
 
     video_settings::BorderlessRecovery next_session(config);
 
+    EXPECT_FALSE(next_session.IsStartupVideoReady(video_settings::ScreenMode::Windowed, true));
     EXPECT_STREQ(next_session.OnWindowedFrame(0), "_set_vid_level 1\n");
     EXPECT_EQ(next_session.OnWindowedFrame(0), nullptr);
 
@@ -119,6 +135,7 @@ TEST_F(BorderlessRecoveryTest, RestartsOnlyOnceAfterTheEngineAppliesTheSavedLeve
     EXPECT_EQ(config.GetValueInt(video_settings::kPendingVideoLevelKey, -1), 1);
 
     EXPECT_STREQ(next_session.OnWindowedFrame(1), "_restart\n");
+    EXPECT_FALSE(next_session.IsStartupVideoReady(video_settings::ScreenMode::Windowed, true));
     EXPECT_EQ(next_session.OnWindowedFrame(1), nullptr);
 
     config.ReloadFromFile();
@@ -135,6 +152,7 @@ TEST_F(BorderlessRecoveryTest, MatchingVideoLevelCompletesWithoutAnotherRestart)
 
     EXPECT_EQ(next_session.OnWindowedFrame(1), nullptr);
     EXPECT_FALSE(next_session.is_level_pending());
+    EXPECT_TRUE(next_session.IsStartupVideoReady(video_settings::ScreenMode::Windowed, true));
     config.ReloadFromFile();
     EXPECT_FALSE(config.GetValue("", video_settings::kPendingVideoLevelKey).has_value());
 }

@@ -40,7 +40,8 @@ public:
     // Returns nullptr when the platform uses the stock text renderer.
     virtual TextRenderInterface* GetTextRender() = 0;
     virtual render::MaterialEditInterface* GetMaterialEdit() = 0;
+    virtual bool QueueClientCommand(const char* command) = 0;
 };
 
-#define ENGINE_MINI_INTERFACE_VERSION "EngineMini014"
+#define ENGINE_MINI_INTERFACE_VERSION "EngineMini015"
 

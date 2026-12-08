@@ -19,11 +19,17 @@ ClientLauncher::EngineSession::EngineSession(nitro_utils::FileConfigProvider& co
     video_settings::PrepareEngineCommandLine(command_line, source, msaa_samples, screen_mode, stretch_aspect);
 }
 
-void ClientLauncher::EngineSession::SetRecoveryMessage(const video_settings::RecoveryMessage& message)
+bool ClientLauncher::EngineSession::IsReadyToConnect(nitroapi::IEngine& engine) const
+{
+    return engine.GetQuitting() == nitroapi::IEngine::QUIT_NOTQUITTING && !video_failure_result &&
+           recovery.IsStartupVideoReady(screen_mode, restore_windowed_video_level);
+}
+
+std::string ClientLauncher::EngineSession::LoadMessage(const next_launcher::LauncherMessage& message) const
 {
     ISteamApps* apps = get_steam_apps_ ? get_steam_apps_() : nullptr;
     const char* language = apps ? apps->GetCurrentGameLanguage() : nullptr;
-    recovery_message = video_settings::LoadRecoveryMessage(
+    return next_launcher::LoadLauncherMessage(
         GetCurrentProcessDirectoryAbsoulute() / "cstrike/resource", language ? language : "english", message
     );
 }
@@ -36,4 +42,5 @@ void ClientLauncher::EngineSession::Unsubscribe()
     }
 
     unsubscribers.clear();
+    connect_receiver.Stop();
 }

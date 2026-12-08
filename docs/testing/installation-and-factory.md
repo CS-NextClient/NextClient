@@ -20,7 +20,7 @@ The checks use temporary destinations inside the build directory. They do not in
 
 ## Check the built NitroApi interface
 
-Build `verify-nitro-api-factory`. It prepares and loads `nitro_api2.dll`, then checks the expected frame lifecycle interface version. If the library is missing or the interface is unavailable, the check must fail and report the reason.
+Build `verify-nitro-api-factory`. It loads the prepared `nitro_api2.dll`, verifies the version returned by `NITRO_API_001`, and checks subscription and removal through `NITRO_FRAME_LIFECYCLE_001`. If the library or either interface is missing, the check reports an error.
 
 The target is also available in shipping configurations:
 

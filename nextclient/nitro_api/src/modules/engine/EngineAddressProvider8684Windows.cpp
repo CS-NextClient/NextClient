@@ -278,6 +278,7 @@ namespace nitroapi
         { "gszDisconnectReason",                    SearchConfig(0x7F5A20) },
         { "scr_downloading",                        SearchConfig(0x147638) },
         { "cmd_source",                             SearchConfig(0x100827C) },
+        { "cmd_text",                               SearchConfig(0x1008240) },
         { "bMajorMapChange",                        SearchConfig(0x643F74) },
         { "careerState",                            SearchConfig(0x643F70) },
         { "loadmodel",                              SearchConfig(0xED4EE0) },

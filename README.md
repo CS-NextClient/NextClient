@@ -185,6 +185,10 @@ chmod +x nextclient.sh cstrike.exe
 
 **Use a separate game copy outside the Steam folder. Installing NextClient in Steam's managed game folder risks a VAC ban.**
 
+## Connect to a server by link
+
+You can connect to a server using a link in the form `nextclient://connect/address:port`.
+
 ## Changing the master server
 
 The configuration file is `platform\config\MasterServer.vdf`.

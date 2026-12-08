@@ -7,6 +7,7 @@
 #include <iostream>
 #include <string>
 #include <thread>
+#include <utility>
 
 #ifndef _WIN32
 #include <cstdlib>
@@ -19,12 +20,6 @@
 #include <SDL_messagebox.h>
 #include <SDL_video.h>
 
-#ifndef _WIN32
-    #include <fcntl.h>
-    #include <sys/file.h>
-    #include <unistd.h>
-#endif
-
 #ifdef SENTRY_ENABLE
 #include <sentry.h>
 #endif
@@ -33,6 +28,8 @@
 #include <updater_gui_app/updater_gui_app.h>
 #endif
 
+#include <connect_link/ConnectReceiver.h>
+#include <connect_link/connect_link.h>
 #include <nitroapi/NitroApiInterface.h>
 #include <nitro_utils/config_utils.h>
 #include <nitro_utils/string_utils.h>
@@ -48,7 +45,8 @@
 #include "EngineCommons.h"
 #include "EngineSession.h"
 #include "exception_handler.h"
-#include "recovery_message.h"
+#include "launcher_message.h"
+#include "url_protocol.h"
 #ifdef _WIN32
 #include "taskbar_icon.h"
 #endif
@@ -57,18 +55,36 @@ static const char* NITRO_API_LOG_TAG = "launcher";
 
 namespace
 {
-    constexpr video_settings::RecoveryMessage kWindowedRestartMessage{
+    constexpr next_launcher::LauncherMessage kWindowedRestartMessage{
         "GameUI_BorderlessWindowedRestart",
         "Borderless fullscreen is unavailable at this resolution on this graphics driver. The game will restart in a window."
     };
-    constexpr video_settings::RecoveryMessage kWindowedNextLaunchMessage{
+    constexpr next_launcher::LauncherMessage kWindowedNextLaunchMessage{
         "GameUI_BorderlessWindowedNextLaunch",
         "Error initializing Main frame buffer. Borderless fullscreen is unavailable. The next launch will use windowed mode."
     };
-    constexpr video_settings::RecoveryMessage kRecoverySaveFailedMessage{
+    constexpr next_launcher::LauncherMessage kRecoverySaveFailedMessage{
         "GameUI_BorderlessRecoverySaveFailed",
         "Borderless fullscreen is unavailable. The launcher could not save recovery settings to user_game_config.ini."
     };
+    constexpr next_launcher::LauncherMessage kConnectRejectedMessage{"NextClient_ConnectLinkRejected", ""};
+
+    constexpr next_launcher::LauncherMessage kConnectRestartedMessage{
+        "NextClient_ConnectLinkRestarted", "After the game restarts, open the server link again."
+    };
+
+    std::string LoadConnectMessage(const next_launcher::LauncherMessage& message)
+    {
+        std::filesystem::path resources = GetCurrentProcessDirectoryAbsoulute() / "cstrike/resource";
+        std::string_view language = url_protocol::GetMessageLanguage();
+        std::string text = next_launcher::LoadLauncherMessage(resources, language, message);
+        if (text.empty() && language != "english")
+        {
+            return next_launcher::LoadLauncherMessage(resources, "english", message);
+        }
+
+        return text;
+    }
 
     void SetWindowSamples(int samples)
     {
@@ -108,8 +124,9 @@ namespace
     }
 } // namespace
 
-ClientLauncher::ClientLauncher(HINSTANCE module_instance, const char* cmd_line) :
-    module_instance_(module_instance)
+ClientLauncher::ClientLauncher(HINSTANCE module_instance, const char* cmd_line, std::optional<std::string> connect_address) :
+    module_instance_(module_instance),
+    connections_(std::move(connect_address))
 {
     ProvisionDefaultConfigs();
 
@@ -142,30 +159,58 @@ ClientLauncher::ClientLauncher(HINSTANCE module_instance, const char* cmd_line) 
 
     InitializeCmdLine(cmd_line);
 
-#ifdef _WIN32
-    global_win_mutex_ = CreateMutexA(nullptr, FALSE, "ValveHalfLifeLauncherMutex");
-#else
-    // No named mutex outside Windows - a lock file in /tmp plus flock() does the same
-    // job (single instance across the whole machine, released automatically on close).
-    global_win_mutex_fd_ = open("/tmp/ValveHalfLifeLauncherMutex.lock", O_CREAT | O_RDWR, 0666);
-    global_lock_acquired_ = global_win_mutex_fd_ >= 0 && flock(global_win_mutex_fd_, LOCK_EX | LOCK_NB) == 0;
+
+#ifndef _WIN32
+    global_lock_acquired_ = instance_.Acquire("/tmp/ValveHalfLifeLauncherMutex.lock", is_relaunch_);
 #endif
     g_SaveFullDumps = cmd_line_->CheckParm("-fulldump");
 }
 
-ClientLauncher::~ClientLauncher()
+ClientLauncher::~ClientLauncher() = default;
+
+#ifdef _WIN32
+bool ClientLauncher::SpawnNextProcess(const NextProcess& process) const
+{
+    std::expected<HANDLE, DWORD> child = instance_.Spawn(process.application, process.command_line);
+    if (!child)
+    {
+        LOG(ERROR) << "Cannot launch " << process.application << ": " << GetWinErrorString(child.error());
+        return false;
+    }
+
+    CloseHandle(*child);
+    return true;
+}
+#else
+bool ClientLauncher::SpawnNextProcess(const NextProcess& process) const
+{
+    std::expected<pid_t, int> child = instance_.Spawn(process.application, process.command_line);
+    if (!child)
+    {
+        LOG(ERROR) << "Cannot launch " << process.application << ": " << GetWinErrorString(child.error());
+    }
+
+    return child.has_value();
+}
+#endif
+
+bool ClientLauncher::Run()
 {
 #ifdef _WIN32
-    ReleaseMutex(global_win_mutex_);
-    CloseHandle(global_win_mutex_);
-#else
-    if (global_win_mutex_fd_ >= 0)
-        close(global_win_mutex_fd_);
-#endif
-}
+    DWORD lock_status = instance_.Acquire("ValveHalfLifeLauncherMutex", is_relaunch_);
+    if (lock_status != ERROR_SUCCESS && lock_status != ERROR_BUSY)
+    {
+        std::string message = lock_status == ERROR_TIMEOUT
+            ? "NextClient could not restart because another process is still holding the game launcher mutex. Close the other game and start NextClient again."
+            : std::format("NextClient could not acquire the game launcher mutex. {}", GetWinErrorString(lock_status));
+        LOG(ERROR) << message;
+        MessageBoxA(nullptr, message.c_str(), kErrorTitle, MB_OK | MB_ICONERROR | MB_DEFAULT_DESKTOP_ONLY);
+        return false;
+    }
 
-void ClientLauncher::Run()
-{
+    global_lock_acquired_ = lock_status == ERROR_SUCCESS;
+#endif
+
     LOG(INFO) << "Branch: " << user_info_client_->GetUpdateBranch();
 
     if (config_provider_->GetValueInt("create_console_window", 0))
@@ -177,31 +222,68 @@ void ClientLauncher::Run()
 
     analytics_->SendAnalyticsEvent("startup_init");
 
-    if (!GlobalMutexCheck())
+    const std::optional<std::string>& connect_address = connections_.get_startup_address();
+    if (!global_lock_acquired_ && (connect_address || !cmd_line_->FindParameterValue("-hijack")))
     {
+        bool sent = connect_address && connect_link::SendToRunningClient(*connect_address);
+        if (!sent)
+        {
+            if (connect_address)
+            {
+                std::string message = LoadConnectMessage(kConnectRejectedMessage);
+                if (!message.empty())
+                {
+                    message += "\n\n";
+                }
+                message += std::format("connect {}", *connect_address);
+
 #ifdef _WIN32
-        MessageBoxA(
-            NULL,
-            "The game could not be started because it is already running.\n"
-            "If it is not, then end the process in the task manager.",
-            kErrorTitle,
-            MB_OK | MB_ICONERROR | MB_DEFAULT_DESKTOP_ONLY);
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, kErrorTitle, message.c_str(), nullptr);
 #else
-        fprintf(stderr, "%s: The game could not be started because it is already running.\n", kErrorTitle);
+                fprintf(stderr, "%s: %s\n", kErrorTitle, message.c_str());
 #endif
+            }
+            else
+            {
+#ifdef _WIN32
+                MessageBoxA(
+                    nullptr,
+                    "The game could not be started because it is already running.\n"
+                    "If it is not, then end the process in the task manager.",
+                    kErrorTitle,
+                    MB_OK | MB_ICONERROR | MB_DEFAULT_DESKTOP_ONLY
+                );
+#else
+                fprintf(stderr, "%s: The game could not be started because it is already running.\n", kErrorTitle);
+#endif
+            }
+        }
 
         UninitializeAnalytics();
         UninitializeSentry();
-        return;
+        return !connect_address || sent;
     }
 
     analytics_->SendAnalyticsEvent("startup_init_post_mutex");
 
+#ifdef _WIN32
+    if (global_lock_acquired_)
+    {
+        url_protocol::RegisterLauncher();
+    }
+#endif
+
+    if (!is_relaunch_)
+    {
+        PrepareEngineCommandLine();
+    }
+
     UpdaterDoneStatus updater_done = RunStartupUpdater();
+    EngineSessionResult run_result = EngineSessionResult::Exit;
 
     if (updater_done == UpdaterDoneStatus::RunGame)
     {
-        EngineSessionResult run_result = RunEngine();
+        run_result = RunEngine();
 
         if (run_result == EngineSessionResult::Restart)
         {
@@ -224,14 +306,28 @@ void ClientLauncher::Run()
 #else
         setenv(kRelaunchEnvVar, "1", 1);
 #endif
+        if (connections_.get_startup_address())
+        {
+            std::string message = LoadConnectMessage(kConnectRestartedMessage);
+#ifdef _WIN32
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, kErrorTitle, message.c_str(), nullptr);
+#else
+            fprintf(stderr, "%s: %s\n", kErrorTitle, message.c_str());
+#endif
+        }
     }
+
+    return run_result != EngineSessionResult::Failed && !connections_.HasStartupFailure();
 }
 
 UpdaterDoneStatus ClientLauncher::RunStartupUpdater()
 {
 #ifdef UPDATER_ENABLE
     UpdaterFlags updater_flags{};
-    updater_flags |= cmd_line_->CheckParm("-noupdate") ? UpdaterFlags::None : UpdaterFlags::Updater;
+    if (global_lock_acquired_ && !cmd_line_->FindParameterValue("-noupdate"))
+    {
+        updater_flags |= UpdaterFlags::Updater;
+    }
 
     auto [updater_done, available_branches] = RunUpdater(updater_flags);
     available_branches_ = available_branches;
@@ -247,7 +343,7 @@ ClientLauncher::NextProcess ClientLauncher::BuildRestartProcess()
     std::string application = GetCurrentProcessPath().string();
     std::string command_line = cmd_line_->GetCmdLine();
 
-    if (!cmd_line_->CheckParm("-noupdate"))
+    if (!cmd_line_->FindParameterValue("-noupdate"))
     {
         command_line += " -noupdate";
     }
@@ -264,7 +360,7 @@ ClientLauncher::NextProcess ClientLauncher::BuildNewGameProcess()
 
     std::string command_line = cmd_line_->GetCmdLine();
 
-    if (!cmd_line_->CheckParm("-noupdate"))
+    if (!cmd_line_->FindParameterValue("-noupdate"))
     {
         command_line += " -noupdate";
     }
@@ -276,47 +372,42 @@ ClientLauncher::EngineSessionResult ClientLauncher::RunEngine()
 {
     analytics_->SendAnalyticsEvent("startup_run_engine");
 
-    if (!is_relaunch_)
-    {
-        PrepareEngineCommandLine();
-    }
-
     CheckVideoModeCrash();
 
     auto [nitro_api, nitro_api_module] = LoadModule<nitroapi::NitroApiInterface>("nitro_api2.dll", NITROAPI_INTERFACE_VERSION);
     if (nitro_api == nullptr)
     {
-        return EngineSessionResult::Exit;
+        return EngineSessionResult::Failed;
     }
 
     auto [filesystem, filesystem_module] = LoadModule<IFileSystem>("FileSystem_Proxy.dll", FILESYSTEM_INTERFACE_VERSION);
     if (filesystem == nullptr)
     {
-        return EngineSessionResult::Exit;
+        return EngineSessionResult::Failed;
     }
 
     auto [engine_mini, engine_mini_module] = LoadModule<EngineMiniInterface>("next_engine_mini.dll", ENGINE_MINI_INTERFACE_VERSION);
     if (engine_mini == nullptr)
     {
-        return EngineSessionResult::Exit;
+        return EngineSessionResult::Failed;
     }
 
     auto [client_mini, client_mini_module] = LoadModule<ClientMiniInterface>("cstrike/cl_dlls/client_mini.dll", CLIENT_MINI_INTERFACE_VERSION);
     if (client_mini == nullptr)
     {
-        return EngineSessionResult::Exit;
+        return EngineSessionResult::Failed;
     }
 
     auto [gameui_next, gameui_next_module] = LoadModule<IGameUINext>(kGameUiDll, GAMEUI_NEXT_INTERFACE_VERSION);
     if (gameui_next == nullptr)
     {
-        return EngineSessionResult::Exit;
+        return EngineSessionResult::Failed;
     }
 
     CSysModule* steam_proxy = LoadSteamProxy();
     if (!steam_proxy)
     {
-        return EngineSessionResult::Exit;
+        return EngineSessionResult::Failed;
     }
 
     filesystem->Mount();
@@ -335,10 +426,11 @@ ClientLauncher::EngineSessionResult ClientLauncher::RunEngine()
     {
         session.Unsubscribe();
         ncl_perf::Profiling_Stop();
-        return EngineSessionResult::Exit;
+        return EngineSessionResult::Failed;
     }
 
     SubscribeVideoHooks(session, *nitro_api, engine_module);
+    SubscribeConnectHooks(session, *nitro_api, *engine_mini);
 
     std::string versions = CreateVersionsString(nitro_api, engine_mini, client_mini, gameui_next);
     nitro_api->WriteLog(NITRO_API_LOG_TAG, versions.c_str());
@@ -369,7 +461,13 @@ ClientLauncher::EngineSessionResult ClientLauncher::RunEngine()
     Sys_UnloadModule(filesystem_module);
     Sys_UnloadModule(nitro_api_module);
 
-    return FinishEngineSession(session, result);
+    EngineSessionResult session_result = FinishEngineSession(session, result);
+    if (session_result == EngineSessionResult::Restart)
+    {
+        cmd_line_->ApplyRestartArguments(session.post_restart_cmd_line);
+    }
+
+    return session_result;
 }
 
 CSysModule* ClientLauncher::LoadSteamProxy()
@@ -411,11 +509,12 @@ void ClientLauncher::SubscribeEngineHooks(EngineSession& session, nitroapi::Nitr
 {
     nitroapi::EngineData& engine_data = *api.GetEngineData();
     session.unsubscribers.emplace_back(engine_data.Sys_Error |= [this, &session](const char* error, const auto& next) {
+        session.connect_receiver.Stop();
         if (session.recovery.IsFramebufferError(error))
         {
             // Sys_Error terminates the process before the engine can execute recovery commands.
             bool saved = session.recovery.SaveWindowedModeForNextLaunch();
-            session.SetRecoveryMessage(saved ? kWindowedNextLaunchMessage : kRecoverySaveFailedMessage);
+            session.recovery_message = session.LoadMessage(saved ? kWindowedNextLaunchMessage : kRecoverySaveFailedMessage);
             Sys_ErrorHandler(session.recovery_message.c_str());
 
             // The original variadic Sys_Error treats its argument as a printf format.
@@ -473,6 +572,50 @@ void ClientLauncher::SubscribeEngineHooks(EngineSession& session, nitroapi::Nitr
 #endif
 }
 
+void ClientLauncher::SubscribeConnectHooks(
+    EngineSession& session, nitroapi::NitroApiInterface& api, EngineMiniInterface& engine_mini
+)
+{
+    nitroapi::EngineData& engine_data = *api.GetEngineData();
+    nitroapi::ClientData& client_data = *api.GetClientData();
+    connect_link::QueueClientCommand queue = [&engine_mini](const char* command) {
+        return engine_mini.QueueClientCommand(command);
+    };
+    auto accept = [this, &session, &engine_data, queue](std::string address) {
+        return connections_.Receive(address, queue, session.IsReadyToConnect(*engine_data.eng));
+    };
+
+    if (global_lock_acquired_)
+    {
+        session.unsubscribers.emplace_back(client_data.HUD_Init += [&session, accept] {
+            if (!session.connect_receiver.Start(accept))
+            {
+                LOG(WARNING) << "Could not start the NextClient connection link receiver";
+            }
+        });
+        session.unsubscribers.emplace_back(client_data.HUD_Shutdown += [&session] { session.connect_receiver.Stop(); });
+    }
+
+    // CEngine updates GetQuitting() after Host_Frame returns.
+    session.unsubscribers.emplace_back(engine_data.Host_Frame += [this, &session, &engine_data, queue](float, int, int*, int result) {
+        connections_.SetHostFrameResult(result);
+        if (auto rejected = connections_.SubmitStartup(queue, session.IsReadyToConnect(*engine_data.eng)))
+        {
+            LOG(WARNING) << "Client command buffer rejected connect " << *rejected;
+            std::string message = session.LoadMessage(kConnectRejectedMessage);
+            if (message.empty())
+            {
+                message = "NextClient could not queue the connection request.";
+            }
+
+            message += std::format("\nconnect {}\n", *rejected);
+            engine_data.cl_enginefunc->pfnConsolePrint(message.c_str());
+        }
+
+        session.connect_receiver.Poll();
+    });
+}
+
 void ClientLauncher::SubscribeVideoHooks(EngineSession& session, nitroapi::NitroApiInterface& api, CSysModule* engine_module)
 {
     IGameUIFuncs* video = static_cast<IGameUIFuncs*>(Sys_GetFactory(engine_module)(IGAMEUIFUNCS_NAME, nullptr));
@@ -492,6 +635,7 @@ void ClientLauncher::SubscribeVideoHooks(EngineSession& session, nitroapi::Nitro
     }
     else if (session.screen_mode == video_settings::ScreenMode::Windowed && video && session.recovery.is_level_pending())
     {
+        session.restore_windowed_video_level = true;
         session.unsubscribers.emplace_back(engine_data.Host_FrameInternal += [video, &engine_data, &session](float) {
             if (!session.recovery.is_level_pending())
             {
@@ -533,8 +677,8 @@ void ClientLauncher::SubscribeBorderlessHooks(EngineSession& session, nitroapi::
             if (session.recovery.get_mode_status() == video_settings::BorderlessRecovery::ModeStatus::Unavailable)
             {
                 bool saved = session.recovery.SaveWindowedModeForNextLaunch();
-                session.SetRecoveryMessage(saved ? kWindowedRestartMessage : kRecoverySaveFailedMessage);
-                session.video_failure_result = saved ? EngineSessionResult::Restart : EngineSessionResult::Exit;
+                session.recovery_message = session.LoadMessage(saved ? kWindowedRestartMessage : kRecoverySaveFailedMessage);
+                session.video_failure_result = saved ? EngineSessionResult::Restart : EngineSessionResult::Failed;
             }
 
             return;
@@ -594,7 +738,6 @@ ClientLauncher::EngineSessionResult ClientLauncher::FinishEngineSession(EngineSe
     }
 
     config_provider_->ReloadFromFile();
-    ModifyCmdLineAfterRestart(session.post_restart_cmd_line);
 
     if (session.video_failure_result)
     {
@@ -606,7 +749,7 @@ ClientLauncher::EngineSessionResult ClientLauncher::FinishEngineSession(EngineSe
         case ENGRUN_QUITTING:
             return EngineSessionResult::Exit;
         case ENGRUN_UNSUPPORTED_VIDEOMODE:
-            return OnVideoModeFailed() ? EngineSessionResult::Exit : EngineSessionResult::Restart;
+            return OnVideoModeFailed() ? EngineSessionResult::Restart : EngineSessionResult::Failed;
         default:
             return EngineSessionResult::Restart;
     }
@@ -614,15 +757,21 @@ ClientLauncher::EngineSessionResult ClientLauncher::FinishEngineSession(EngineSe
 
 void ClientLauncher::PrepareEngineCommandLine()
 {
-    if (!cmd_line_->CheckParm("-game"))
+    if (!cmd_line_->FindParameterValue("-game"))
+    {
         cmd_line_->AppendParm("-game", "cstrike");
+    }
 
     // disable glBlitFramebuffer feature, because this makes blackscreen on some Nvidia GPU when enables MSSA technology
-    if (!cmd_line_->CheckParm("-nodirectblit") && !cmd_line_->CheckParm("-directblit"))
+    if (!cmd_line_->FindParameterValue("-nodirectblit") && !cmd_line_->FindParameterValue("-directblit"))
+    {
         cmd_line_->AppendParm("-nodirectblit", nullptr);
+    }
 
-    if (!cmd_line_->CheckParm("-num_edicts"))
+    if (!cmd_line_->FindParameterValue("-num_edicts"))
+    {
         cmd_line_->AppendParm("-num_edicts", "4096");
+    }
 }
 
 #ifdef UPDATER_ENABLE
@@ -668,11 +817,12 @@ void ClientLauncher::CreateConsoleWindowAndRedirectOutput()
 void ClientLauncher::RecoverBorderlessMode(EngineSession& session, goldsrc::cl_enginefunc_t& engine)
 {
     bool saved = session.recovery.SaveWindowedMode();
-    session.SetRecoveryMessage(saved ? kWindowedRestartMessage : kRecoverySaveFailedMessage);
+    session.recovery_message = session.LoadMessage(saved ? kWindowedRestartMessage : kRecoverySaveFailedMessage);
     LOG(WARNING) << session.recovery_message;
 
     if (!saved)
     {
+        session.video_failure_result = EngineSessionResult::Failed;
         engine.pfnClientCmd("quit\n");
         return;
     }
@@ -702,8 +852,12 @@ bool ClientLauncher::OnVideoModeFailed()
         kErrorTitle,
         MB_OKCANCEL | MB_ICONERROR | MB_ICONQUESTION | MB_DEFAULT_DESKTOP_ONLY) == IDOK;
 #else
-    // No dialog to ask outside Windows (gui_app_core isn't ported) - default to
-    // restarting, since silently giving up would leave the user stuck.
+    if (is_relaunch_)
+    {
+        fprintf(stderr, "%s: The specified rendering mode is not supported after restart.\n", kErrorTitle);
+        return false;
+    }
+
     fprintf(stderr, "%s: The specified rendering mode is not supported. Restarting with reset video settings.\n", kErrorTitle);
     return true;
 #endif
@@ -719,26 +873,6 @@ void ClientLauncher::FixScreenResolution()
         hl_registry_->WriteInt("ScreenWidth", kDefaultWidth);
         hl_registry_->WriteInt("ScreenHeight", kDefaultHeight);
     }
-}
-
-bool ClientLauncher::GlobalMutexCheck()
-{
-#ifdef _WIN32
-    DWORD result = WaitForSingleObject(global_win_mutex_, 0);
-    if (result != WAIT_OBJECT_0 &&
-        result != WAIT_ABANDONED &&
-        !cmd_line_->CheckParm("-hijack"))
-    {
-        return false;
-    }
-#else
-    if (!global_lock_acquired_ && !cmd_line_->CheckParm("-hijack"))
-    {
-        return false;
-    }
-#endif
-
-    return true;
 }
 
 #ifdef GAMEANALYTICS_ENABLE
@@ -837,45 +971,6 @@ void ClientLauncher::InitializeCmdLine(const char* cmd_line)
 
     std::string launch_parameters = config_provider_->GetValueString("launch_parameters", "");
     cmd_line_->CreateCmdLine(std::format("{} {}", cmd_line, launch_parameters).c_str());
-}
-
-void ClientLauncher::ModifyCmdLineAfterRestart(const char* cmd_line)
-{
-    static const char* kRemoveParams[] = {
-        "-sw",
-        "-startwindowed",
-        "-windowed",
-        "-window",
-        "-full",
-        "-fullscreen",
-        "-soft",
-        "-software",
-        "-gl",
-        "-w",
-        "-width",
-        "-h",
-        "-height",
-        "+connect"
-    };
-
-    for (const auto& param : kRemoveParams)
-    {
-        cmd_line_->RemoveParm(param);
-    }
-
-    if (strstr(cmd_line, "-game"))
-    {
-        cmd_line_->RemoveParm("-game");
-    }
-
-    if (strstr(cmd_line, "+load"))
-    {
-        cmd_line_->RemoveParm("+load");
-    }
-
-    cmd_line_->SetParm("-novid", nullptr);
-
-    cmd_line_->AppendParm(cmd_line, nullptr);
 }
 
 void ClientLauncher::CheckVideoModeCrash()

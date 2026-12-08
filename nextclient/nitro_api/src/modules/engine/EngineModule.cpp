@@ -63,6 +63,7 @@ namespace nitroapi
         RegisterVar(&engine_data_->eng, "eng");
         RegisterVar(&engine_data_->scr_downloading, "scr_downloading");
         RegisterVar(&engine_data_->cmd_source, "cmd_source");
+        RegisterVar(&engine_data_->cmd_text, "cmd_text");
         RegisterVar(&engine_data_->bMajorMapChange, "bMajorMapChange");
         RegisterVar(&engine_data_->careerState, "careerState");
         RegisterVar(&engine_data_->loadmodel, "loadmodel");

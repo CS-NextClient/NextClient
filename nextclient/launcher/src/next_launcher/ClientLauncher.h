@@ -16,6 +16,12 @@
 #include "CommandLine.h"
 #include "Analytics.h"
 #include "BackendAddressResolver.h"
+#include "ConnectSession.h"
+#ifdef _WIN32
+#include "LauncherInstanceWindows.h"
+#else
+#include "LauncherInstanceLinux.h"
+#endif
 
 #include <next_launcher/IUserInfo.h>
 #include <next_launcher/IUserStorage.h>
@@ -44,6 +50,7 @@ private:
     {
         Exit,
         Restart,
+        Failed,
     };
 
     struct EngineSession;
@@ -88,20 +95,22 @@ private:
 
     HINSTANCE module_instance_;
 #ifdef _WIN32
-    HANDLE global_win_mutex_;
+    LauncherInstanceWindows instance_;
 #else
-    int global_win_mutex_fd_ = -1;
-    bool global_lock_acquired_ = false;
+    LauncherInstanceLinux instance_;
 #endif
+    bool global_lock_acquired_{};
     bool is_relaunch_{};
-    
+
+    next_launcher::ConnectSession connections_;
     std::optional<NextProcess> next_process_;
 
 public:
-    explicit ClientLauncher(HINSTANCE module_instance, const char* cmd_line);
+    explicit ClientLauncher(HINSTANCE module_instance, const char* cmd_line, std::optional<std::string> connect_address = {});
     ~ClientLauncher();
 
-    void Run();
+    bool Run();
+    bool SpawnNextProcess(const NextProcess& process) const;
     const std::optional<NextProcess>& next_process() const { return next_process_; }
 
 private:
@@ -115,6 +124,7 @@ private:
     CSysModule* LoadSteamProxy();
     void ReportModuleLoadError(const std::string& error);
     void SubscribeEngineHooks(EngineSession& session, nitroapi::NitroApiInterface& api);
+    void SubscribeConnectHooks(EngineSession& session, nitroapi::NitroApiInterface& api, EngineMiniInterface& engine_mini);
     void SubscribeVideoHooks(EngineSession& session, nitroapi::NitroApiInterface& api, CSysModule* engine_module);
     void SubscribeBorderlessHooks(EngineSession& session, nitroapi::EngineData& engine_data);
     EngineRunResult RunEngineMainLoop(EngineSession& session, IEngineAPI& engine, CSysModule* filesystem_module);
@@ -127,7 +137,6 @@ private:
     bool OnVideoModeFailed();
     void RecoverBorderlessMode(EngineSession& session, goldsrc::cl_enginefunc_t& engine);
     void FixScreenResolution();
-    bool GlobalMutexCheck();
 
     void InitializeAnalytics();
     void UninitializeAnalytics();
@@ -136,7 +145,6 @@ private:
     void HUD_InitHandler();
 
     void InitializeCmdLine(const char* cmd_line);
-    void ModifyCmdLineAfterRestart(const char* cmd_line);
     void CheckVideoModeCrash();
 
     void Sys_ErrorHandler(const char* error);
@@ -160,14 +168,14 @@ private:
         CreateInterfaceFn factory = Sys_GetFactory(module);
         if (factory == nullptr)
         {
-            ReportModuleLoadError(std::format("Factory {} not found in {}", interface_version, module_name));
+            ReportModuleLoadError(std::format("Module {} does not export CreateInterface (required interface {})", module_name, interface_version));
             return {};
         }
 
         T* interface_api = (T*)factory(interface_version, nullptr);
         if (interface_api == nullptr)
         {
-            ReportModuleLoadError(std::format("Can't get {} from {}", interface_version, module_name));
+            ReportModuleLoadError(std::format("Incompatible module {}: required interface {} is missing", module_name, interface_version));
             return {};
         }
 

@@ -360,3 +360,14 @@ TEST_F(DiscordSessionTest, PassesOnlyCheckedJoinAddresses)
     EXPECT_EQ(events[0].type, DiscordEvent::Type::Join);
     EXPECT_EQ(events[0].text, "1.2.3.4:27015");
 }
+
+TEST_F(DiscordSessionTest, RejectsJoinAddressWithEmbeddedNull)
+{
+    Connect(0);
+    session.TakeEvents();
+
+    transport.Receive(R"({"cmd":"DISPATCH","evt":"ACTIVITY_JOIN","data":{"secret":"1.2.3.4:27015\u0000suffix"}})");
+    session.Tick(1);
+
+    EXPECT_FALSE(HasJoin());
+}

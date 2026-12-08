@@ -63,6 +63,7 @@ add_executable(${TARGET_NAME}
         StudioModelTestFiles.cpp
         StudioPreviewContextTests.cpp
         CmdCheckerTests.cpp
+        ClientCommandBufferTests.cpp
         DiscordSessionTests.cpp
         DiscordValidationTests.cpp
         DiscordWorkerTests.cpp

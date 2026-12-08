@@ -70,6 +70,7 @@
 #include "graphics/render/material/ServerMaterials.h"
 #include "binding/jsapi/jsapi.h"
 #include "common/cvar.h"
+#include "console/ClientCommandBuffer.h"
 #include "console/console.h"
 #include "console/protector.h"
 #include "cstrike_hack.h"
@@ -705,7 +706,7 @@ static void OnGameInitializing(void* mainwindow, HDC* pmaindc, HGLRC* pbaseRC, c
     }
 }
 
-static void OnGameInitialized()
+static bool OnGameInitialized()
 {
     render::Renderer_InitializeMaterialFiles(gEngfuncs.pfnGetGameDirectory());
     nitro_utils::PtrValidator v;
@@ -753,7 +754,7 @@ static void OnGameInitialized()
         EngineMiniUninitialize();
 
         nitro_api->GetEngineData()->Sys_Error.InvokeChained(error.c_str());
-        return;
+        return false;
     }
 
     performance::runtime::PresentationInitialized();
@@ -777,12 +778,14 @@ static void OnGameInitialized()
     CL_NclEntitySyncOverlayInit();
     PROTECTOR_Init(g_SettingGuard);
     DiscordPresence_Init();
+    return true;
 }
 
 class EngineMini : public EngineMiniInterface
 {
     std::vector<std::shared_ptr<nitroapi::Unsubscriber>> unsubs_{};
     bool is_uninitializing_{};
+    console::ClientCommandBuffer command_buffer_;
 
 public:
     void Init(nitroapi::NitroApiInterface* nitro_api, NextClientVersion client_version, AnalyticsInterface* analytics) override
@@ -790,6 +793,7 @@ public:
         if (analytics)
             analytics->AddBreadcrumb("info", BREADCRUMBS_TAG " EngineMini::Init");
 
+        is_uninitializing_ = false;
         EngineMiniInitialize(nitro_api, client_version, analytics);
 
         nitroapi::EngineData* engine_data = nitro_api->GetEngineData();
@@ -803,11 +807,15 @@ public:
             OnGameInitializing(mainwindow, pmaindc, pbaseRC, pszDriver, pszCmdLine, result);
         });
 
-        unsubs_.emplace_back(engine_data->Sys_InitGame += [](char* lpOrgCmdLine, char* pBaseDir, void* pwnd, int bIsDedicated, bool ret) {
-            OnGameInitialized();
+        unsubs_.emplace_back(engine_data->Sys_InitGame += [this, engine_data](char*, char*, void*, int, bool initialized) {
+            if (initialized && OnGameInitialized() && !is_uninitializing_)
+            {
+                command_buffer_.Bind(engine_data->cmd_text, engine_data->cl_enginefunc);
+            }
         });
 
         unsubs_.emplace_back(engine_data->Host_Shutdown |= [this](const auto& next) {
+            command_buffer_.Reset();
             if (!is_uninitializing_)
             {
                 is_uninitializing_ = true;
@@ -819,7 +827,8 @@ public:
             SPR_ResetState();
             Mod_ResetState();
         });
-        unsubs_.emplace_back(engine_data->Sys_Error |= [](const char* error, const auto& next) {
+        unsubs_.emplace_back(engine_data->Sys_Error |= [this](const char* error, const auto& next) {
+            command_buffer_.Reset();
             render::GetLifecycle().OnFatalShutdown();
             CL_DeleteHttpDownloadManager();
             EngineMiniStopWorkers();
@@ -830,6 +839,8 @@ public:
 
     void Uninitialize() override
     {
+        command_buffer_.Reset();
+
         if (g_Analytics)
             g_Analytics->AddBreadcrumb("info", BREADCRUMBS_TAG " EngineMini::Uninitialize");
 
@@ -893,6 +904,11 @@ public:
     render::MaterialEditInterface* GetMaterialEdit() override
     {
         return render::MaterialEdit_Get();
+    }
+
+    bool QueueClientCommand(const char* command) override
+    {
+        return command_buffer_.Queue(command);
     }
 };
 

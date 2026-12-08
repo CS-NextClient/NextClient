@@ -8,10 +8,12 @@
 #include <nitroapi/chain/Unsubscriber.h>
 #include <steam/steam_api.h>
 
+#include <connect_link/ConnectReceiver.h>
+
 #include "BorderlessRecovery.h"
 #include "ClientLauncher.h"
 #include "CommandLine.h"
-#include "recovery_message.h"
+#include "launcher_message.h"
 
 struct ClientLauncher::EngineSession
 {
@@ -26,10 +28,13 @@ public:
     video_settings::ScreenMode screen_mode;
     std::string recovery_message;
     std::optional<EngineSessionResult> video_failure_result;
+    bool restore_windowed_video_level{};
+    connect_link::ConnectReceiver connect_receiver;
     std::vector<std::shared_ptr<nitroapi::Unsubscriber>> unsubscribers;
 
     EngineSession(nitro_utils::FileConfigProvider& config, const ICommandLine& source, CSysModule* steam_proxy);
 
-    void SetRecoveryMessage(const video_settings::RecoveryMessage& message);
+    bool IsReadyToConnect(nitroapi::IEngine& engine) const;
+    std::string LoadMessage(const next_launcher::LauncherMessage& message) const;
     void Unsubscribe();
 };

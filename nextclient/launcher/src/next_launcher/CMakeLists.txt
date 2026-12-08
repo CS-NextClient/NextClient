@@ -16,10 +16,10 @@ file(GLOB_RECURSE LAUNCHER_SOURCES
         "app.manifest"
 )
 
-if (NOT WIN32)
-    # taskbar_icon.* sets the Windows taskbar progress icon (Shell API) - no
-    # equivalent concept outside Windows.
-    list(FILTER LAUNCHER_SOURCES EXCLUDE REGEX "taskbar_icon\\.(cpp|h)$")
+if (WIN32)
+    list(FILTER LAUNCHER_SOURCES EXCLUDE REGEX "/(url_protocol_linux|LauncherInstanceLinux)\\.cpp$")
+else ()
+    list(FILTER LAUNCHER_SOURCES EXCLUDE REGEX "/(taskbar_icon\\.(cpp|h)|url_protocol_windows\\.cpp|LauncherInstanceWindows\\.cpp)$")
 endif ()
 
 add_executable(${TARGET_NAME} WIN32
@@ -47,9 +47,11 @@ target_link_libraries(${TARGET_NAME} PRIVATE
         cpr::cpr
         CURL::libcurl
         ZLIB::ZLIB
+        connect_link::connect_link
 )
 
 if (WIN32)
+    target_compile_definitions(${TARGET_NAME} PRIVATE ELPP_NO_DEFAULT_LOG_FILE)
     target_link_libraries(${TARGET_NAME} PRIVATE
             Dbghelp.lib
             delayimp
@@ -58,7 +60,7 @@ if (WIN32)
 else ()
     # Without --as-needed (the default outside Debian/Ubuntu) the exe gets a DT_NEEDED on
     # libvstdlib.so, whose InterfaceReg::s_pInterfaceRegs then preempts the registry of every
-    # module dlopen'ed later, and CreateInterface stops finding NITRO_API_001 / VFileSystem009.
+    # module dlopen'ed later, and CreateInterface stops finding the NitroApi and filesystem interfaces.
     # The version script stops the exe from exporting its own statically linked tier1 copy.
     target_link_options(${TARGET_NAME} BEFORE PRIVATE
             -Wl,--as-needed

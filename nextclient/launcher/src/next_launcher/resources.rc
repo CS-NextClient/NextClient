@@ -1,1 +1,38 @@
+#include <winver.h>
+#include <next_launcher/version.h>
+
+#ifdef _DEBUG
+#define NEXT_CLIENT_DEBUG_FLAG VS_FF_DEBUG
+#else
+#define NEXT_CLIENT_DEBUG_FLAG 0
+#endif
+
 IDI_ICON1 ICON "assets\\app_icon.ico"
+
+VS_VERSION_INFO VERSIONINFO
+    FILEVERSION     NEXT_CLIENT_BUILD_VERSION_MAJOR,NEXT_CLIENT_BUILD_VERSION_MINOR,NEXT_CLIENT_BUILD_VERSION_PATCH,0
+    PRODUCTVERSION  NEXT_CLIENT_BUILD_VERSION_MAJOR,NEXT_CLIENT_BUILD_VERSION_MINOR,NEXT_CLIENT_BUILD_VERSION_PATCH,0
+    FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
+    FILEFLAGS       NEXT_CLIENT_DEBUG_FLAG
+    FILEOS          VOS_NT_WINDOWS32
+    FILETYPE        VFT_APP
+    FILESUBTYPE     VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName",      "NextClient"
+            VALUE "FileDescription",  "NextClient"
+            VALUE "FileVersion",      NEXT_CLIENT_BUILD_VERSION
+            VALUE "InternalName",     "NextClient"
+            VALUE "OriginalFilename", "cstrike.exe"
+            VALUE "ProductName",      "NextClient"
+            VALUE "ProductVersion",   NEXT_CLIENT_BUILD_VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

@@ -1,11 +1,12 @@
 #include "DiscordSession.h"
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 #include <tao/json.hpp>
 
-#include "DiscordValidation.h"
+#include <connect_link/connect_link.h>
 
 namespace
 {
@@ -224,13 +225,17 @@ void DiscordSession::HandleFrame(const std::string& message, double now)
         const tao::json::value* data = json.find("data");
         const tao::json::value* secret = data != nullptr && data->is_object() ? data->find("secret") : nullptr;
 
-        if (secret == nullptr || !secret->is_string() || !Discord_IsSafeJoinAddress(secret->get_string().c_str()))
+        std::optional<std::string> address =
+            secret != nullptr && secret->is_string()
+                ? connect_link::NormalizeAddress(secret->get_string(), connect_link::AddressFormat::Ipv4WithPort)
+                : std::nullopt;
+        if (!address)
         {
             Log("rejected join address");
             return;
         }
 
-        events_.push_back({DiscordEvent::Type::Join, secret->get_string()});
+        events_.push_back({DiscordEvent::Type::Join, std::move(*address)});
     }
 }
 

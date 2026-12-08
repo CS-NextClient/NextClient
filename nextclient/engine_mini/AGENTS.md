@@ -31,7 +31,7 @@ The studio shader renderer has [local rules](src/graphics/render/AGENTS.md). Sta
   shared surface rather than introducing a second surface or font store in a consumer DLL.
   The text renderer has [additional rules](src/graphics/text/AGENTS.md).
 
-The new material-authoring records and interface, and the shader capability interface, belong to `render`. Qualify these types in external consumers and forward declarations. Preserve their field and virtual-method order and the allocated `EngineMini014` and `ShaderRenderer001` factory identifiers.
+The new material-authoring records and interface, and the shader capability interface, belong to `render`. Qualify these types in external consumers and forward declarations. Preserve their field and virtual-method order and the allocated `EngineMini015` and `ShaderRenderer001` factory identifiers.
 
 ## Verification
 

@@ -49,6 +49,7 @@ Use these references for exact parameters, file formats, interoperability, and o
 | [Material effects](material-effects.md) | Effect parameters and their visible behavior |
 | [Server material API](weapon-materials-server-api.md) | Plugin API, synchronization, and client validation |
 | [Radar layers](radar-layers.md) | Layer selection, correction format, and diagnostic fields |
+| [Server connection links](../README.md#connect-to-a-server-by-link) | Server link format |
 | [Master server HTTP protocol](master-server-http-protocol.md) | Client/backend request and response contract |
 
 ## Verification

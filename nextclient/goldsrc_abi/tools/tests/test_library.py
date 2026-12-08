@@ -170,6 +170,11 @@ class HeadersCommandTest(unittest.TestCase):
             _write(map_path, _valid_map())
             clang_format = _fake_clang_format(directory)
 
+            maintained_path = os.path.join(out_dir, "goldsrc", "engine", "EngineDllState.h")
+            os.makedirs(os.path.dirname(maintained_path))
+            with open(maintained_path, "w", encoding="utf-8") as stream:
+                stream.write("maintained declaration")
+
             stale_path = os.path.join(out_dir, "goldsrc", "stale.h")
             os.makedirs(os.path.dirname(stale_path), exist_ok=True)
             with open(stale_path, "w", encoding="utf-8", newline="\n") as stream:
@@ -183,6 +188,8 @@ class HeadersCommandTest(unittest.TestCase):
             self.assertIn("removed goldsrc/stale.h", out.getvalue())
             self.assertIn("formatted with fake clang-format version 0.0", out.getvalue())
             self.assertFalse(os.path.exists(stale_path))
+            with open(maintained_path, encoding="utf-8") as stream:
+                self.assertEqual(stream.read(), "maintained declaration")
 
             cvar_path = os.path.join(out_dir, "goldsrc", "cvar.h")
             fwd_path = os.path.join(out_dir, "goldsrc", "fwd.h")
@@ -336,8 +343,7 @@ class CommittedInputTest(unittest.TestCase):
                    for filename in filenames}
 
         modelled = {entry["path"] for entry in built["headers"]} | {built["fwd"]["path"]}
-        maintained = {"goldsrc/efx_api.h", "goldsrc/cstrike/studio_renderer.h", "goldsrc/cstrike/hud_weapon.h"}
-        self.assertEqual(modelled | maintained, on_disk)
+        self.assertEqual(modelled | library.MAINTAINED_HEADERS, on_disk)
 
 
 class ClangFormatTest(unittest.TestCase):

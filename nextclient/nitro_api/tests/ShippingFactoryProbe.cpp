@@ -1,5 +1,6 @@
 #include <cstdio>
 #include <filesystem>
+#include <string_view>
 
 #ifdef _WIN32
 #include <Windows.h>
@@ -8,6 +9,7 @@
 #endif
 
 #include <nitroapi/FrameLifecycleInterface.h>
+#include <nitroapi/NitroApiInterface.h>
 
 namespace nitroapi::verification
 {
@@ -43,6 +45,23 @@ namespace nitroapi::verification
             return 4;
         }
 
+        auto* api = static_cast<NitroApiInterface*>(factory(NITROAPI_INTERFACE_VERSION, nullptr));
+        if (!api)
+        {
+            std::fprintf(stderr, "FAIL interface: %s is missing\n", NITROAPI_INTERFACE_VERSION);
+            return 6;
+        }
+
+        char version[128]{};
+        api->GetVersion(version, sizeof(version));
+        if (!std::string_view(version).starts_with(NITROAPI_INTERFACE_VERSION ","))
+        {
+            std::fprintf(stderr, "FAIL interface: unexpected NitroApi version %s\n", version);
+            return 7;
+        }
+
+        std::printf("PASS %s\n", version);
+
         Observer first;
         Observer second;
         FrameLifecycleSubscription_t first_id = lifecycle->Subscribe(&first);
@@ -67,7 +86,7 @@ namespace nitroapi::verification
         return 0;
     }
 
-    int CheckProvider(const std::filesystem::path& path)
+    int CheckProvider(std::filesystem::path path)
     {
         if (!path.is_absolute())
         {
@@ -76,6 +95,7 @@ namespace nitroapi::verification
         }
 
 #ifdef _WIN32
+        path.make_preferred();
         HMODULE module = LoadLibraryExW(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
         if (!module)
         {

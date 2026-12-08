@@ -26,6 +26,7 @@ if (UNIX)
     set(CMAKE_LIBRARY_ARCHITECTURE i386-linux-gnu)
 endif()
 
+add_subdirectory(connect_link)
 add_subdirectory(data_encoding)
 add_subdirectory(data_types)
 add_subdirectory(ncl_math)

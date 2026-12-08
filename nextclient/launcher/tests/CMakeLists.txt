@@ -1,3 +1,36 @@
+find_package(GTest CONFIG REQUIRED)
+include(GoogleTest)
+
+add_executable(connect-link-launcher-tests
+        ConnectLinkLauncherTests.cpp
+        ../src/next_launcher/CommandLine.cpp
+        ../src/next_launcher/ConnectSession.cpp
+)
+target_include_directories(connect-link-launcher-tests PRIVATE ../src/next_launcher)
+target_link_libraries(connect-link-launcher-tests PRIVATE
+        GTest::gtest_main
+        connect_link::connect_link
+        hl1_source_sdk::hl1_source_sdk
+        goldsrc::abi
+        ncl_utils::ncl_utils
+)
+gtest_discover_tests(connect-link-launcher-tests)
+
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_sources(connect-link-launcher-tests PRIVATE
+            ConnectLinkLaunchTests.cpp
+            ../src/next_launcher/url_protocol_linux.cpp
+    )
+    add_executable(launcher-instance-tests
+            LauncherInstanceLinuxTests.cpp
+            ../src/next_launcher/LauncherInstanceLinux.cpp
+    )
+    target_include_directories(launcher-instance-tests PRIVATE ../src/next_launcher)
+    target_link_libraries(launcher-instance-tests PRIVATE GTest::gtest)
+    gtest_discover_tests(launcher-instance-tests)
+    return()
+endif ()
+
 add_compile_definitions(
         # windows
         _WIN32
@@ -22,4 +55,14 @@ add_compile_options(
 
 if (NEXT_LAUNCHER_ENABLE_UPDATER)
     add_subdirectory(updater)
+endif ()
+
+if (WIN32)
+    add_executable(launcher-instance-tests
+            LauncherInstanceWindowsTests.cpp
+            ../src/next_launcher/LauncherInstanceWindows.cpp
+    )
+    target_include_directories(launcher-instance-tests PRIVATE ../src/next_launcher)
+    target_link_libraries(launcher-instance-tests PRIVATE advapi32)
+    add_test(NAME launcher-instance-handoff COMMAND launcher-instance-tests)
 endif ()

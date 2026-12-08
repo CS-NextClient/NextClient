@@ -68,6 +68,8 @@ namespace video_settings
             return pending_level_ >= 0;
         }
 
+        bool IsStartupVideoReady(ScreenMode mode, bool restore_windowed_level) const;
+
         const char* OnWindowedFrame(int current_level)
         {
             if (!is_level_pending())

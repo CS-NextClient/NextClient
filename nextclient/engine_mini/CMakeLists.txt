@@ -84,6 +84,7 @@ target_link_libraries(${PROJECT_NAME} ${TARGET_LIBRARIES_SCOPE}
         funchook-static
         NextClient::gameui
         NextClient::filesystem_proxy
+        connect_link::connect_link
         data_encoding::data_encoding
         data_types::data_types
         TaskCoro::TaskCoro

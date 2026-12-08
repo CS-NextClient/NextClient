@@ -4,17 +4,17 @@
 #include <string>
 #include <string_view>
 
-namespace video_settings
+namespace next_launcher
 {
-    struct RecoveryMessage
+    struct LauncherMessage
     {
         const char* token;
         const char* fallback;
     };
 
-    std::string LoadRecoveryMessage(
+    std::string LoadLauncherMessage(
         const std::filesystem::path& resource_directory,
         std::string_view language,
-        const RecoveryMessage& message
+        const LauncherMessage& message
     );
-} // namespace video_settings
+} // namespace next_launcher

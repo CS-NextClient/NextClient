@@ -26,8 +26,9 @@ add_executable(${TARGET_NAME}
         VideoOptionsControlTests.cpp
         ../src/GameUi/OptionsDialog/OptionsDialogCommand.cpp
         RecoveryMessageTests.cpp
-        ../../launcher/src/next_launcher/recovery_message.cpp
+        ../../launcher/src/next_launcher/launcher_message.cpp
         BorderlessRecoveryTests.cpp
+        ../../launcher/src/next_launcher/BorderlessRecovery.cpp
         ../../launcher/src/next_launcher/CommandLine.cpp
         ../src/GameUi/MaterialEditor/MaterialPreviewState.cpp
         ImageFileCacheTests.cpp

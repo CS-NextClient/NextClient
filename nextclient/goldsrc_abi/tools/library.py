@@ -18,6 +18,12 @@ DEFAULT_CLANG_FORMAT = os.path.join(build_info.LLVM_BIN, "clang-format.exe")
 # All generated headers, including fwd.h, live under this directory of --out; a stale one left there by an
 # earlier run (a renamed or removed declaration) is the only kind of file the "headers" command deletes.
 GENERATED_ROOT = "goldsrc"
+MAINTAINED_HEADERS = {
+    "goldsrc/cstrike/hud_weapon.h",
+    "goldsrc/cstrike/studio_renderer.h",
+    "goldsrc/efx_api.h",
+    "goldsrc/engine/EngineDllState.h",
+}
 
 
 def _build_model(facts_path, map_path):
@@ -123,7 +129,7 @@ def _remove_stale(out_dir, written):
                 continue
             full_path = os.path.join(directory, filename)
             relative_path = os.path.relpath(full_path, out_dir).replace(os.sep, "/")
-            if relative_path not in written:
+            if relative_path not in written and relative_path not in MAINTAINED_HEADERS:
                 os.remove(full_path)
                 removed.append(relative_path)
     return sorted(removed)
