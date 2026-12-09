@@ -9,7 +9,7 @@
 #endif
 
 #include <nitroapi/FrameLifecycleInterface.h>
-#include <nitroapi/NitroApiInterface.h>
+#include <nitroapi/NitroApiInterfaceDeclaration.h>
 
 namespace nitroapi::verification
 {
