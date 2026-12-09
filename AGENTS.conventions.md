@@ -30,6 +30,8 @@ Use established developer terms consistently, including common loanwords such as
 
 **Code layout.** At file or namespace scope, place declarations and definitions of structs, enums, and classes before function definitions. This also applies to anonymous namespaces. Write new and modified code for human readability. Separate declarations and setup, control flow, result processing, and returns with blank lines when they form distinct logical blocks. Keep nonempty function bodies and control-flow blocks on multiple lines. Wrap long calls, signatures, and aggregate initializers by argument or element when their structure is difficult to scan, even if they fit the column limit. Use the root `.clang-format` for indentation and brace placement; its column limit does not replace these readability rules. Apply this to touched code without reformatting entire files.
 
+**GoogleTest assertions.** Initialize a local variable for a raw string literal containing backslashes and pass the variable to the assertion macro. GoogleTest stringifies assertion arguments for diagnostics, and the traditional MSVC preprocessor can misinterpret backslashes in raw string literals during this step.
+
 **Class member order.** Omit empty groups and use this order:
 
 1. Public nested types.
