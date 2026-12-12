@@ -32,6 +32,8 @@ namespace render
         result.shader_enabled = config != nullptr && config->studio_shader != nullptr && config->studio_shader->value != 0.0f;
         result.materials_enabled = config == nullptr || config->studio_materials == nullptr || config->studio_materials->value != 0.0f;
         result.queue_enabled = config != nullptr && config->studio_queue != nullptr && config->studio_queue->value != 0.0f;
+        result.world_chrome_enabled =
+            config != nullptr && config->viewmodel_chrome_world != nullptr && config->viewmodel_chrome_world->value != 0.0f;
         result.blend = blend != nullptr ? *blend : 1.0f;
         result.gamma = gamma != nullptr && *gamma != nullptr && (*gamma)->value > 0.0f ? (*gamma)->value : 2.5f;
         result.right_hand = right_hand != nullptr ? right_hand->value : 0.0f;

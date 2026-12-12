@@ -11,6 +11,7 @@ namespace render
         goldsrc::cvar_t* studio_shader;
         goldsrc::cvar_t* studio_materials;
         goldsrc::cvar_t* studio_queue;
+        goldsrc::cvar_t* viewmodel_chrome_world;
     };
 
     extern RenderConfig g_RenderCfg;

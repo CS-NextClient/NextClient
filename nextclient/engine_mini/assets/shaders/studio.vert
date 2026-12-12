@@ -73,9 +73,17 @@ uniform int uChrome;
 uniform vec3 uChromeOrigin;
 uniform vec3 uViewRight;
 
+// World chrome, for the first-person weapon: xyz is the view up vector and w the light
+// gain. The stock sphere map is fixed to the screen there, because the weapon turns with
+// the camera; this one samples the same texture along fixed world axes instead, so the
+// reflection moves as the player looks around. A zero gain leaves the stock map alone.
+uniform vec4 uChromeWorld;
+
 
 out vec2 vUv;
 out vec3 vColor;
+// x scales the chrome texture by the light gain, y is the highlight added on top of it.
+out vec2 vChromeLight;
 out float vFogDepth;
 #ifdef STUDIO_RIGID_INSTANCING
 flat out float vInstanceBlend;
@@ -194,6 +202,8 @@ vec2 ChromeTexel(vec3 bone_translation, vec3 world_normal)
 
 void main()
 {
+    vChromeLight = vec2(0.0);
+
 #ifdef STUDIO_RIGID_INSTANCING
     vInstanceBlend = 0.0;
 
@@ -271,6 +281,30 @@ void main()
         vec3 bone_translation = vec3(uBones[bone].w, uBones[bone + 1u].w, uBones[bone + 2u].w);
 
         texel = ChromeTexel(bone_translation, chrome_normal);
+
+        if (uChromeWorld.w > 0.0 && !shell)
+        {
+            // The stock coordinates read as a normal in view space: s runs along the view's
+            // left, t against its up, and what is left of the unit length faces the eye.
+            vec2 facing_plane = texel / 32.0 - 1.0;
+            float facing = sqrt(max(0.0, 1.0 - dot(facing_plane, facing_plane)));
+
+            vec3 view_up = uChromeWorld.xyz;
+            vec3 view_left = -uViewRight;
+            vec3 view_forward = cross(view_left, view_up);
+
+            vec3 reflected = (1.0 - 2.0 * facing * facing) * view_forward +
+                             2.0 * facing * facing_plane.x * view_left -
+                             2.0 * facing * facing_plane.y * view_up;
+
+            texel = vec2((1.0 + reflected.y) * 32.0, (1.0 - reflected.z) * 32.0);
+
+            // A fixed key light high over the map; the fourth power keeps the highlight tight.
+            float alignment = clamp(dot(reflected, vec3(-0.36, 0.48, 0.8)), 0.0, 1.0);
+            float highlight = alignment * alignment * alignment * alignment;
+
+            vChromeLight = vec2(0.5 - 0.5 * uChromeWorld.w, highlight * (0.35 + 0.65 * uChromeWorld.w) * (110.0 / 255.0));
+        }
     }
 #endif
 

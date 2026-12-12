@@ -63,6 +63,7 @@ cmrc_add_resource_library(
         assets/shaders/material_glitch_surface.glsl
         assets/shaders/studio_transform.glsl
         assets/shaders/studio_fog.glsl
+        assets/shaders/studio_chrome.glsl
         assets/shaders/material_occlusion.glsl
         assets/shaders/studio_effect_mask.frag
         assets/shaders/studio_effect_seed.frag

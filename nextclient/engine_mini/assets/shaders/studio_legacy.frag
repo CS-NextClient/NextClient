@@ -1,6 +1,7 @@
 #version 330 compatibility
 
 #include "studio_fog.glsl"
+#include "studio_chrome.glsl"
 
 in vec2 vUv;
 in vec3 vColor;
@@ -29,5 +30,5 @@ void main()
     float blend = uBlend;
 #endif
 
-    oColor = Studio_ApplyFog(vec4(texel.rgb * vColor, texel.a * blend));
+    oColor = Studio_ApplyFog(vec4(Studio_ChromeLight(texel.rgb) * vColor, texel.a * blend));
 }

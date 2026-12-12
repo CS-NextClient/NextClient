@@ -120,6 +120,8 @@ namespace render
         StudioFogState fog;
         ncl_math::Vector3 chrome_origin;
         ncl_math::Vector3 view_right;
+        // xyz the view up vector, w the light gain; a zero gain keeps the stock sphere map.
+        std::array<float, 4> chrome_world{};
         unsigned int vao{};
         StudioLighting lighting{};
         bool flipped{};

@@ -63,6 +63,7 @@ namespace render
                    IsFiniteValue(packet.lighting.light_vec) &&
                    IsFiniteValue(packet.chrome_origin) &&
                    IsFiniteValue(packet.view_right) &&
+                   IsFiniteValue(packet.chrome_world) &&
                    IsFiniteValue(packet.glow_scale) &&
                    IsFiniteValue(packet.bone_scale) &&
                    IsFiniteValue(packet.shell_color) &&
@@ -148,6 +149,7 @@ namespace render
                    AreValidatedValuesEqual(left.lighting.light_vec, right.lighting.light_vec) &&
                    AreValidatedValuesEqual(left.chrome_origin, right.chrome_origin) &&
                    AreValidatedValuesEqual(left.view_right, right.view_right) &&
+                   AreValidatedValuesEqual(left.chrome_world, right.chrome_world) &&
                    AreValidatedValuesEqual(left.flipped, right.flipped) &&
                    AreValidatedValuesEqual(left.glow_scale, right.glow_scale) &&
                    AreValidatedValuesEqual(left.bone_scale, right.bone_scale) &&
@@ -782,6 +784,7 @@ namespace render
                 glUniform3fv(program.loc[kUniformLightVec], 1, packet.lighting.light_vec);
                 glUniform3fv(program.loc[kUniformChromeOrigin], 1, packet.chrome_origin.data());
                 glUniform3fv(program.loc[kUniformViewRight], 1, packet.view_right.data());
+                glUniform4fv(program.loc[kUniformChromeWorld], 1, packet.chrome_world.data());
                 glUniform1f(program.loc[kUniformBlend], packet.blend);
                 glUniform1f(program.loc[kUniformGlowScale], packet.glow_scale);
                 glUniform3fv(program.loc[kUniformShellColor], 1, packet.shell_color.data());
