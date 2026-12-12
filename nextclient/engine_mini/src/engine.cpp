@@ -612,12 +612,12 @@ static void OnGameInitializing(void* mainwindow, HDC* pmaindc, HGLRC* pbaseRC, c
         next->Invoke();
     });
 
-    g_Unsubs.emplace_back(eng()->SVC_SetView |= [engine_data = eng()](const auto& next) {
+    g_Unsubs.emplace_back(eng()->SVC_SetView |= [](const auto& next) {
         int old_viewentity = cl->viewentity;
         next->Invoke();
 
         S_MoveVoiceChannels(
-            {*engine_data->channels, static_cast<std::size_t>(*engine_data->total_channels)},
+            {*eng()->channels, static_cast<std::size_t>(*eng()->total_channels)},
             old_viewentity,
             cl->viewentity
         );
