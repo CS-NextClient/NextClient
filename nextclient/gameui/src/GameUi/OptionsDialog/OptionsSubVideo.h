@@ -62,6 +62,7 @@ private:
     CCvarToggleCheckButton *m_pDetailTextures;
     CCvarToggleCheckButton *m_pVsync;
     CCvarToggleCheckButton* m_pShaderRenderer{};
+    CCvarToggleCheckButton* m_pWorldChrome{};
     vgui2::CheckButton *m_pHDModels;
     vgui2::CheckButton *m_pAddonsFolder;
     vgui2::CheckButton *m_pLowVideoDetail;

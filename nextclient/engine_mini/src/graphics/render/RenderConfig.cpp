@@ -37,6 +37,15 @@ namespace render
 
         goldsrc::cvar_t g_StudioQueue = {kStudioQueueDef.name, const_cast<char*>(kStudioQueueDef.default_value), kStudioQueueDef.flags};
 
+        constexpr cvars::CvarDefinition kViewmodelChromeWorldDef = render::FindCvar("r_viewmodel_chrome_world");
+        static_assert(kViewmodelChromeWorldDef.name != nullptr);
+
+        goldsrc::cvar_t g_ViewmodelChromeWorld = {
+            kViewmodelChromeWorldDef.name,
+            const_cast<char*>(kViewmodelChromeWorldDef.default_value),
+            kViewmodelChromeWorldDef.flags
+        };
+
         goldsrc::cvar_t g_StudioShader = {kStudioShaderDef.name, const_cast<char*>(kStudioShaderDef.default_value), kStudioShaderDef.flags};
         goldsrc::cvar_t g_StudioMaterials = {
             kStudioMaterialsDef.name,
@@ -59,6 +68,7 @@ namespace render
         Cvar_RegisterVariable(&g_StudioShader);
         Cvar_RegisterVariable(&g_StudioMaterials);
         Cvar_RegisterVariable(&g_StudioQueue);
+        Cvar_RegisterVariable(&g_ViewmodelChromeWorld);
 
         Cvar_HookVariable(g_DebugOutput.name, &g_DebugOutputHook);
 
@@ -67,5 +77,6 @@ namespace render
         g_RenderCfg.studio_shader = &g_StudioShader;
         g_RenderCfg.studio_materials = &g_StudioMaterials;
         g_RenderCfg.studio_queue = &g_StudioQueue;
+        g_RenderCfg.viewmodel_chrome_world = &g_ViewmodelChromeWorld;
     }
 } // namespace render

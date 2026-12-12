@@ -3,6 +3,7 @@
 #include "material_coverage.glsl"
 #include "material_glitch_surface.glsl"
 #include "studio_fog.glsl"
+#include "studio_chrome.glsl"
 
 in vec2 vUv;
 in vec3 vColor;
@@ -29,5 +30,5 @@ void main()
         discard;
     }
 
-    oColor = Studio_ApplyFog(vec4(texel.rgb * vColor, texel.a * uBlend));
+    oColor = Studio_ApplyFog(vec4(Studio_ChromeLight(texel.rgb) * vColor, texel.a * uBlend));
 }

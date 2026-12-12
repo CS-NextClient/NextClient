@@ -15,6 +15,8 @@ r_studio_info
 
 `r_studio_shader 1` enables NextClient Studio rendering and requires OpenGL 3.3 compatibility support. `0` selects the stock renderer. `r_studio_materials 1` enables custom materials. At `0`, NextClient still renders models, but without those materials. Both settings default to `1`.
 
+`r_viewmodel_chrome_world 1` makes chrome on the first-person weapon follow the world: the reflection moves as the player looks around, dims with the map light, and gains a highlight. `0` restores the stock chrome, which stays fixed to the screen on the first-person weapon. The setting defaults to `1`, requires `r_studio_shader 1`, and is also available as the "World-relative weapon chrome" checkbox on the Video settings page.
+
 `r_studio_queue 1` allows models to be grouped for rendering. `0` disables the queue for comparison. The queue is enabled by default. Some models are drawn separately regardless of this setting, so evaluate the result using counters and CPU/GPU time.
 
 `r_studio_info` reports the latest model, selected renderer, and model grouping. When the stock engine draws a model, diagnostics help identify the reason. For a repeatable comparison, use one scene, such as the repeated-model room on `studio_test`, and preserve the camera position and settings.

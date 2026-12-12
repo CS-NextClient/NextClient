@@ -13,6 +13,8 @@ namespace render
         {"r_studio_materials", "1", 0.0f, 1.0f},
         // Custom studio callbacks issuing raw GL need immediate submission or an explicit barrier.
         {"r_studio_queue", "1", 0.0f, 1.0f},
+        // First-person chrome follows the world instead of staying fixed to the screen.
+        {"r_viewmodel_chrome_world", "1", 0.0f, 1.0f, goldsrc::FCVAR_ARCHIVE},
     };
 
     constexpr cvars::CvarDefinition FindCvar(std::string_view name)

@@ -236,6 +236,17 @@ namespace render
         constexpr float kShellChromeRadius = 4000.0f;
         constexpr float kShellChromeZRate = 0.33f;
 
+        // The darkest map light still leaves a quarter of the reflection.
+        constexpr float kWorldChromeMinGain = 64.0f / 255.0f;
+
+        float WorldChromeGain(const StudioLighting& lighting)
+        {
+            float luminance = lighting.color[0] * 0.2126f + lighting.color[1] * 0.7152f + lighting.color[2] * 0.0722f;
+            float light = std::clamp((lighting.ambient + lighting.shade) / 255.0f, 0.0f, 1.0f) * std::clamp(luminance, 0.0f, 1.0f);
+
+            return kWorldChromeMinGain + (1.0f - kWorldChromeMinGain) * light;
+        }
+
         constexpr performance::PerfCounterId kStudioFlushCounters[] = {
             performance::PerfCounterId::StudioFlushBrush,
             performance::PerfCounterId::StudioFlushFallback,
@@ -1031,6 +1042,8 @@ namespace render
                     pending_.chrome_origin = ncl_math::Vector3::Ref(preview != nullptr ? preview->camera.origin : view.origin);
                 }
 
+                pending_.chrome_world = {};
+
                 float forward[3];
                 float up[3];
                 if (preview != nullptr)
@@ -1040,6 +1053,11 @@ namespace render
                 else
                 {
                     ncl_math::AngleVectors(view.angles, forward, pending_.view_right.data(), up);
+
+                    if (!glow_shell && view.world_chrome_enabled && entity != nullptr && entity->index == view.view_entity)
+                    {
+                        pending_.chrome_world = {up[0], up[1], up[2], WorldChromeGain(lighting)};
+                    }
                 }
             }
         }

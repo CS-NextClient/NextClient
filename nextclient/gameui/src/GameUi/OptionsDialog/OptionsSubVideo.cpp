@@ -31,6 +31,9 @@ namespace
     constexpr cvars::CvarDefinition kStudioShaderDef = render::FindCvar("r_studio_shader");
     static_assert(kStudioShaderDef.name != nullptr);
 
+    constexpr cvars::CvarDefinition kWorldChromeDef = render::FindCvar("r_viewmodel_chrome_world");
+    static_assert(kWorldChromeDef.name != nullptr);
+
     bool CheckBorderlessScalingSupport()
     {
         return (SDL_GL_ExtensionSupported("GL_ARB_texture_rectangle") || SDL_GL_ExtensionSupported("GL_NV_texture_rectangle")) &&
@@ -81,6 +84,10 @@ COptionsSubVideo::COptionsSubVideo(
     m_pShaderRenderer = new CCvarToggleCheckButton(this, "ShaderRendering", "#GameUI_ShaderRendering", kStudioShaderDef.name);
     m_pShaderRenderer->SetDefaultValue(V_atof(kStudioShaderDef.default_value) != 0.0f);
     m_pShaderRenderer->AddActionSignalTarget(this);
+
+    m_pWorldChrome = new CCvarToggleCheckButton(this, "WorldChrome", "#GameUI_WorldChrome", kWorldChromeDef.name);
+    m_pWorldChrome->SetDefaultValue(V_atof(kWorldChromeDef.default_value) != 0.0f);
+    m_pWorldChrome->AddActionSignalTarget(this);
 
     wchar_t *unicodeText = g_pVGuiLocalize->Find("#GameUI_AspectNormal");
     g_pVGuiLocalize->ConvertUnicodeToANSI(unicodeText, m_pszAspectName[0], 32);
@@ -157,6 +164,8 @@ COptionsSubVideo::COptionsSubVideo(
     m_pShaderRenderer->SetEnabled(false);
     m_pShaderRenderer->GetTooltip()->SetText("#GameUI_ShaderRenderingUnavailableTooltip");
     m_pShaderRenderer->GetTooltip()->SetTooltipMaxWidth(360);
+    m_pWorldChrome->GetTooltip()->SetText("#GameUI_WorldChromeTooltip");
+    m_pWorldChrome->GetTooltip()->SetTooltipMaxWidth(360);
     UpdateShaderRenderingAvailability();
 
     bool detailTexturesSupported = engine->pfnGetCvarFloat( "r_detailtexturessupported" ) > 0;
@@ -378,6 +387,7 @@ void COptionsSubVideo::OnResetData()
     m_pDetailTextures->Reset();
     m_pVsync->Reset();
     m_pShaderRenderer->Reset();
+    m_pWorldChrome->Reset();
     UpdateShaderRenderingAvailability();
 
     SetCurrentResolutionComboItem();
@@ -434,6 +444,8 @@ void COptionsSubVideo::OnApplyChanges()
     {
         m_pShaderRenderer->ApplyChanges();
     }
+
+    m_pWorldChrome->ApplyChanges();
 
     if (m_bRestartRequired)
     {
@@ -629,6 +641,11 @@ void COptionsSubVideo::OnButtonChecked(KeyValues *data)
     }
 
     if (pPanel == m_pShaderRenderer && m_pShaderRenderer->IsEnabled() && m_pShaderRenderer->HasBeenModified())
+    {
+        OnDataChanged();
+    }
+
+    if (pPanel == m_pWorldChrome)
     {
         OnDataChanged();
     }

@@ -29,6 +29,7 @@ namespace render
         kUniformFogMode,
         kUniformFogColor,
         kUniformFogParams,
+        kUniformChromeWorld,
         kUniformCount
     };
 
@@ -36,7 +37,7 @@ namespace render
         "uTexelScale",       "uAmbient",   "uShade",   "uColorMix",  "uLightVec",       "uShadeMode",        "uChrome",
         "uChromeOrigin",     "uViewRight", "uBlend",   "uGlowScale", "uShellColor",     "uEntityLightCount", "uEntityLight",
         "uEntityLightColor", "uGamma",     "uFlipped", "uBoneScale", "uEffectViewport", "uEffectTime",       "uFogMode",
-        "uFogColor",         "uFogParams"
+        "uFogColor",         "uFogParams", "uChromeWorld"
     };
 
     static_assert(kUniformCount <= ncl_gl::kMaxUniforms, "the program's location array is fixed and is written without a bound");

@@ -39,12 +39,14 @@ out vec2 vSphereUv;
 out vec3 vNormal;
 out vec3 vToView;
 out vec2 vLightLevel;
+out vec2 vChromeLight;
 void main()
 {
     vec2 position = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
     gl_Position = vec4(position * 2.0 - 1.0, 0.0, 1.0);
     vUv = position + uUvOffset;
     vColor = vec3(1.0);
+    vChromeLight = vec2(0.0);
     vSphereUv = vec2(0.5);
     vNormal = vec3(0.0, 0.0, 1.0);
     vToView = vec3(0.0, 0.0, 1.0);

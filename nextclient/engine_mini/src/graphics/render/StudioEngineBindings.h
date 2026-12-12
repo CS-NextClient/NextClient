@@ -22,6 +22,7 @@ namespace render
         bool shader_enabled{};
         bool materials_enabled = true;
         bool queue_enabled{};
+        bool world_chrome_enabled{};
         float blend = 1.0f;
         float gamma = 2.5f;
         float right_hand{};
