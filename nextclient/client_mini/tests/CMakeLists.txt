@@ -87,6 +87,9 @@ add_executable(${TARGET_NAME}
         HudTextBufferTests.cpp
         ChatWrapTests.cpp
         ../src/chat_wrap.cpp
+        InspectTests.cpp
+        ../src/inspect.cpp
+        ../src/utils.cpp
         ../src/hud/radar/render/RadarView.cpp
         ../src/hud/radar/integration/RadarScoreboard.cpp
         ../src/hud/radar/layers/players/PlayerTracks.cpp
@@ -105,6 +108,8 @@ add_executable(${TARGET_NAME}
 target_link_libraries(${TARGET_NAME} PRIVATE
         NextClient::profiling
         NextClient::engine_mini
+        NextClient::gameui
+        nitro_api::nitro_api
         ncl_utils::ncl_utils
         data_types::data_types
         GTest::gtest
@@ -118,11 +123,7 @@ target_link_libraries(${TARGET_NAME} PRIVATE
         TaskCoro::TaskCoro
 )
 
-# Only the engine-free radar pieces are tested (RadarUtil.h, the RadarView math, the
-# PlayerTracks ring buffers, the RadarFade curves, the RadarPolicy decisions, the
-# MarkerFeed two-feed resolution and the ObjectiveSource feed choice), so the
-# engine-coupled DLL is not linked. RadarFade takes screenfade_t from goldsrc/view.h of
-# goldsrc::abi (headers only, no engine/vgui/steam link).
+# Test fixtures supply the engine callbacks used by the compiled client sources.
 target_include_directories(${TARGET_NAME} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/../src
         ${CMAKE_CURRENT_SOURCE_DIR}/../include
