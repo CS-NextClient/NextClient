@@ -9,6 +9,7 @@
 #include <GameUi.h>
 #include <KeyValues.h>
 #include <crosshair/crosshair.h>
+#include <crosshair/share_code.h>
 #include <vgui/ISurfaceNext.h>
 #include <vgui_controls/Button.h>
 #include <vgui_controls/Tooltip.h>
@@ -48,6 +49,13 @@ namespace
     constexpr char kPresetCommandFormat[] = "Preset%d";
 
     constexpr int kSliderTall = 36;
+    constexpr int kCrosshairCodeMaxChars = 64;
+    constexpr float kCs2SizeMin = 0.0f;
+    constexpr float kCs2SizeMax = 30.0f;
+    constexpr float kCs2GapMin = -10.0f;
+    constexpr float kCs2GapMax = 20.0f;
+    constexpr float kCs2ThicknessMin = 0.5f;
+    constexpr float kCs2ThicknessMax = 10.0f;
     constexpr int kComboTall = 22;
     constexpr int kCheckTall = 24;
 
@@ -243,11 +251,41 @@ void COptionsSubGame::BuildCrosshairTab()
     crosshair_translucent_check_ = AddCheck(crosshair_page_, "CrosshairTranslucent", "#GameUI_Translucent", cvars::kCrosshairTranslucent.name);
     crosshair_dynamic_check_ = AddCheck(crosshair_page_, "CrosshairDynamic", "#GameUI_CrosshairDynamic", cvars::kDynamicCrosshair.name);
 
+    crosshair_mode_combo_ = new CLabeledCommandComboBox(crosshair_page_, "CrosshairMode");
+    crosshair_cs2_style_combo_ = new CLabeledCommandComboBox(crosshair_page_, "CrosshairCs2Style");
+    crosshair_mode_combo_->AddActionSignalTarget(this);
+    crosshair_cs2_style_combo_->AddActionSignalTarget(this);
+
+    crosshair_cs2_size_slider_ = AddCrosshairCs2Slider("CrosshairCs2Size", "#GameUI_CrosshairCs2Size", cvars::kCrosshairCs2Size, kCs2SizeMin, kCs2SizeMax, 2.0f);
+    crosshair_cs2_gap_slider_ = AddCrosshairCs2Slider("CrosshairCs2Gap", "#GameUI_CrosshairCs2Gap", cvars::kCrosshairCs2Gap, kCs2GapMin, kCs2GapMax, 2.0f);
+    crosshair_cs2_thickness_slider_ =
+        AddCrosshairCs2Slider("CrosshairCs2Thickness", "#GameUI_CrosshairCs2Thickness", cvars::kCrosshairCs2Thickness, kCs2ThicknessMin, kCs2ThicknessMax, 2.0f);
+    crosshair_cs2_alpha_slider_ = AddCrosshairCs2Slider("CrosshairCs2Alpha", "#GameUI_CrosshairCs2Alpha", cvars::kCrosshairCs2Alpha, 0.0f, 255.0f, 1.0f);
+
+    crosshair_cs2_dot_check_ = AddCheck(crosshair_page_, "CrosshairCs2Dot", "#GameUI_CrosshairCs2Dot", cvars::kCrosshairCs2Dot.name);
+    crosshair_cs2_t_check_ = AddCheck(crosshair_page_, "CrosshairCs2T", "#GameUI_CrosshairCs2T", cvars::kCrosshairCs2T.name);
+    crosshair_cs2_outline_check_ =
+        AddCheck(crosshair_page_, "CrosshairCs2Outline", "#GameUI_CrosshairCs2Outline", cvars::kCrosshairCs2Outline.name);
+
+    crosshair_code_text_ = new vgui2::TextEntry(crosshair_page_, "CrosshairCode");
+    crosshair_code_text_->SetMaximumCharCount(kCrosshairCodeMaxChars);
+    crosshair_code_text_->AddActionSignalTarget(this);
+
+    crosshair_page_->AddCell("#GameUI_CrosshairMode", crosshair_mode_combo_, nullptr, kComboTall);
+    crosshair_page_->AddCell("#GameUI_CrosshairCode", crosshair_code_text_, nullptr, kComboTall);
     crosshair_page_->AddCell("#GameUI_CrosshairType", crosshair_type_combo_, nullptr, kComboTall);
     crosshair_page_->AddCell("#GameUI_CrosshairSize", crosshair_size_combo_, nullptr, kComboTall);
     crosshair_page_->AddCell("#GameUI_CrosshairColor", crosshair_color_button_, crosshair_color_swatch_, kComboTall);
     crosshair_page_->AddWideCell(crosshair_translucent_check_, kCheckTall);
     crosshair_page_->AddWideCell(crosshair_dynamic_check_, kCheckTall);
+    crosshair_page_->AddCell("#GameUI_CrosshairCs2Style", crosshair_cs2_style_combo_, nullptr, kComboTall);
+    crosshair_page_->AddCell("#GameUI_CrosshairCs2Size", crosshair_cs2_size_slider_, nullptr, kSliderTall);
+    crosshair_page_->AddCell("#GameUI_CrosshairCs2Gap", crosshair_cs2_gap_slider_, nullptr, kSliderTall);
+    crosshair_page_->AddCell("#GameUI_CrosshairCs2Thickness", crosshair_cs2_thickness_slider_, nullptr, kSliderTall);
+    crosshair_page_->AddCell("#GameUI_CrosshairCs2Alpha", crosshair_cs2_alpha_slider_, nullptr, kSliderTall);
+    crosshair_page_->AddWideCell(crosshair_cs2_dot_check_, kCheckTall);
+    crosshair_page_->AddWideCell(crosshair_cs2_t_check_, kCheckTall);
+    crosshair_page_->AddWideCell(crosshair_cs2_outline_check_, kCheckTall);
 
     Tab tab{crosshair_page_, {}, PreviewMove::kIdle, PreviewDemo::kNone, [this] { ResetCrosshairToDefaults(); }};
 
@@ -599,6 +637,13 @@ void COptionsSubGame::OnResetData()
     InitCrosshairTypeItems();
     InitCrosshairSizeItems();
     LoadCrosshairColor();
+    InitCrosshairModeItems();
+    InitCrosshairCs2StyleItems();
+
+    for (CCvarSlider* slider : get_crosshair_cs2_sliders())
+    {
+        slider->Reset();
+    }
 
     int style = std::clamp(static_cast<int>(engine->pfnGetCvarFloat(cvars::kBobStyle.name)), view_bob::kStyleClassic, view_bob::kStyleModern);
     style_combo_->ActivateItemByRow(style);
@@ -630,6 +675,13 @@ void COptionsSubGame::OnApplyChanges()
 
     crosshair_type_combo_->ApplyChanges();
     crosshair_size_combo_->ApplyChanges();
+    crosshair_mode_combo_->ApplyChanges();
+    crosshair_cs2_style_combo_->ApplyChanges();
+
+    for (CCvarSlider* slider : get_crosshair_cs2_sliders())
+    {
+        slider->ApplyChanges();
+    }
 
     // Written only where the page moved them: the dialog applies every page whenever any
     // tab is accepted, and the controls that own a cvar leave it alone until it changes.
@@ -805,6 +857,20 @@ void COptionsSubGame::OnTextChanged(Panel* panel)
         return;
     }
 
+    if (panel == crosshair_code_text_)
+    {
+        ImportCrosshairCode();
+        return;
+    }
+
+    if (panel == crosshair_mode_combo_ || panel == crosshair_cs2_style_combo_)
+    {
+        UpdateControlStates();
+        SyncPreview();
+        NotifyDataChanged();
+        return;
+    }
+
     if (panel == crosshair_type_combo_ || panel == crosshair_size_combo_)
     {
         SyncPreview();
@@ -867,6 +933,18 @@ void COptionsSubGame::ResetCrosshairToDefaults()
     SetCrosshairColor(DefaultCrosshairColor());
     crosshair_translucent_check_->ResetToDefaultValue();
     crosshair_dynamic_check_->ResetToDefaultValue();
+
+    crosshair_mode_combo_->ActivateItem(std::clamp(atoi(cvars::kCrosshairMode.value), 0, crosshair::kModeCount - 1));
+    crosshair_cs2_style_combo_->ActivateItem(std::clamp(atoi(cvars::kCrosshairCs2Style.value), 0, crosshair::kCs2StyleCount - 1));
+
+    for (CCvarSlider* slider : get_crosshair_cs2_sliders())
+    {
+        slider->ResetToDefaultValue();
+    }
+
+    crosshair_cs2_dot_check_->ResetToDefaultValue();
+    crosshair_cs2_t_check_->ResetToDefaultValue();
+    crosshair_cs2_outline_check_->ResetToDefaultValue();
 }
 
 void COptionsSubGame::SetSliderValue(CCvarSlider* slider, float value)
@@ -1049,6 +1127,26 @@ void COptionsSubGame::UpdateControlStates()
     lag_scale_text_->SetEnabled(lag_style != 0);
     lag_speed_slider_->SetEnabled(lag_style == 1);
     lag_speed_text_->SetEnabled(lag_style == 1);
+
+    // the two crosshair modes share only the color, and the tab has room for one set
+    bool cs2 = crosshair_mode_combo_->GetActiveItem() == crosshair::kModeCs2;
+
+    crosshair_type_combo_->SetVisible(!cs2);
+    crosshair_size_combo_->SetVisible(!cs2);
+    crosshair_translucent_check_->SetVisible(!cs2);
+    crosshair_dynamic_check_->SetVisible(!cs2);
+
+    crosshair_cs2_style_combo_->SetVisible(cs2);
+    crosshair_cs2_dot_check_->SetVisible(cs2);
+    crosshair_cs2_t_check_->SetVisible(cs2);
+    crosshair_cs2_outline_check_->SetVisible(cs2);
+
+    for (CCvarSlider* slider : get_crosshair_cs2_sliders())
+    {
+        slider->SetVisible(cs2);
+    }
+
+    crosshair_page_->InvalidateLayout();
 }
 
 void COptionsSubGame::NotifyDataChanged()
@@ -1092,6 +1190,15 @@ void COptionsSubGame::SyncPreview()
     crosshair.size_index = std::clamp(crosshair_size_combo_->GetActiveItem(), 0, crosshair::kSizeCount - 1);
     crosshair.translucent = crosshair_translucent_check_->IsSelected();
     crosshair.dynamic = crosshair_dynamic_check_->IsSelected();
+    crosshair.mode = crosshair_mode_combo_->GetActiveItem();
+    crosshair.cs2.style = std::clamp(crosshair_cs2_style_combo_->GetActiveItem(), 0, crosshair::kCs2StyleCount - 1);
+    crosshair.cs2.length = crosshair_cs2_size_slider_->GetSliderValue();
+    crosshair.cs2.gap = crosshair_cs2_gap_slider_->GetSliderValue();
+    crosshair.cs2.thickness = crosshair_cs2_thickness_slider_->GetSliderValue();
+    crosshair.cs2.dot = crosshair_cs2_dot_check_->IsSelected();
+    crosshair.cs2.t_style = crosshair_cs2_t_check_->IsSelected();
+    crosshair.cs2_alpha = static_cast<int>(crosshair_cs2_alpha_slider_->GetSliderValue());
+    crosshair.cs2_outline = crosshair_cs2_outline_check_->IsSelected();
 
     preview_->SetCrosshairParams(crosshair);
 }
@@ -1108,6 +1215,80 @@ void COptionsSubGame::InitCrosshairTypeItems()
 
     int type = static_cast<int>(engine->pfnGetCvarFloat(cvars::kCrosshairType.name));
     crosshair_type_combo_->SetInitialItem(std::clamp(type, 0, crosshair::kTypeCount - 1));
+}
+
+// Applies a CS:GO or CS2 crosshair share code as soon as the field holds a whole one.
+void COptionsSubGame::ImportCrosshairCode()
+{
+    char code[kCrosshairCodeMaxChars + 1];
+    crosshair_code_text_->GetText(code, sizeof(code));
+
+    crosshair::ShareCodeCrosshair decoded{};
+
+    if (!crosshair::DecodeShareCode(code, decoded))
+        return;
+
+    crosshair_mode_combo_->ActivateItem(crosshair::kModeCs2);
+    crosshair_cs2_style_combo_->ActivateItem(decoded.settings.style);
+    crosshair_cs2_size_slider_->SetSliderValue(std::clamp(decoded.settings.length, kCs2SizeMin, kCs2SizeMax));
+    crosshair_cs2_gap_slider_->SetSliderValue(std::clamp(decoded.settings.gap, kCs2GapMin, kCs2GapMax));
+    crosshair_cs2_thickness_slider_->SetSliderValue(std::clamp(decoded.settings.thickness, kCs2ThicknessMin, kCs2ThicknessMax));
+    crosshair_cs2_alpha_slider_->SetSliderValue(static_cast<float>(decoded.alpha));
+    crosshair_cs2_dot_check_->SetSelected(decoded.settings.dot);
+    crosshair_cs2_t_check_->SetSelected(decoded.settings.t_style);
+    crosshair_cs2_outline_check_->SetSelected(decoded.outline);
+    SetCrosshairColor(ncl_math::Color{decoded.red, decoded.green, decoded.blue});
+
+    UpdateControlStates();
+    SyncPreview();
+    NotifyDataChanged();
+}
+
+void COptionsSubGame::InitCrosshairModeItems()
+{
+    crosshair_mode_combo_->Reset();
+    crosshair_mode_combo_->DeleteAllItems();
+
+    crosshair_mode_combo_->AddItem("#GameUI_CrosshairModeClassic", "cl_crosshair_mode 0");
+    crosshair_mode_combo_->AddItem("#GameUI_CrosshairModeCs2", "cl_crosshair_mode 1");
+
+    int mode = static_cast<int>(engine->pfnGetCvarFloat(cvars::kCrosshairMode.name));
+    crosshair_mode_combo_->SetInitialItem(std::clamp(mode, 0, crosshair::kModeCount - 1));
+}
+
+void COptionsSubGame::InitCrosshairCs2StyleItems()
+{
+    crosshair_cs2_style_combo_->Reset();
+    crosshair_cs2_style_combo_->DeleteAllItems();
+
+    for (int i = 0; i < crosshair::kCs2StyleCount; i++)
+    {
+        char caption[64];
+        Q_snprintf(caption, sizeof(caption), "#GameUI_CrosshairCs2Style%d", i);
+
+        char command[64];
+        Q_snprintf(command, sizeof(command), "%s %d", cvars::kCrosshairCs2Style.name, i);
+
+        crosshair_cs2_style_combo_->AddItem(caption, command);
+    }
+
+    int style = static_cast<int>(engine->pfnGetCvarFloat(cvars::kCrosshairCs2Style.name));
+    crosshair_cs2_style_combo_->SetInitialItem(std::clamp(style, 0, crosshair::kCs2StyleCount - 1));
+}
+
+CCvarSlider* COptionsSubGame::AddCrosshairCs2Slider(const char* name, const char* caption, const cvars::CvarDefault& cvar, float min_value, float max_value, float steps_per_unit)
+{
+    CCvarSlider* slider = new CCvarSlider(crosshair_page_, name, caption, min_value, max_value, cvar.name);
+    slider->SetScale(steps_per_unit, steps_per_unit > 1.0f ? 1 : 0);
+    slider->SetDefaultValue(static_cast<float>(atof(cvar.value)));
+    slider->AddActionSignalTarget(this);
+
+    return slider;
+}
+
+std::array<CCvarSlider*, 4> COptionsSubGame::get_crosshair_cs2_sliders() const
+{
+    return {crosshair_cs2_size_slider_, crosshair_cs2_gap_slider_, crosshair_cs2_thickness_slider_, crosshair_cs2_alpha_slider_};
 }
 
 void COptionsSubGame::InitCrosshairSizeItems()

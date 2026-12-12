@@ -86,6 +86,17 @@ private:
     CCvarToggleCheckButton* crosshair_translucent_check_{};
     CCvarToggleCheckButton* crosshair_dynamic_check_{};
 
+    vgui2::TextEntry* crosshair_code_text_{};
+    CLabeledCommandComboBox* crosshair_mode_combo_{};
+    CLabeledCommandComboBox* crosshair_cs2_style_combo_{};
+    CCvarSlider* crosshair_cs2_size_slider_{};
+    CCvarSlider* crosshair_cs2_gap_slider_{};
+    CCvarSlider* crosshair_cs2_thickness_slider_{};
+    CCvarSlider* crosshair_cs2_alpha_slider_{};
+    CCvarToggleCheckButton* crosshair_cs2_dot_check_{};
+    CCvarToggleCheckButton* crosshair_cs2_t_check_{};
+    CCvarToggleCheckButton* crosshair_cs2_outline_check_{};
+
     vgui2::ComboBox* style_combo_{};
     CCvarSlider* bob_slider_{};
     vgui2::TextEntry* bob_text_{};
@@ -186,6 +197,11 @@ private:
     void SyncPreview();
     void InitCrosshairTypeItems();
     void InitCrosshairSizeItems();
+    void ImportCrosshairCode();
+    void InitCrosshairModeItems();
+    void InitCrosshairCs2StyleItems();
+    CCvarSlider* AddCrosshairCs2Slider(const char* name, const char* caption, const cvars::CvarDefault& cvar, float min_value, float max_value, float steps_per_unit);
+    std::array<CCvarSlider*, 4> get_crosshair_cs2_sliders() const;
     void SetCrosshairColor(const ncl_math::Color& color);
     void LoadCrosshairColor();
 

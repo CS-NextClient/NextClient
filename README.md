@@ -30,7 +30,7 @@ If you publish a build of your client based on NextClient, use a distinct name f
  - Ability to change the master server (the default ms is [tsarvar.com](https://tsarvar.com))
  - Advanced video settings - FOV fix on 16:9 resolutions, ability to adjust FOV and separately adjust FOV for first person model
  - Advanced killfeed - support for advanced killfeed [regamedll](https://github.com/s1lentq/ReGameDLL_CS/pull/858), displaying kill icons: through the wall, through smoke, without aiming, jumping, dominating, etc.
- - Advanced crosshair settings - added new crosshair types: dot, T-shaped, circle
+ - Advanced crosshair settings - added new crosshair types: dot, T-shaped, circle; a separate CS2-style crosshair mode
  - Advanced radar - generated maps with automatic layer selection, player names, teammate health when provided by the server, movement trails, objective markers and a full-map view
  - Discord integration: current server, connecting and demo playback in the activity, and joining friends through Discord, including launching the game
  - 2 GUI schemes with the ability to change them through the settings, and the ability to add your own schemes without deleting the old ones
@@ -74,6 +74,15 @@ If you publish a build of your client based on NextClient, use a distinct name f
 | camera_movement_interp | 0             | Yes                         | Smooths out camera movement when switching weapons. Recommended value is 0.1. Set to 0 to disable smoothing. |
 | viewmodel_fov | 90            | Yes                         | Min: 70<br/>Max: 100 |
 | cl_crosshair_type | 0             | Yes                         | Crosshair type. 0 - crosshair, 1 - T-shaped, 2 - circle, 3 - dot. |
+| cl_crosshair_mode | 0             | No                          | Crosshair mode. 0 - classic crosshair controlled by cl_crosshair_type, cl_crosshair_size and cl_dynamiccrosshair. 1 - CS2-style crosshair controlled by the cl_crosshairstyle group below; both modes take their color from cl_crosshair_color. A CS:GO or CS2 crosshair share code pasted into the Crosshair settings tab switches to this mode and fills the group in. |
+| cl_crosshairstyle | 4             | No                          | CS2-style crosshair shape. 0 - dynamic cross, 1 - dynamic circle, 2 - classic dynamic cross, 3 - static circle, 4 - static cross, 5 - cross that opens only while shooting, 6 - dot, 7 - dynamic corners, 8 - box, 9 - static corners. |
+| cl_crosshairsize | 5             | No                          | CS2-style bar length. Fractions such as 2.5 are accepted. Min: 0<br/>Max: 255 |
+| cl_crosshairgap | 0             | No                          | CS2-style distance from the center to the bars. Min: -128<br/>Max: 127 |
+| cl_crosshairthickness | 1             | No                          | CS2-style bar thickness. Fractions such as 0.5 are accepted. Min: 0<br/>Max: 255 |
+| cl_crosshairdot | 0             | No                          | Adds a center dot to the CS2-style crosshair. |
+| cl_crosshair_t | 0             | No                          | Removes the top bar of the CS2-style cross. |
+| cl_crosshair_drawoutline | 0             | No                          | Draws a black outline around the CS2-style crosshair. |
+| cl_crosshairalpha | 255           | No                          | CS2-style crosshair opacity. Min: 0<br/>Max: 255 |
 | cl_bob_camera | 1             | Yes                         | View origin bob, does nothing with cl_bobstyle 2. |
 | cl_bobstyle | 0             | Yes                         | 0 for default bob, 1 for old style bob and 2 for CS:GO style bob. |
 | cl_bobamt_vert | 0\.13         | Yes                         | Vertical scale for CS:GO style bob. |

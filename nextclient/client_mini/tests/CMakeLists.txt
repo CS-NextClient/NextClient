@@ -177,6 +177,7 @@ target_link_libraries(radar-gl-tests PRIVATE
         nitro_api::nitro_api
         NextClient::gameui
         TaskCoro::TaskCoro
+        crosshair::crosshair
 )
 target_include_directories(radar-gl-tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/../../nitro_api/src
