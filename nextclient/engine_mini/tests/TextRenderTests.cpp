@@ -144,6 +144,27 @@ TEST_P(TextRenderShadowTest, ShadowPreservesTheBlendedFillCoverage)
 
 INSTANTIATE_TEST_SUITE_P(Coverage, TextRenderShadowTest, testing::Values(kTextFontNone, kTextFontAntialias));
 
+TEST_P(TextRenderShadowTest, HudTabKeepsItsAdvanceWithoutDrawing)
+{
+    TextRenderInterface* renderer = TextRender_Get();
+    TextFontDesc desc{"Arial", 19, 400, GetParam(), TextGlyphFormat::Coverage};
+    TextFont_t font = renderer->FindOrCreateFont(desc);
+    ASSERT_NE(font, kInvalidTextFont);
+
+    const TextGlyph* tab = renderer->GetGlyph(font, '\t');
+    ASSERT_NE(tab, nullptr);
+    EXPECT_FALSE(tab->renderable);
+    EXPECT_EQ(TextRender_Stats().pages, 0);
+    EXPECT_GT(tab->advance, 0);
+
+    int a = 0;
+    int b = 0;
+    int c = 0;
+    renderer->GetCharABCwide(font, '\t', &a, &b, &c);
+    EXPECT_EQ(b, 0);
+    EXPECT_EQ(a + b + c, tab->advance);
+}
+
 TEST_P(TextRenderShadowTest, LossForgetsCellsWithoutDeletingAndPreservesFontsForLazyRecreation)
 {
     TextRenderInterface* renderer = TextRender_Get();

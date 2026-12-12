@@ -129,7 +129,7 @@ namespace
             out->bearing_y = ascent_ - gm.gmptGlyphOrigin.y;
             out->wide = (int)gm.gmBlackBoxX;
             out->tall = (int)gm.gmBlackBoxY;
-            out->has_ink = size != 0 && gm.gmBlackBoxX != 0 && gm.gmBlackBoxY != 0;
+            out->has_ink = should_rasterize_codepoint(codepoint) && size != 0 && gm.gmBlackBoxX != 0 && gm.gmBlackBoxY != 0;
 
             if (!out->has_ink)
             {
@@ -259,6 +259,12 @@ namespace
         bool antialias_ = false;
         std::string requested_; // family as asked for, not the substituted one
         mutable std::unordered_map<uint32_t, bool> linked_glyphs_;
+
+        static bool should_rasterize_codepoint(uint32_t codepoint)
+        {
+            // GDI can return the missing-glyph outline for a tab used as HUD spacing.
+            return codepoint != '\t';
+        }
     };
 
     struct Font
