@@ -270,7 +270,10 @@ void CBobPreviewPanel::AdvanceSimulation()
     righthand_ = righthand_cvar_ == nullptr || righthand_cvar_->value != 0.0f;
 
     spread_.gap = crosshair::kRifleGap;
-    if (crosshair_.dynamic && movement_.speed > crosshair::kRifleRunSpeed)
+    bool cs2_mode = crosshair_.mode == crosshair::kModeCs2;
+    bool movement_spread = cs2_mode ? crosshair::Cs2SpreadsWithMovement(crosshair_.cs2.style) : crosshair_.dynamic;
+
+    if (movement_spread && movement_.speed > crosshair::kRifleRunSpeed)
         spread_.gap = static_cast<int>(spread_.gap * crosshair::kRunSpread);
 
     spread_.distance = crosshair::Decay(spread_.distance, frametime);
@@ -628,6 +631,13 @@ void CBobPreviewPanel::DrawCrosshair()
     int screen_bpp = 0;
     g_pGameUIFuncs->GetCurrentVideoMode(&screen_wide, &screen_tall, &screen_bpp);
 
+    if (crosshair_.mode == crosshair::kModeCs2)
+    {
+        DrawCs2Crosshair(center_x, center_y, screen_tall > 0 ? screen_tall : 480);
+
+        return;
+    }
+
     if (screen_wide <= 0)
         screen_wide = 640;
 
@@ -694,5 +704,41 @@ void CBobPreviewPanel::DrawCrosshair()
 
         if (type != crosshair::kTypeT)
             fill(center_x, center_y - gap - bar_size + 1, 1, bar_size);
+    }
+}
+// Mirrors HudCrosshair's CS2 mode: the same shape at the game's resolution, opened by the
+// previewed rifle's movement and shots.
+void CBobPreviewPanel::DrawCs2Crosshair(int center_x, int center_y, int screen_tall)
+{
+    float spread = static_cast<float>(spread_.gap - crosshair::kRifleGap);
+
+    if (crosshair::Cs2SpreadsWithShots(crosshair_.cs2.style))
+    {
+        spread += spread_.distance - static_cast<float>(spread_.gap);
+    }
+
+    const crosshair::Cs2Shape shape =
+        crosshair::Cs2BuildShape(crosshair_.cs2, center_x, center_y, screen_tall, static_cast<int>(std::lround(spread)));
+    const int alpha = std::clamp(crosshair_.cs2_alpha, 0, 255);
+
+    if (crosshair_.cs2_outline)
+    {
+        vgui2::surface()->DrawSetColor(Color(0, 0, 0, alpha));
+
+        for (int i = 0; i < shape.count; i++)
+        {
+            const crosshair::Rect& rect = shape.rects[i];
+
+            vgui2::surface()->DrawFilledRect(rect.left - 1, rect.top - 1, rect.right + 1, rect.bottom + 1);
+        }
+    }
+
+    vgui2::surface()->DrawSetColor(Color(crosshair_.color.r, crosshair_.color.g, crosshair_.color.b, alpha));
+
+    for (int i = 0; i < shape.count; i++)
+    {
+        const crosshair::Rect& rect = shape.rects[i];
+
+        vgui2::surface()->DrawFilledRect(rect.left, rect.top, rect.right, rect.bottom);
     }
 }

@@ -6,6 +6,7 @@
 #include <ncl_math/color.h>
 #include <goldsrc/client_api.h>
 #include <goldsrc/cvar.h>
+#include <crosshair/share_code.h>
 
 class HudCrosshair : public HudBase, public nitroapi::NitroApiHelper
 {
@@ -18,6 +19,15 @@ class HudCrosshair : public HudBase, public nitroapi::NitroApiHelper
     goldsrc::cvar_t* cl_crosshair_color_;
     goldsrc::cvar_t* cl_crosshair_size_;
     goldsrc::cvar_t* cl_crosshair_translucent_;
+    goldsrc::cvar_t* cl_crosshair_mode_;
+    goldsrc::cvar_t* cl_crosshairstyle_;
+    goldsrc::cvar_t* cl_crosshairsize_;
+    goldsrc::cvar_t* cl_crosshairgap_;
+    goldsrc::cvar_t* cl_crosshairthickness_;
+    goldsrc::cvar_t* cl_crosshairdot_;
+    goldsrc::cvar_t* cl_crosshair_t_;
+    goldsrc::cvar_t* cl_crosshair_drawoutline_;
+    goldsrc::cvar_t* cl_crosshairalpha_;
 
     ncl_math::Color m_color{};
     // Raw (unclamped) parsed cvar channels, kept as the change-detection key: a
@@ -48,4 +58,5 @@ private:
     void CalculateCrosshairDrawMode();
 
     void DrawCrosshairEx(int iBarSize, float flCrosshairDistance, bool bAdditive, ncl_math::Color color);
+    void DrawCs2Crosshair(const crosshair::ShareCodeCrosshair& drawn, int spread);
 };

@@ -25,6 +25,15 @@ namespace cvars
     inline constexpr CvarDefault kCameraMovementScale{"camera_movement_scale", "1"};
     inline constexpr CvarDefault kCameraMovementInterp{"camera_movement_interp", "0"};
     inline constexpr CvarDefault kCrosshairType{"cl_crosshair_type", "0"};
+    inline constexpr CvarDefault kCrosshairMode{"cl_crosshair_mode", "0"};
+    inline constexpr CvarDefault kCrosshairCs2Style{"cl_crosshairstyle", "4"};
+    inline constexpr CvarDefault kCrosshairCs2Size{"cl_crosshairsize", "5"};
+    inline constexpr CvarDefault kCrosshairCs2Gap{"cl_crosshairgap", "0"};
+    inline constexpr CvarDefault kCrosshairCs2Thickness{"cl_crosshairthickness", "1"};
+    inline constexpr CvarDefault kCrosshairCs2Dot{"cl_crosshairdot", "0"};
+    inline constexpr CvarDefault kCrosshairCs2T{"cl_crosshair_t", "0"};
+    inline constexpr CvarDefault kCrosshairCs2Outline{"cl_crosshair_drawoutline", "0"};
+    inline constexpr CvarDefault kCrosshairCs2Alpha{"cl_crosshairalpha", "255"};
 
     // registered by engine_mini
     inline constexpr CvarDefault kViewmodelFov{"viewmodel_fov", "90.000000"};
@@ -60,6 +69,15 @@ namespace cvars
         kCameraMovementScale,
         kCameraMovementInterp,
         kCrosshairType,
+        kCrosshairMode,
+        kCrosshairCs2Style,
+        kCrosshairCs2Size,
+        kCrosshairCs2Gap,
+        kCrosshairCs2Thickness,
+        kCrosshairCs2Dot,
+        kCrosshairCs2T,
+        kCrosshairCs2Outline,
+        kCrosshairCs2Alpha,
         kViewmodelFov,
         kDiscordRpc,
         kDiscordRpcServer,

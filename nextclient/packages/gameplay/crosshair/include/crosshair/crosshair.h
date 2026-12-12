@@ -1,6 +1,8 @@
 #pragma once
 
+#include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 
 // The crosshair the HUD draws and the settings preview mirrors: its shapes, its sizes,
@@ -111,5 +113,189 @@ namespace crosshair
     inline int ScaledBarSize(int bar_size, int screen_wide, int scale_base)
     {
         return screen_wide * bar_size / scale_base;
+    }
+
+    // cl_crosshair_mode values
+    inline constexpr int kModeClassic = 0;
+    inline constexpr int kModeCs2 = 1;
+    inline constexpr int kModeCount = 2;
+
+    // cl_crosshairstyle values, for the CS2 mode
+    inline constexpr int kCs2StyleDynamicCross = 0;
+    inline constexpr int kCs2StyleDynamicCircle = 1;
+    inline constexpr int kCs2StyleClassicDynamic = 2;
+    inline constexpr int kCs2StyleStaticCircle = 3;
+    inline constexpr int kCs2StyleStaticCross = 4;
+    inline constexpr int kCs2StyleShotsOnly = 5;
+    inline constexpr int kCs2StyleDot = 6;
+    inline constexpr int kCs2StyleDynamicCorners = 7;
+    inline constexpr int kCs2StyleBox = 8;
+    inline constexpr int kCs2StyleStaticCorners = 9;
+    inline constexpr int kCs2StyleCount = 10;
+
+    // Lengths of the CS2 mode are authored for a screen this tall, at two pixels a unit.
+    inline constexpr int kCs2ReferenceTall = 1080;
+    inline constexpr float kCs2PixelsPerUnit = 2.0f;
+
+    // Units between the center and the bars at a zero gap setting.
+    inline constexpr int kCs2BaseGap = 2;
+
+    inline constexpr int kCs2CircleSegments = 48;
+    inline constexpr int kCs2MaxRects = kCs2CircleSegments + 1;
+
+    // Screen pixels; right and bottom are exclusive.
+    struct Rect
+    {
+        int left;
+        int top;
+        int right;
+        int bottom;
+    };
+
+    struct Cs2Settings
+    {
+        int style;
+        float length;
+        float gap;
+        float thickness;
+        bool dot;
+        bool t_style;
+    };
+
+    struct Cs2Shape
+    {
+        Rect rects[kCs2MaxRects];
+        int count;
+    };
+
+    inline bool Cs2SpreadsWithMovement(int style)
+    {
+        return style == kCs2StyleDynamicCross || style == kCs2StyleDynamicCircle || style == kCs2StyleClassicDynamic ||
+               style == kCs2StyleDynamicCorners;
+    }
+
+    inline bool Cs2SpreadsWithShots(int style)
+    {
+        return Cs2SpreadsWithMovement(style) || style == kCs2StyleShotsOnly;
+    }
+
+    inline float Cs2Scale(int screen_tall)
+    {
+        float ratio = static_cast<float>(screen_tall) / static_cast<float>(kCs2ReferenceTall);
+
+        return std::clamp(ratio, 0.25f, 4.0f) * kCs2PixelsPerUnit;
+    }
+
+    // A length setting in pixels; never thinner than one.
+    inline int Cs2Pixels(float units, float scale)
+    {
+        return std::max(1, static_cast<int>(std::lround(units * scale)));
+    }
+
+    // The rectangles of a CS2 mode crosshair centered on (center_x, center_y), opened by
+    // spread units past the gap setting.
+    inline Cs2Shape Cs2BuildShape(const Cs2Settings& settings, int center_x, int center_y, int screen_tall, int spread)
+    {
+        Cs2Shape shape{};
+
+        const float scale = Cs2Scale(screen_tall);
+        const float open_units = std::max(0.0f, settings.gap + static_cast<float>(spread + kCs2BaseGap));
+        const int gap = static_cast<int>(std::lround(open_units * scale));
+        const int length = Cs2Pixels(settings.length, scale);
+        const int thickness = Cs2Pixels(settings.thickness, scale);
+        const int half = thickness / 2;
+        const int radius = gap + length;
+        const int x = center_x;
+        const int y = center_y;
+
+        auto add = [&shape](int left, int top, int right, int bottom) {
+            shape.rects[shape.count] = {left, top, right, bottom};
+            shape.count++;
+        };
+
+        switch (settings.style)
+        {
+            case kCs2StyleDynamicCircle:
+            case kCs2StyleStaticCircle:
+            {
+                constexpr float kTau = 6.28318530717958647692f;
+
+                for (int step = 0; step < kCs2CircleSegments; step++)
+                {
+                    float angle = static_cast<float>(step) * kTau / static_cast<float>(kCs2CircleSegments);
+                    int left = x + static_cast<int>(std::lround(std::cos(angle) * static_cast<float>(radius))) - half;
+                    int top = y + static_cast<int>(std::lround(std::sin(angle) * static_cast<float>(radius))) - half;
+
+                    add(left, top, left + thickness, top + thickness);
+                }
+
+                break;
+            }
+            case kCs2StyleBox:
+            {
+                add(x - radius, y - radius, x + radius, y - radius + thickness);
+                add(x - radius, y + radius - thickness, x + radius, y + radius);
+                add(x - radius, y - radius, x - radius + thickness, y + radius);
+                add(x + radius - thickness, y - radius, x + radius, y + radius);
+
+                break;
+            }
+            case kCs2StyleDynamicCorners:
+            case kCs2StyleStaticCorners:
+            {
+                for (int side_x = -1; side_x <= 1; side_x += 2)
+                {
+                    for (int side_y = -1; side_y <= 1; side_y += 2)
+                    {
+                        int left = side_x < 0 ? x - gap - length : x + gap;
+                        int top = side_y < 0 ? y - gap - length : y + gap;
+
+                        if (side_y < 0)
+                        {
+                            add(left, top, left + length, top + thickness);
+                        }
+                        else
+                        {
+                            add(left, top + length - thickness, left + length, top + length);
+                        }
+
+                        if (side_x < 0)
+                        {
+                            add(left, top, left + thickness, top + length);
+                        }
+                        else
+                        {
+                            add(left + length - thickness, top, left + length, top + length);
+                        }
+                    }
+                }
+
+                break;
+            }
+            case kCs2StyleDot:
+            {
+                break;
+            }
+            default:
+            {
+                add(x + gap, y - half, x + gap + length, y - half + thickness);
+                add(x - gap - length, y - half, x - gap, y - half + thickness);
+                add(x - half, y + gap, x - half + thickness, y + gap + length);
+
+                if (!settings.t_style)
+                {
+                    add(x - half, y - gap - length, x - half + thickness, y - gap);
+                }
+
+                break;
+            }
+        }
+
+        if (settings.dot || settings.style == kCs2StyleDot)
+        {
+            add(x - half, y - half, x - half + thickness, y - half + thickness);
+        }
+
+        return shape;
     }
 }

@@ -4,6 +4,7 @@
 
 #include <array>
 
+#include <crosshair/crosshair.h>
 #include <goldsrc/cvar.h>
 #include <ncl_math/color.h>
 #include <next_engine_mini/ScenePreviewInterface.h>
@@ -34,6 +35,10 @@ struct CrosshairParams
     int size_index;  // into crosshair::kSizes
     bool translucent;
     bool dynamic;
+    int mode;        // cl_crosshair_mode
+    crosshair::Cs2Settings cs2;
+    int cs2_alpha;   // cl_crosshairalpha
+    bool cs2_outline;
 };
 
 // Extra motion the preview runs to make the active settings tab readable.
@@ -175,4 +180,5 @@ private:
     float GetSceneFov() const;
     void DrawPreview(float camera_z_offset, const view_bob::BobOffsets& offsets);
     void DrawCrosshair();
+    void DrawCs2Crosshair(int center_x, int center_y, int screen_tall);
 };

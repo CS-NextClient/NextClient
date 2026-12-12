@@ -12,6 +12,7 @@
 #include "shared_util.h"
 
 
+
 #include <crosshair/crosshair.h>
 #include <cvars/cvar_defaults.h>
 
@@ -41,6 +42,20 @@ void HudCrosshair::Init()
     cl_crosshair_size_ = cl_enginefunc()->pfnGetCvarPointer("cl_crosshair_size");
     cl_crosshair_translucent_ = cl_enginefunc()->pfnGetCvarPointer("cl_crosshair_translucent");
     cl_dynamiccrosshair_ = cl_enginefunc()->pfnGetCvarPointer("cl_dynamiccrosshair");
+
+    auto register_archived = [this](const cvars::CvarDefault& cvar) {
+        return cl_enginefunc()->pfnRegisterVariable(cvar.name, cvar.value, goldsrc::FCVAR_ARCHIVE);
+    };
+
+    cl_crosshair_mode_ = register_archived(cvars::kCrosshairMode);
+    cl_crosshairstyle_ = register_archived(cvars::kCrosshairCs2Style);
+    cl_crosshairsize_ = register_archived(cvars::kCrosshairCs2Size);
+    cl_crosshairgap_ = register_archived(cvars::kCrosshairCs2Gap);
+    cl_crosshairthickness_ = register_archived(cvars::kCrosshairCs2Thickness);
+    cl_crosshairdot_ = register_archived(cvars::kCrosshairCs2Dot);
+    cl_crosshair_t_ = register_archived(cvars::kCrosshairCs2T);
+    cl_crosshair_drawoutline_ = register_archived(cvars::kCrosshairCs2Outline);
+    cl_crosshairalpha_ = register_archived(cvars::kCrosshairCs2Alpha);
 }
 
 void HudCrosshair::VidInit()
@@ -155,8 +170,15 @@ void HudCrosshair::DrawCrosshair(float flTime, int weaponid)
         }
     }
 
+    const bool cs2_mode = (int)cl_crosshair_mode_->value == crosshair::kModeCs2;
+    const int cs2_style = std::clamp((int)cl_crosshairstyle_->value, 0, crosshair::kCs2StyleCount - 1);
+    const bool movement_spread = cs2_mode
+        ? crosshair::Cs2SpreadsWithMovement(cs2_style)
+        : cl_dynamiccrosshair_ && cl_dynamiccrosshair_->value != 0.0;
+    const int rest_distance = iDistance;
+
     int accuracy_flags = GetWeaponAccuracyFlags(weaponid);
-    if (accuracy_flags && cl_dynamiccrosshair_ && cl_dynamiccrosshair_->value != 0.0 && !(*cl()->gHUD->m_iHideHUDDisplay & 1))
+    if (accuracy_flags && movement_spread && !(*cl()->gHUD->m_iHideHUDDisplay & 1))
     {
         if (g_LastPlayerState.client.flags & goldsrc::FL_ONGROUND || !(accuracy_flags & 1))
         {
@@ -230,6 +252,36 @@ void HudCrosshair::DrawCrosshair(float flTime, int weaponid)
 
     if ((float)iDistance > m_flCrosshairDistance)
         m_flCrosshairDistance = (float)iDistance;
+
+    if (cs2_mode)
+    {
+        // The weapon's own resting distance stays out: the gap setting replaces it.
+        float spread = (float)(iDistance - rest_distance);
+
+        if (crosshair::Cs2SpreadsWithShots(cs2_style))
+        {
+            spread += m_flCrosshairDistance - (float)iDistance;
+        }
+
+        crosshair::ShareCodeCrosshair own{};
+        own.settings.style = cs2_style;
+        own.settings.length = std::clamp(cl_crosshairsize_->value, 0.0f, 255.0f);
+        own.settings.gap = std::clamp(cl_crosshairgap_->value, -128.0f, 127.0f);
+        own.settings.thickness = std::clamp(cl_crosshairthickness_->value, 0.0f, 255.0f);
+        own.settings.dot = cl_crosshairdot_->value != 0.0f;
+        own.settings.t_style = cl_crosshair_t_->value != 0.0f;
+        own.outline = cl_crosshair_drawoutline_->value != 0.0f;
+        own.alpha = std::clamp((int)cl_crosshairalpha_->value, 0, 255);
+
+        CalculateCrosshairColor();
+        own.red = m_color.r;
+        own.green = m_color.g;
+        own.blue = m_color.b;
+
+        DrawCs2Crosshair(own, (int)std::lround(spread));
+
+        return;
+    }
 
     int iBarSize = crosshair::BarSize(m_flCrosshairDistance, iDistance);
 
@@ -420,5 +472,47 @@ void HudCrosshair::DrawCrosshairEx(int iBarSize, float flCrosshairDistance, bool
     else if (type == crosshair::kTypeDot)
     {
         pfnFillRGBA(get_center_x() - 1, (screeninfo_.iHeight / 2) - 1, 3, 3, r, g, b, a);
+    }
+}
+
+void HudCrosshair::DrawCs2Crosshair(const crosshair::ShareCodeCrosshair& drawn, int spread)
+{
+    const crosshair::Cs2Settings& settings = drawn.settings;
+
+    const crosshair::Cs2Shape shape =
+        crosshair::Cs2BuildShape(settings, get_center_x(), screeninfo_.iHeight / 2, screeninfo_.iHeight, spread);
+    const int alpha = drawn.alpha;
+
+    if (drawn.outline)
+    {
+        for (int i = 0; i < shape.count; i++)
+        {
+            const crosshair::Rect& rect = shape.rects[i];
+
+            cl_enginefunc()->pfnFillRGBABlend(
+                rect.left - 1,
+                rect.top - 1,
+                rect.right - rect.left + 2,
+                rect.bottom - rect.top + 2,
+                0,
+                0,
+                0,
+                alpha);
+        }
+    }
+
+    for (int i = 0; i < shape.count; i++)
+    {
+        const crosshair::Rect& rect = shape.rects[i];
+
+        cl_enginefunc()->pfnFillRGBABlend(
+            rect.left,
+            rect.top,
+            rect.right - rect.left,
+            rect.bottom - rect.top,
+            drawn.red,
+            drawn.green,
+            drawn.blue,
+            alpha);
     }
 }
