@@ -13,8 +13,6 @@
 class RadarPolicy;
 class SmokeRegistry;
 
-// Only enemies already in the local player's PVS can be spotted: an enemy that only a
-// remote teammate can see has no position on the client.
 class RadarVisibility
 {
 private:
@@ -32,8 +30,6 @@ private:
         float cos_half;
     };
 
-    // The viewer build and the enemy sweep are separate passes: the trace context must be
-    // open for the second and must not be open for the first.
     struct SweepContext
     {
         int self_player_id;
@@ -44,9 +40,8 @@ private:
     };
 
     std::array<Spotted, kRadarMaxPlayers + 1> spotted_{};
-    std::array<Viewer, kRadarMaxPlayers + 1> viewers_{};
-    int viewer_count_{};
-    bool gating_{};
+    std::array<Viewer, kRadarMaxPlayers + 1> objective_viewers_{};
+    int objective_viewer_count_{};
     float last_update_{};
     bool objective_tests_open_{};
     bool traces_begun_{};
@@ -61,12 +56,6 @@ public:
         performance_(performance)
     {}
     void Update(int self_player_id, RadarTeam my_team, bool spectating, float time, const RadarPolicy& policy);
-
-    // False for spectators.
-    bool is_gating() const
-    {
-        return gating_;
-    }
 
     bool IsEnemyVisible(int player_id, ncl_math::Vector3& out_pos, float& out_yaw) const;
 
@@ -84,8 +73,14 @@ public:
 private:
     void BeginTraces();
 
-    void AddLocalViewer();
-    void AddTeamViewers(const SweepContext& ctx, const RadarPolicy& policy);
-    void SpotEnemies(const SweepContext& ctx, const RadarPolicy& policy, float time);
-    bool AnyViewerSees(const ncl_math::Vector3 (&target_points)[2], float time, float tolerance) const;
+    void AddTeamObjectiveViewers(const SweepContext& ctx, const RadarPolicy& policy);
+    void SpotEnemies(const SweepContext& ctx, const RadarPolicy& policy, const Viewer& local_viewer, float time);
+    bool CheckViewerSees(
+        const Viewer& viewer,
+        const ncl_math::Vector3 (&target_points)[2],
+        float time,
+        float tolerance
+    ) const;
+
+    static Viewer MakeLocalViewer();
 };

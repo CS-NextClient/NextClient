@@ -136,7 +136,14 @@ private:
     void DrawLastSeen(const RadarFrame& frame);
 
     float ComputeHighlightConeSpread(const RadarFrame& frame);
-    bool ResolvePlayerSpot(const RadarFrame& frame, int i, bool is_self, goldsrc::cl_entity_t* ent, PlayerSpot& out);
+    bool ResolvePlayerSpot(
+        const RadarFrame& frame,
+        int i,
+        bool is_self,
+        bool is_revealed_ally,
+        const goldsrc::cl_entity_t* ent,
+        PlayerSpot& out
+    );
     // Returns the prefix of jobs it filled.
     std::span<const PlayerJob> CollectPlayerJobs(
         const RadarFrame& frame,

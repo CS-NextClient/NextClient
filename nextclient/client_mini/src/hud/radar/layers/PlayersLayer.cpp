@@ -551,18 +551,16 @@ float PlayersLayer::ComputeHighlightConeSpread(const RadarFrame& frame)
     return std::clamp(fov, 10.0f, 130.0f) * 0.5f * ncl_math::kDeg2Rad;
 }
 
-bool PlayersLayer::ResolvePlayerSpot(const RadarFrame& frame, int i, bool is_self, goldsrc::cl_entity_t* ent, PlayerSpot& out)
+bool PlayersLayer::ResolvePlayerSpot(
+    const RadarFrame& frame,
+    int i,
+    bool is_self,
+    bool is_revealed_ally,
+    const goldsrc::cl_entity_t* ent,
+    PlayerSpot& out
+)
 {
-    goldsrc::cl_entity_t* local = frame.ctx.local;
-    goldsrc::cstrike::extra_player_info_t& ext = client()->g_PlayerExtraInfo[i];
-    RadarTeam team = RadarTeam_From(ext.teamnumber);
     bool live = ent && ent->player && RadarFrame_IsEntityCurrent(frame.ctx, ent);
-    bool is_ally = is_self || (team == frame.ctx.highlight_team && frame.ctx.highlight_team != RadarTeam::Unassigned);
-
-    if (is_ally && !is_self && !policy_.IsAllyRevealed(i))
-    {
-        is_ally = false;
-    }
 
     ncl_math::Vector3 origin{};
     float facing_yaw = 0.0f;
@@ -571,11 +569,11 @@ bool PlayersLayer::ResolvePlayerSpot(const RadarFrame& frame, int i, bool is_sel
 
     if (is_self)
     {
-        origin = ncl_math::Vector3::Ref(local->origin);
+        origin = ncl_math::Vector3::Ref(frame.ctx.local->origin);
         facing_yaw = g_MainViewAngles[1];
         has_dir = true;
     }
-    else if (is_ally && !frame.ctx.spectating)
+    else if (is_revealed_ally)
     {
         if (live)
         {
@@ -586,6 +584,7 @@ bool PlayersLayer::ResolvePlayerSpot(const RadarFrame& frame, int i, bool is_sel
         else
         {
             const RadarBroadcast::Player& report = broadcast_.get_player(i);
+            const goldsrc::cstrike::extra_player_info_t& ext = client()->g_PlayerExtraInfo[i];
             origin = report.seq != 0 ? report.pos : ncl_math::Vector3::Ref(ext.origin);
             if (!IsKnownOrigin(origin))
             {
@@ -594,29 +593,14 @@ bool PlayersLayer::ResolvePlayerSpot(const RadarFrame& frame, int i, bool is_sel
             from_broadcast = true;
         }
     }
-    else if (visibility_.is_gating())
+    else
     {
-        ncl_math::Vector3 p;
-        float yaw = 0.0f;
-
-        if (!visibility_.IsEnemyVisible(i, p, yaw))
+        if (!live || !visibility_.IsEnemyVisible(i, origin, facing_yaw))
         {
             return false;
         }
 
-        origin = p;
-        facing_yaw = yaw;
         has_dir = true;
-    }
-    else if (live)
-    {
-        origin = RadarFrame_GetPlayerPosition(*ent);
-        facing_yaw = ent->angles[1];
-        has_dir = true;
-    }
-    else
-    {
-        return false;
     }
 
     out.pos = origin;
@@ -804,26 +788,41 @@ std::span<const PlayersLayer::PlayerJob> PlayersLayer::CollectPlayerJobs(
             continue;
         }
 
-        goldsrc::cl_entity_t* ent = gEngfuncs.GetEntityByIndex(i);
+        bool is_revealed_ally = !is_self && team == frame.ctx.highlight_team && policy_.IsAllyRevealed(i);
+        const goldsrc::cl_entity_t* ent = gEngfuncs.GetEntityByIndex(i);
         PlayerSpot spot;
 
-        if (!ResolvePlayerSpot(frame, i, is_self, ent, spot))
+        if (!is_revealed_ally)
         {
-            marker_fade_[i].Lose();
+            last_seen_.Forget(i);
+            marker_fade_[i].Reset();
+        }
+
+        if (!ResolvePlayerSpot(frame, i, is_self, is_revealed_ally, ent, spot))
+        {
             prev_snapshot_[i] = false;
-            if (team == frame.ctx.highlight_team && i != frame.ctx.highlight_idx && g_RadarCfg.tracks->value != 0.0f &&
-                !tracks_.IsSuppressed(frame.time))
+            if (!is_revealed_ally)
             {
-                DrawTrack(frame, i, team == RadarTeam::Terrorist ? RadarPalette::kTerrorist : RadarPalette::kCounterTerrorist);
+                tracks_.Clear(i);
             }
+            else
+            {
+                marker_fade_[i].Lose();
+                if (i != frame.ctx.highlight_idx && g_RadarCfg.tracks->value != 0.0f && !tracks_.IsSuppressed(frame.time))
+                {
+                    DrawTrack(frame, i, team == RadarTeam::Terrorist ? RadarPalette::kTerrorist : RadarPalette::kCounterTerrorist);
+                }
+            }
+
             continue;
         }
 
         PlayerMarkerFade::Visible marker{spot.pos};
-        if (!is_self)
+        if (is_revealed_ally)
         {
             marker = marker_fade_[i].Update(spot.pos, frame.time, !spot.from_broadcast, broadcast_.get_player(i).seq, move_tolerance);
             spot.pos = marker.pos;
+            visible[visible_count++] = {i, spot.pos, team, spot.yaw, spot.has_dir, team == RadarTeam::Terrorist && ext.has_c4};
         }
 
         std::uint64_t bit = 0;
@@ -857,11 +856,6 @@ std::span<const PlayersLayer::PlayerJob> PlayersLayer::CollectPlayerJobs(
                     snapshot_step_players_ |= bit;
                 }
             }
-        }
-
-        if (!is_self)
-        {
-            visible[visible_count++] = {i, spot.pos, team, spot.yaw, spot.has_dir, team == RadarTeam::Terrorist && ext.has_c4};
         }
 
         bool teleported = false;

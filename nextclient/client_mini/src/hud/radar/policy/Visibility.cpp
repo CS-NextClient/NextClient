@@ -1,11 +1,9 @@
 #include "Visibility.h"
 
+#include <algorithm>
 #include <cmath>
-#include <cstring>
 
 #include "main.h"
-
-#include "hud/radar/integration/Performance.h"
 
 #include <ncl_math/vec3.h>
 #include <goldsrc/client_api.h>
@@ -15,11 +13,10 @@
 #include <goldsrc/pmove.h>
 #include <goldsrc/view.h>
 
+#include "hud/radar/RadarFrame.h"
+#include "hud/radar/policy/RadarPolicy.h"
 #include "hud/radar/policy/SmokeRegistry.h"
 #include "hud/radar/render/RadarFade.h"
-#include "hud/radar/policy/RadarPolicy.h"
-#include "hud/radar/integration/RadarUtil.h"
-#include "hud/radar/RadarFrame.h"
 #include "view.h"
 
 namespace
@@ -143,13 +140,8 @@ namespace
 
 void RadarVisibility::Reset()
 {
-    for (int i = 0; i <= kRadarMaxPlayers; i++)
-    {
-        spotted_[i] = Spotted{};
-    }
-
-    viewer_count_ = 0;
-    gating_ = false;
+    spotted_.fill(Spotted{});
+    objective_viewer_count_ = 0;
     last_update_ = 0.0f;
     objective_tests_open_ = false;
     traces_begun_ = false;
@@ -164,29 +156,22 @@ void RadarVisibility::BeginTraces()
     gEngfuncs.pEventAPI->EV_SetTraceHull(kPointHull);
 }
 
-bool RadarVisibility::AnyViewerSees(const ncl_math::Vector3 (&target_points)[2], float time, float tolerance) const
+bool RadarVisibility::CheckViewerSees(
+    const Viewer& viewer,
+    const ncl_math::Vector3 (&target_points)[2],
+    float time,
+    float tolerance
+) const
 {
-    for (int i = 0; i < viewer_count_; i++)
+    if (!IsInCone(viewer.eye, viewer.fwd, target_points[0], viewer.cos_half))
     {
-        const Viewer& viewer = viewers_[i];
+        return false;
+    }
 
-        if (!IsInCone(viewer.eye, viewer.fwd, target_points[0], viewer.cos_half))
+    for (const ncl_math::Vector3& point : target_points)
+    {
+        if (IsPathClear(performance_, viewer.eye, point, tolerance) && !smoke_.Blocks(viewer.eye, point, time))
         {
-            continue;
-        }
-
-        for (const ncl_math::Vector3& point : target_points)
-        {
-            if (!IsPathClear(performance_, viewer.eye, point, tolerance))
-            {
-                continue;
-            }
-
-            if (smoke_.Blocks(viewer.eye, point, time))
-            {
-                continue;
-            }
-
             return true;
         }
     }
@@ -194,9 +179,9 @@ bool RadarVisibility::AnyViewerSees(const ncl_math::Vector3 (&target_points)[2],
     return false;
 }
 
-void RadarVisibility::AddLocalViewer()
+RadarVisibility::Viewer RadarVisibility::MakeLocalViewer()
 {
-    Viewer& viewer = viewers_[viewer_count_];
+    Viewer viewer;
     viewer.eye = ncl_math::Vector3::Ref(g_MainViewOrigin);
     ncl_math::AngleVectors(g_MainViewAngles, viewer.fwd.data(), nullptr, nullptr);
     float fov = 90.0f;
@@ -207,10 +192,10 @@ void RadarVisibility::AddLocalViewer()
     }
 
     viewer.cos_half = std::cos((fov * 0.5f + kLocalFovPadDeg) * ncl_math::kDeg2Rad);
-    viewer_count_++;
+    return viewer;
 }
 
-void RadarVisibility::AddTeamViewers(const SweepContext& ctx, const RadarPolicy& policy)
+void RadarVisibility::AddTeamObjectiveViewers(const SweepContext& ctx, const RadarPolicy& policy)
 {
     for (int i = 1; i <= ctx.max_clients; i++)
     {
@@ -239,22 +224,24 @@ void RadarVisibility::AddTeamViewers(const SweepContext& ctx, const RadarPolicy&
             continue;
         }
 
-        // A crouching teammate must not reveal enemies it cannot see over low cover.
         float eye_z = ent->curstate.usehull == kDuckHull ? kDuckEyeZ : kEyeZ;
 
-        Viewer& viewer = viewers_[viewer_count_];
+        Viewer& viewer = objective_viewers_[objective_viewer_count_++];
         viewer.eye = RadarFrame_GetPlayerPosition(*ent);
         viewer.eye.z += eye_z;
 
         float yaw = ent->angles[1] * ncl_math::kDeg2Rad;
         viewer.fwd = {std::cos(yaw), std::sin(yaw), 0.0f};
         viewer.cos_half = std::cos(kTeamFovDeg * ncl_math::kDeg2Rad);
-
-        viewer_count_++;
     }
 }
 
-void RadarVisibility::SpotEnemies(const SweepContext& ctx, const RadarPolicy& policy, float time)
+void RadarVisibility::SpotEnemies(
+    const SweepContext& ctx,
+    const RadarPolicy& policy,
+    const Viewer& local_viewer,
+    float time
+)
 {
     for (int i = 1; i <= ctx.max_clients; i++)
     {
@@ -289,7 +276,7 @@ void RadarVisibility::SpotEnemies(const SweepContext& ctx, const RadarPolicy& po
         target_points[1] = target_points[0];
         target_points[1].z += ent->curstate.usehull == kDuckHull ? kDuckEyeZ + kHeadEyeOffset : kEnemyHeadZ;
 
-        if (AnyViewerSees(target_points, time, 0.0f))
+        if (CheckViewerSees(local_viewer, target_points, time, 0.0f))
         {
             Spotted& spotted = spotted_[i];
             spotted.pos = target_points[0];
@@ -309,10 +296,7 @@ void RadarVisibility::Update(int self_player_id, RadarTeam my_team, bool spectat
         return;
     }
 
-    gating_ = true;
-
-    // The throttle sits above the viewer build: viewers_ must persist between ticks
-    // because CheckPointVisible reads it every frame.
+    // Objective tests also run on frames between visibility updates.
     if (time >= last_update_ && time - last_update_ < kVisInterval)
     {
         return;
@@ -320,10 +304,9 @@ void RadarVisibility::Update(int self_player_id, RadarTeam my_team, bool spectat
 
     last_update_ = time;
     spotted_.fill(Spotted{});
+    objective_viewer_count_ = 0;
 
-    goldsrc::cl_entity_t* local = gEngfuncs.GetLocalPlayer();
-
-    if (!local)
+    if (!gEngfuncs.GetLocalPlayer())
     {
         return;
     }
@@ -336,20 +319,17 @@ void RadarVisibility::Update(int self_player_id, RadarTeam my_team, bool spectat
     sweep_context.msgnum = eng()->client_state->parsecount;
     sweep_context.extra = client()->g_PlayerExtraInfo;
 
-    // Reset here, not in AddLocalViewer: a blinded frame skips that call and the array
-    // would grow without bound.
-    viewer_count_ = 0;
-
     if (!IsLocalBlind())
     {
-        AddLocalViewer();
+        Viewer local_viewer = MakeLocalViewer();
+        objective_viewers_[objective_viewer_count_++] = local_viewer;
+
+        BeginTraces();
+        SpotEnemies(sweep_context, policy, local_viewer, time);
+        gEngfuncs.pEventAPI->EV_PopPMStates();
     }
 
-    AddTeamViewers(sweep_context, policy);
-
-    BeginTraces();
-    SpotEnemies(sweep_context, policy, time);
-    gEngfuncs.pEventAPI->EV_PopPMStates();
+    AddTeamObjectiveViewers(sweep_context, policy);
 }
 
 bool RadarVisibility::IsEnemyVisible(int player_id, ncl_math::Vector3& out_pos, float& out_yaw) const
@@ -389,7 +369,7 @@ bool RadarVisibility::CheckPointVisible(const ncl_math::Vector3& origin, float t
 {
     performance::PerformanceCpuScope scope(performance_.get_monitor(), performance::PerfStage::RadarVisibility);
 
-    if (viewer_count_ == 0)
+    if (objective_viewer_count_ == 0)
     {
         return false;
     }
@@ -409,7 +389,14 @@ bool RadarVisibility::CheckPointVisible(const ncl_math::Vector3& origin, float t
         traces_begun_ = !own_setup;
     }
 
-    bool visible = AnyViewerSees(target_points, time, kObjTolerance);
+    bool visible = std::any_of(
+        objective_viewers_.begin(),
+        objective_viewers_.begin() + objective_viewer_count_,
+        [&](const Viewer& viewer)
+        {
+            return CheckViewerSees(viewer, target_points, time, kObjTolerance);
+        }
+    );
 
     if (own_setup)
     {
