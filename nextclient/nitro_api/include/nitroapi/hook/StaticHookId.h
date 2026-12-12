@@ -275,6 +275,8 @@ namespace nitroapi
         Mod_Extradata,
         R_ForceCVars_part,
         Cbuf_AddFilteredText,
+        CL_DemoParseSound,
+        CL_DemoPlaySound,
 
         // client.dll
         UserMsg_MOTD = 1000,

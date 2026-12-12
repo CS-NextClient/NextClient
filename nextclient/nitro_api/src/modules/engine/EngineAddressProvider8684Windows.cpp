@@ -241,6 +241,8 @@ namespace nitroapi
         { StaticHookId::Host_ShutdownServer,        SearchConfig(0x56D30) },
         { StaticHookId::Steam_GSTerminateGameConnection, SearchConfig(0xA52D0) },
         { StaticHookId::CL_Stop_f,                  SearchConfig(0xFEBD) },
+        { StaticHookId::CL_DemoParseSound,          SearchConfig(0xF99D) },
+        { StaticHookId::CL_DemoPlaySound,           SearchConfig(0xF8ED) },
         { StaticHookId::NET_LeaveGroup,             SearchConfig(0x695D0) },
         { StaticHookId::Netchan_Transmit,           SearchConfig(0x64Ec0) },
         { StaticHookId::Netchan_Clear,              SearchConfig(0x64C20) },

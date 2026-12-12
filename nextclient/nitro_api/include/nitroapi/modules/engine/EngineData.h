@@ -692,5 +692,9 @@ namespace nitroapi
         goldsrc::dlight_t (*cl_elights)[64]{};
         goldsrc::sizebuf_t* cmd_text{};
         int* total_channels{};
+
+        NitroFunctionVoid<> CL_DemoParseSound;
+        // void CL_DemoPlaySound(int channel, char* sample, float attenuation, float volume, int flags, int pitch)
+        NitroFunctionVoid<int, char*, float, float, int, int> CL_DemoPlaySound;
     };
 }

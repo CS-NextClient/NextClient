@@ -53,6 +53,7 @@
 #include "graphics/render/effects/studio_effects.h"
 #include "graphics/render/RendererLifecycle.h"
 #include "client/client.h"
+#include "client/cl_demo.h"
 #include "client/cl_main.h"
 #include "client/download.h"
 #include "client/spriteapi.h"
@@ -204,8 +205,19 @@ static void EngineMiniStopWorkers()
     g_pTaskCoroImpl = nullptr;
 }
 
+static void UnsubscribeGameHooks()
+{
+    for (const auto& unsubscriber : g_Unsubs)
+    {
+        unsubscriber->Unsubscribe();
+    }
+    g_Unsubs.clear();
+}
+
 static void EngineMiniUninitialize()
 {
+    // A failed game startup can bypass Host_Shutdown.
+    UnsubscribeGameHooks();
     Preview_UnbindEngine();
     performance::runtime::Shutdown();
     CL_DeleteHttpDownloadManager();
@@ -359,9 +371,7 @@ static void OnGameUninitializing()
     CL_NclEntitySyncOverlayShutdown();
     CL_NclEntitySyncShutdown();
 
-    for (auto &unsubscriber : g_Unsubs)
-        unsubscriber->Unsubscribe();
-    g_Unsubs.clear();
+    UnsubscribeGameHooks();
 }
 
 static void OnGameInitializing(void* mainwindow, HDC* pmaindc, HGLRC* pbaseRC, const char* pszDriver, const char* pszCmdLine, bool result)
@@ -502,6 +512,9 @@ static void OnGameInitializing(void* mainwindow, HDC* pmaindc, HGLRC* pbaseRC, c
     g_Unsubs.emplace_back(eng()->CL_HTTPStop_f               |= [](const auto& next)                                                   { CL_HTTPStop_f(); } );
     g_Unsubs.emplace_back(eng()->CL_StartResourceDownloading |= [](const char* msg, int custom, const auto& next)                      { CL_StartResourceDownloading(msg, custom); });
     g_Unsubs.emplace_back(eng()->CL_ReadPackets              |= [](const auto& next)                                                   { CL_ReadPackets(); });
+    g_Unsubs.emplace_back(eng()->CL_DemoParseSound |= [](const auto&) {
+        CL_DemoParseSound();
+    });
     g_Unsubs.emplace_back(eng()->CL_RequestMissingResources  |= [](const auto& next)                                                   { return CL_RequestMissingResources(); });
     g_Unsubs.emplace_back(eng()->CL_Disconnect               |= [](const auto& next)                                                   { return CL_Disconnect(); });
     g_Unsubs.emplace_back(eng()->CL_ClearState |= [](goldsrc::qboolean quiet, const auto& next) {

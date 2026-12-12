@@ -394,6 +394,8 @@ namespace nitroapi
         RegisterFuncCdecl<StaticHookId::Host_ShutdownServer>(&engine_data_->Host_ShutdownServer);
         RegisterFuncCdecl<StaticHookId::Steam_GSTerminateGameConnection>(&engine_data_->Steam_GSTerminateGameConnection);
         RegisterFuncCdecl<StaticHookId::CL_Stop_f>(&engine_data_->CL_Stop_f);
+        RegisterFuncCdecl<StaticHookId::CL_DemoParseSound>(&engine_data_->CL_DemoParseSound);
+        RegisterFuncCdecl<StaticHookId::CL_DemoPlaySound>(&engine_data_->CL_DemoPlaySound);
         RegisterFuncCdecl<StaticHookId::NET_LeaveGroup>(&engine_data_->NET_LeaveGroup);
         RegisterFuncCdecl<StaticHookId::Netchan_Transmit>(&engine_data_->Netchan_Transmit);
         RegisterFuncCdecl<StaticHookId::Netchan_Clear>(&engine_data_->Netchan_Clear);
