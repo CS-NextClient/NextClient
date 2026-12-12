@@ -110,6 +110,8 @@ Read the [conventions reference](AGENTS.conventions.md) for documentation struct
 
 **Changes.** Keep them tightly scoped and format only the lines you touched, with the root `.clang-format`: the committed tree is not uniformly format-clean, so reformatting a whole file buries the change in noise. Prefer a deterministic fix to a defensive guard; a check that cannot fire is noise, and a state that cannot occur should fail loudly rather than be papered over.
 
+**Commits.** Write a short, single-line subject beginning with a lowercase letter. Check the original request and any task report for a GitHub issue before committing. When the commit implements an issue from this repository, append `(#<number>)` to the subject.
+
 ## Traps
 
 - Line endings are mixed across the tree. Preserve whatever a file already uses; never normalize a whole
