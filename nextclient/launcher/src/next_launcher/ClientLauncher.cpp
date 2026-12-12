@@ -6,6 +6,7 @@
 #include <format>
 #include <iostream>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 
@@ -122,6 +123,23 @@ namespace
             return window;
         };
     }
+
+#ifdef _WIN32
+    std::shared_ptr<nitroapi::Unsubscriber> SubscribeSteamAuthFailureExit(nitroapi::EngineData& engine_data)
+    {
+        return engine_data.Sys_Error |= [](const char* error, const auto& next) {
+            if (std::string_view(error) == "Failed to initalize authentication interface. Exiting...\n")
+            {
+                MessageBoxA(nullptr, error, "Fatal Error", MB_OK | MB_ICONERROR);
+
+                // ExitProcess can block during DLL detach after it stops the other threads.
+                TerminateProcess(GetCurrentProcess(), static_cast<UINT>(-1));
+            }
+
+            next->Invoke(error);
+        };
+    }
+#endif
 } // namespace
 
 ClientLauncher::ClientLauncher(HINSTANCE module_instance, const char* cmd_line, std::optional<std::string> connect_address) :
@@ -439,6 +457,11 @@ ClientLauncher::EngineSessionResult ClientLauncher::RunEngine()
     engine_mini->Init(nitro_api, next_client_version_, analytics_.get());
 
     EngineCommons::Init(nitro_api, user_info_client_, versions, available_branches_);
+
+#ifdef _WIN32
+    // The client and engine fatal shutdown handlers must run before process termination.
+    session.unsubscribers.emplace_back(SubscribeSteamAuthFailureExit(*nitro_api->GetEngineData()));
+#endif
 
     EngineRunResult result = RunEngineMainLoop(session, *engine, filesystem_module);
     EngineCommons::Reset();
