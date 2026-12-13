@@ -6,7 +6,8 @@
 #include <vector>
 
 #include "chain/HandlersChain.h"
-#include "hud/radar/integration/graphics_retirement_hooks.h"
+#include "hud/graphics_retirement_hooks.h"
+#include "hud/radar/render/RadarDraw.h"
 #include "RadarGlContext.h"
 #include "RadarRecordingMonitor.h"
 
@@ -125,7 +126,7 @@ TEST(RadarGraphicsLifetime, RetirementFiltersForeignTokensInvalidatesBeforeForwa
         }
         owner.events.push_back("window");
     };
-    radar::integration::SubscribeGraphicsRetirement(owner, draw, *engine, &sdl, owner.subscriptions);
+    hud::SubscribeGraphicsRetirement(owner, draw, *engine, &sdl, owner.subscriptions);
     draw.Prepare(&context_token, &window_token);
     context_hook.Invoke(&foreign_token);
     window_hook.Invoke(&foreign_token);

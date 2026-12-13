@@ -4,14 +4,23 @@
 #include <cmath>
 #include <cstdint>
 #include <iterator>
+#include <map>
+#include <optional>
+#include <string_view>
+#include <utility>
 
+#include <FileSystem.h>
+#include <glad/glad.h>
+#include <tier2/tier2.h>
+#include <vgui/IPanel.h>
 #include <vgui/ISurfaceNext.h>
 #include <vgui/ISystem.h>
-#include <vgui/IScheme.h>
-#include <vgui/IPanel.h>
+
 #include <crosshair/crosshair.h>
+#include <goldsrc/cstrike/hud.h>
+#include <ncl_gl/context.h>
+#include <ncl_gl/loader.h>
 #include <ncl_math/vec3.h>
-#include <tier2/tier2.h>
 #include <view/view_fov.h>
 #include <view/view_lag.h>
 
@@ -79,6 +88,14 @@ namespace
     constexpr char kRifleModel[] = "models/v_ak47.mdl";
     constexpr char kPistolModel[] = "models/v_glock18.mdl";
 
+    constexpr int kHudPreviewInset = 8;
+    constexpr std::string_view kHudHealthSample = "100";
+    constexpr std::string_view kHudClipSample = "30";
+    constexpr std::string_view kHudReserveSample = "90";
+    constexpr std::array kHudSamples = {kHudHealthSample, kHudClipSample, kHudReserveSample};
+    constexpr std::array<std::uint8_t, 4> kHudDividerPixel = {255, 255, 255, 255};
+    constexpr unsigned int kMaxHudSpriteBytes = 5 * 1024 * 1024;
+
     // The idle sequence of a view model, which is the pose a settings preview shows.
     constexpr int kIdleSequence = 0;
 
@@ -111,6 +128,29 @@ namespace
     {
         return cvar != nullptr ? cvar->value : 0.0f;
     }
+
+    std::vector<std::uint8_t> ReadHudSpriteFile(const char* path)
+    {
+        FileHandle_t file = g_pFullFileSystem->Open(path, "rb");
+        if (!file)
+        {
+            return {};
+        }
+
+        unsigned int size = g_pFullFileSystem->Size(file);
+        std::vector<std::uint8_t> bytes;
+        if (size > 0 && size <= kMaxHudSpriteBytes)
+        {
+            bytes.resize(size);
+            if (g_pFullFileSystem->Read(bytes.data(), static_cast<int>(size), file) != static_cast<int>(size))
+            {
+                bytes.clear();
+            }
+        }
+
+        g_pFullFileSystem->Close(file);
+        return bytes;
+    }
 }
 
 CBobPreviewPanel::CBobPreviewPanel(vgui2::Panel* parent, const char* panel_name) :
@@ -127,6 +167,7 @@ CBobPreviewPanel::CBobPreviewPanel(vgui2::Panel* parent, const char* panel_name)
 
 CBobPreviewPanel::~CBobPreviewPanel()
 {
+    ReleaseHudNumbers();
     if (scene_ != 0 && ScenePreview() != nullptr)
     {
         ScenePreview()->FreeScene(scene_);
@@ -146,6 +187,25 @@ void CBobPreviewPanel::SetViewTuning(const ViewTuningParams& params)
 void CBobPreviewPanel::SetCrosshairParams(const CrosshairParams& params)
 {
     crosshair_ = params;
+}
+
+void CBobPreviewPanel::SetHudPreviewColor(ncl_math::Color color, hud::BlendMode blend)
+{
+    hud_preview_color_ = color;
+    hud_preview_blend_ = blend;
+    Repaint();
+}
+
+void CBobPreviewPanel::SetHudPreviewVisible(bool visible)
+{
+    hud_preview_visible_ = visible;
+    Repaint();
+}
+
+void CBobPreviewPanel::SetHudNumbersAtTop(bool at_top)
+{
+    hud_numbers_at_top_ = at_top;
+    Repaint();
 }
 
 void CBobPreviewPanel::SetDemo(PreviewDemo demo)
@@ -471,6 +531,195 @@ void CBobPreviewPanel::Paint()
 
     DrawPreview(camera_dz, GetWeaponOffsets());
     DrawCrosshair();
+
+    if (hud_preview_visible_)
+    {
+        DrawHudNumbers(wide, tall);
+    }
+}
+
+void CBobPreviewPanel::LoadHudNumbers(int resolution, void* context)
+{
+    ReleaseHudNumbers();
+    hud_sprite_context_ = context;
+    hud_sprite_resolution_ = resolution;
+
+    std::vector<std::uint8_t> manifest = ReadHudSpriteFile("sprites/hud.txt");
+    if (manifest.empty())
+    {
+        return;
+    }
+
+    std::string_view manifest_text(reinterpret_cast<const char*>(manifest.data()), manifest.size());
+    std::optional<hud_preview::NumberRegions_t> regions = hud_preview::FindNumberRegions(manifest_text, resolution, kHudSamples);
+    if (!regions)
+    {
+        return;
+    }
+
+    std::map<std::string, std::vector<std::uint8_t>> atlases;
+    decltype(hud_digits_) digits{};
+    std::array<hud_preview::NumberSprite, hud_preview::kDigitCount> digit_pixels;
+    for (std::size_t i = 0; i < digits.size(); ++i)
+    {
+        const hud_preview::SpriteRegion& region = (*regions)[i];
+        if (region.atlas.empty())
+        {
+            continue;
+        }
+
+        auto [atlas, inserted] = atlases.try_emplace(region.atlas);
+        if (inserted)
+        {
+            atlas->second = ReadHudSpriteFile(("sprites/" + region.atlas + ".spr").c_str());
+        }
+
+        std::optional<hud_preview::NumberSprite> pixels = hud_preview::DecodeNumberSprite(atlas->second, region);
+        if (!pixels)
+        {
+            return;
+        }
+
+        digits[i].wide = region.wide;
+        digits[i].tall = region.tall;
+        digit_pixels[i] = std::move(*pixels);
+    }
+
+    hud_surface_ = vgui2::surface();
+    glPushAttrib(GL_COLOR_BUFFER_BIT);
+    for (std::size_t i = 0; i < digits.size(); ++i)
+    {
+        HudDigitTexture& digit = digits[i];
+        std::vector<std::uint8_t>& bgra = digit_pixels[i].rgba;
+        if (bgra.empty())
+        {
+            continue;
+        }
+
+        digit.rgba_id = hud_surface_->CreateNewTextureID(true);
+        digit.mask_id = hud_surface_->CreateNewTextureID(true);
+
+        for (std::size_t offset = 0; offset < bgra.size(); offset += 4)
+        {
+            std::swap(bgra[offset], bgra[offset + 2]);
+        }
+
+        // The BGRA path preserves eight alpha bits in 16-bit video modes.
+        hud_surface_->DrawSetTextureBGRA(digit.rgba_id, bgra.data(), digit.wide, digit.tall);
+        hud_surface_->DrawSetTextureBGRA(digit.mask_id, digit_pixels[i].mask.data(), digit.wide, digit.tall);
+    }
+    hud_divider_texture_ = hud_surface_->CreateNewTextureID(true);
+    hud_surface_->DrawSetTextureBGRA(hud_divider_texture_, kHudDividerPixel.data(), 1, 1);
+    glPopAttrib();
+    hud_digits_ = digits;
+}
+
+void CBobPreviewPanel::ReleaseHudNumbers()
+{
+    // VGUI deletes the GL name in the current context, which may have reused the same ID.
+    if (hud_surface_ && ncl_gl::CurrentContext() == hud_sprite_context_)
+    {
+        for (const HudDigitTexture& digit : hud_digits_)
+        {
+            if (digit.wide > 0)
+            {
+                hud_surface_->DeleteTextureByID(digit.rgba_id);
+                hud_surface_->DeleteTextureByID(digit.mask_id);
+            }
+        }
+        hud_surface_->DeleteTextureByID(hud_divider_texture_);
+    }
+
+    hud_digits_ = {};
+    hud_divider_texture_ = 0;
+    hud_surface_ = nullptr;
+}
+
+void CBobPreviewPanel::DrawHudNumbers(int wide, int tall)
+{
+    void* context = ncl_gl::CurrentContext();
+    if (wide <= kHudPreviewInset * 3 || tall <= kHudPreviewInset * 2 || !context || !ncl_gl::EnsureLoaded())
+    {
+        return;
+    }
+
+    goldsrc::SCREENINFO screen{sizeof(screen)};
+    engine->pfnGetScreenInfo(&screen);
+    int resolution = screen.iWidth >= 640 ? 640 : 320;
+    if (context != hud_sprite_context_ || resolution != hud_sprite_resolution_ ||
+        (hud_surface_ && !hud_surface_->IsTextureIDValid(hud_divider_texture_)))
+    {
+        LoadHudNumbers(resolution, context);
+    }
+    if (!hud_surface_)
+    {
+        return;
+    }
+
+    bool additive = hud_preview_blend_ == hud::BlendMode::Additive;
+    ncl_math::Color color = hud_preview_color_;
+    if (additive)
+    {
+        color.a = static_cast<std::uint8_t>(hud::ScaleIntensity(color.a, goldsrc::cstrike::MIN_ALPHA));
+    }
+    if (color.a == 0)
+    {
+        return;
+    }
+
+    auto first_digit = std::ranges::find_if(hud_digits_, [](const HudDigitTexture& digit) { return digit.wide > 0; });
+    int digit_wide = first_digit->wide;
+    int digit_tall = std::ranges::max_element(hud_digits_, {}, &HudDigitTexture::tall)->tall;
+    int divider_wide = std::max(1, digit_wide / 10);
+    int divider_gap = digit_wide / 2;
+    int health_wide = static_cast<int>(kHudHealthSample.size()) * digit_wide;
+    int clip_wide = static_cast<int>(kHudClipSample.size()) * digit_wide;
+    int reserve_wide = static_cast<int>(kHudReserveSample.size()) * digit_wide;
+    int divider_left = clip_wide + divider_gap;
+    int reserve_left = divider_left + divider_wide + divider_gap;
+    int ammo_wide = reserve_left + reserve_wide;
+    float scale = std::min(
+        {1.0f,
+         static_cast<float>(wide - kHudPreviewInset * 3) / (health_wide + ammo_wide),
+         static_cast<float>(tall - kHudPreviewInset * 2) / digit_tall}
+    );
+    auto scaled = [scale](int units) { return static_cast<int>(std::lround(units * scale)); };
+    int y = hud_numbers_at_top_ ? kHudPreviewInset : tall - kHudPreviewInset - scaled(digit_tall);
+
+    hud_surface_->DrawFlushText();
+    glPushAttrib(GL_COLOR_BUFFER_BIT);
+    if (glBlendEquation)
+    {
+        glBlendEquation(GL_FUNC_ADD);
+    }
+    glEnable(GL_BLEND);
+    glDisable(GL_ALPHA_TEST);
+    glBlendFunc(GL_SRC_ALPHA, additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
+    hud_surface_->DrawSetColor(color.r, color.g, color.b, color.a);
+    auto draw_sprite = [&](int id, int x0, int x1, int dest_tall) {
+        hud_surface_->DrawSetTexture(id);
+        hud_surface_->DrawTexturedRect(x0, y, x1, y + dest_tall);
+    };
+
+    auto draw_number = [&](int origin, int x, std::string_view digits) {
+        for (char ch : digits)
+        {
+            const HudDigitTexture& digit = hud_digits_[ch - '0'];
+            int id = additive ? digit.rgba_id : digit.mask_id;
+            draw_sprite(id, origin + scaled(x), origin + scaled(x + digit.wide), scaled(digit.tall));
+            x += digit_wide;
+        }
+    };
+
+    int ammo_x = wide - kHudPreviewInset - scaled(ammo_wide);
+    int left = ammo_x + scaled(divider_left);
+    int right = ammo_x + scaled(divider_left + divider_wide);
+
+    draw_number(kHudPreviewInset, 0, kHudHealthSample);
+    draw_number(ammo_x, 0, kHudClipSample);
+    draw_sprite(hud_divider_texture_, left, std::max(left + 1, right), scaled(digit_tall));
+    draw_number(ammo_x, reserve_left, kHudReserveSample);
+    glPopAttrib();
 }
 
 view_bob::BobOffsets CBobPreviewPanel::GetWeaponOffsets() const

@@ -1,16 +1,21 @@
 #pragma once
 
+#include <ncl_math/color.h>
+
 #include "hud/ExtendedAmmo.h"
 #include "hud/HudBase.h"
 #include "hud/HudBaseHelper.h"
 #include "hud/ammo_layout.h"
 
+class HudAppearance;
+
 class HudAmmo : public HudBase, public HudBaseHelper
 {
+    HudAppearance& appearance_;
     ammo::State state_;
 
 public:
-    explicit HudAmmo(nitroapi::NitroApiInterface* nitro_api);
+    HudAmmo(nitroapi::NitroApiInterface* nitro_api, HudAppearance& appearance);
     ~HudAmmo() override;
 
     void Init() override;
@@ -43,7 +48,7 @@ private:
         const goldsrc::wrect_t& rect,
         int alpha
     );
-    void DrawNumber(int x, int y, int number, int digit_width, int r, int g, int b);
+    void DrawNumber(int x, int y, int number, int digit_width, ncl_math::Color color);
     static void AmmoXHook(const char* name, int size, void* data);
     static ammo::HudContext GetMessageContext();
 };

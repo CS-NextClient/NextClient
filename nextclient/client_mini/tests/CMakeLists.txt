@@ -106,6 +106,7 @@ add_executable(${TARGET_NAME}
 )
 
 target_link_libraries(${TARGET_NAME} PRIVATE
+        hud::hud
         NextClient::profiling
         NextClient::engine_mini
         NextClient::gameui
@@ -161,12 +162,16 @@ add_executable(radar-gl-tests
         ProgramBuildCallbacksTests.cpp
         RadarGraphicsLifetimeTests.cpp
         RadarDrawGlTests.cpp
+        HudSpriteBlendTests.cpp
         RadarGlContext.cpp
+        ../src/hud/HudSpriteBlend.cpp
+        ../src/hud/shader_source.cpp
         ../src/hud/radar/render/RadarDraw.cpp
         ../src/hud/radar/render/RadarDrawEffects.cpp
 )
 
 target_link_libraries(radar-gl-tests PRIVATE
+        hud::hud
         easyloggingpp::easyloggingpp
         NextClient::engine_mini
         GTest::gtest_main

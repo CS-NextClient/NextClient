@@ -2,7 +2,7 @@
 
 #include "main.h"
 
-#include <next_client_mini/radar_cvars.h>
+#include <hud/radar_cvars.h>
 #include <goldsrc/client_api.h>
 #include <goldsrc/cvar.h>
 

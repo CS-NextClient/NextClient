@@ -44,7 +44,7 @@ TEST(RadarLayerContext, ModesFiveAndSixOnly)
 {
     for (int mode = 0; mode <= 6; mode++)
     {
-        EXPECT_EQ(RadarLayerContext_IsLayeredMode(static_cast<RadarMapMode>(mode)), mode == 5 || mode == 6);
+        EXPECT_EQ(RadarLayerContext_IsLayeredMode(static_cast<radar::MapMode>(mode)), mode == 5 || mode == 6);
     }
 }
 

@@ -13,6 +13,7 @@
 #include <vgui/Cursor.h>
 #include <vgui/IInput.h>
 #include <vgui/IInputInternal.h>
+#include <vgui/IPanel.h>
 #include <vgui/ISurfaceNext.h>
 #include <vgui/MouseCode.h>
 #include <vgui_controls/Button.h>
@@ -62,11 +63,6 @@ namespace
     uint8_t ToByte(float value)
     {
         return static_cast<uint8_t>(std::clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f);
-    }
-
-    ncl_math::Color ToBytes(const ncl_math::ColorF& color)
-    {
-        return ncl_math::Color(ToByte(color.r), ToByte(color.g), ToByte(color.b), ToByte(color.a));
     }
 
     // Four filled rects rather than DrawOutlinedRect: the engine surface puts down only the
@@ -202,7 +198,7 @@ public:
 
     void OnMousePressed(MouseCode code) override
     {
-        if (code != MOUSE_LEFT)
+        if (code != MOUSE_LEFT || m_pOwner->m_Closed)
         {
             return;
         }
@@ -214,13 +210,33 @@ public:
 
     void OnMouseReleased(MouseCode code) override
     {
+        if (code == MOUSE_LEFT)
+        {
+            EndDrag();
+        }
+    }
+
+    void OnMouseCaptureLost() override
+    {
+        if (input()->GetMouseCapture() != GetVPanel())
+        {
+            m_Dragging = false;
+        }
+        BaseClass::OnMouseCaptureLost();
+    }
+
+    void EndDrag()
+    {
         m_Dragging = false;
-        input()->SetMouseCapture(0);
+        if (input()->GetMouseCapture() == GetVPanel())
+        {
+            input()->SetMouseCapture(0);
+        }
     }
 
     void OnCursorMoved(int x, int y) override
     {
-        if (m_Dragging)
+        if (m_Dragging && input()->GetMouseCapture() == GetVPanel())
         {
             Report();
         }
@@ -319,7 +335,7 @@ CColorPickerDialog::CColorPickerDialog(
 
     m_pHue->SetPixels(hue.data());
 
-    m_pOld->SetSolidColor(ToBytes(m_Original.WithAlpha(1.0f)));
+    m_pOld->SetSolidColor(ToDisplayedColor(m_Original.WithAlpha(1.0f)));
 
     SetColor(rgba);
 }
@@ -327,6 +343,11 @@ CColorPickerDialog::CColorPickerDialog(
 ncl_math::ColorF CColorPickerDialog::CurrentColor() const
 {
     return ncl_math::HsvToRgb(m_Hue, m_Saturation, m_Value).WithAlpha(m_Alpha);
+}
+
+ncl_math::Color CColorPickerDialog::ToDisplayedColor(const ncl_math::ColorF& color)
+{
+    return ncl_math::Color(ToByte(color.r), ToByte(color.g), ToByte(color.b), ToByte(color.a));
 }
 
 void CColorPickerDialog::SetColor(const float rgba[4])
@@ -438,14 +459,14 @@ void CColorPickerDialog::RedrawBars()
     m_pHue->SetMarker(m_Hue, 0.5f);
     m_pAlpha->SetMarker(m_Alpha, 0.5f);
 
-    m_pNew->SetSolidColor(ToBytes(color.WithAlpha(1.0f)));
+    m_pNew->SetSolidColor(ToDisplayedColor(color.WithAlpha(1.0f)));
 
     MarkMatchingPreset();
 }
 
 void CColorPickerDialog::MarkMatchingPreset()
 {
-    ncl_math::Color current = ToBytes(CurrentColor());
+    ncl_math::Color current = ToDisplayedColor(CurrentColor());
 
     for (int i = 0; i < static_cast<int>(m_Presets.size()); i++)
     {
@@ -466,7 +487,7 @@ void CColorPickerDialog::UpdateField()
         return;
     }
 
-    ncl_math::Color color = ToBytes(CurrentColor());
+    ncl_math::Color color = ToDisplayedColor(CurrentColor());
 
     m_Loading = true;
 
@@ -592,16 +613,35 @@ void CColorPickerDialog::OnClose()
     }
 
     m_Closed = true;
-    m_pListener->OnColorPickEnded(m_Param.c_str(), m_Original.data(), m_Accepted);
-    input()->ReleaseAppModalSurface();
-
-    if (m_PreviousModal != 0)
+    VPANEL capture = input()->GetMouseCapture();
+    if (capture && (capture == GetVPanel() || ipanel()->HasParent(capture, GetVPanel())))
     {
-        input()->SetAppModalSurface(m_PreviousModal);
-        m_PreviousModal = 0;
+        input()->SetMouseCapture(0);
     }
+    m_pListener->OnColorPickEnded(m_Param.c_str(), m_Original.data(), m_Accepted);
+
+    if (input()->GetAppModalSurface() == GetVPanel())
+    {
+        input()->ReleaseAppModalSurface();
+        if (m_PreviousModal != 0)
+        {
+            input()->SetAppModalSurface(m_PreviousModal);
+        }
+    }
+    m_PreviousModal = 0;
 
     BaseClass::OnClose();
+}
+
+void CColorPickerDialog::OnKeyCodeTyped(vgui2::KeyCode code)
+{
+    if (code == vgui2::KEY_ESCAPE)
+    {
+        Close();
+        return;
+    }
+
+    BaseClass::OnKeyCodeTyped(code);
 }
 
 void CColorPickerDialog::OnCommand(const char* command)

@@ -537,6 +537,7 @@ void CGameUI::HideGameUI()
     if (!IsGameUIActive())
         return;
 
+    BasePanel()->OnGameUIHidden();
     BasePanel()->SetVisible(false);
 
     if (GameConsole().IsConsoleVisible())

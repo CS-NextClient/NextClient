@@ -5,9 +5,9 @@
 
 TEST(RadarLayerLifecycle, LayeredModesUseMatchingTopPresentation)
 {
-    EXPECT_EQ(RadarLayerContext_TopMode(RadarMapMode::SliceTextured), RadarMapMode::RuntimeTextured);
-    EXPECT_EQ(RadarLayerContext_TopMode(RadarMapMode::SliceFlat), RadarMapMode::RuntimeFlat);
-    EXPECT_EQ(RadarLayerContext_TopMode(RadarMapMode::OverviewTextured), RadarMapMode::OverviewTextured);
+    EXPECT_EQ(RadarLayerContext_TopMode(radar::MapMode::SliceTextured), radar::MapMode::RuntimeTextured);
+    EXPECT_EQ(RadarLayerContext_TopMode(radar::MapMode::SliceFlat), radar::MapMode::RuntimeFlat);
+    EXPECT_EQ(RadarLayerContext_TopMode(radar::MapMode::OverviewTextured), radar::MapMode::OverviewTextured);
 }
 
 TEST(RadarLayerLifecycle, MarkersUseLayersOnlyWhileTheSelectedImageIsReady)
@@ -173,12 +173,12 @@ TEST(RadarLayerLifecycle, WaitingDoesNotNotifyFailure)
 
 TEST(RadarMapMode, GeneratedChoicesUseCurrentLayers)
 {
-    EXPECT_EQ(RadarMapMode_FromCvar(1.0f), RadarMapMode::OverviewTextured);
-    EXPECT_EQ(RadarMapMode_FromCvar(2.0f), RadarMapMode::OverviewTextured);
-    EXPECT_EQ(RadarMapMode_FromCvar(3.0f), RadarMapMode::SliceTextured);
-    EXPECT_EQ(RadarMapMode_FromCvar(4.0f), RadarMapMode::SliceFlat);
-    EXPECT_EQ(RadarMapMode_FromCvar(5.0f), RadarMapMode::SliceTextured);
-    EXPECT_EQ(RadarMapMode_FromCvar(6.0f), RadarMapMode::SliceFlat);
-    EXPECT_EQ(RadarMapMode_FromCvar(0.0f), RadarMapMode::OverviewTextured);
-    EXPECT_EQ(RadarMapMode_FromCvar(7.0f), RadarMapMode::SliceFlat);
+    EXPECT_EQ(radar::MapModeFromCvar(1.0f), radar::MapMode::OverviewTextured);
+    EXPECT_EQ(radar::MapModeFromCvar(2.0f), radar::MapMode::OverviewTextured);
+    EXPECT_EQ(radar::MapModeFromCvar(3.0f), radar::MapMode::SliceTextured);
+    EXPECT_EQ(radar::MapModeFromCvar(4.0f), radar::MapMode::SliceFlat);
+    EXPECT_EQ(radar::MapModeFromCvar(5.0f), radar::MapMode::SliceTextured);
+    EXPECT_EQ(radar::MapModeFromCvar(6.0f), radar::MapMode::SliceFlat);
+    EXPECT_EQ(radar::MapModeFromCvar(0.0f), radar::MapMode::OverviewTextured);
+    EXPECT_EQ(radar::MapModeFromCvar(7.0f), radar::MapMode::SliceFlat);
 }

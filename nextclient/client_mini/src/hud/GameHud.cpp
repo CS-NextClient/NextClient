@@ -12,11 +12,12 @@ GameHud::GameHud(
     nitroapi::NitroApiInterface* nitro_api,
     radar::integration::Performance& performance,
     taskcoro::TaskCoroImplInterface& scheduler
-)
+) :
+    appearance_(nitro_api)
 {
-    health_ = std::make_shared<HudHealth>(nitro_api);
+    health_ = std::make_shared<HudHealth>(nitro_api, appearance_);
     all_hud_.push_back(health_);
-    all_hud_.push_back(std::make_shared<HudArmor>(nitro_api));
+    all_hud_.push_back(std::make_shared<HudArmor>(nitro_api, appearance_));
 
     crosshair_ = std::make_shared<HudCrosshair>(nitro_api);
     all_hud_.push_back(crosshair_);
@@ -38,13 +39,14 @@ GameHud::GameHud(
     death_notice_ = std::make_shared<HudDeathNotice>(nitro_api);
     all_hud_.push_back(death_notice_);
 
-    ammo_ = std::make_shared<HudAmmo>(nitro_api);
+    ammo_ = std::make_shared<HudAmmo>(nitro_api, appearance_);
     all_hud_.push_back(ammo_);
 }
 
 void GameHud::Init()
 {
     FetchCvars();
+    appearance_.Init();
 
     for (auto& item : all_hud_)
         item->Init();
@@ -52,8 +54,14 @@ void GameHud::Init()
 
 void GameHud::VidInit()
 {
+    appearance_.VidInit();
     for (auto& item : all_hud_)
         item->VidInit();
+}
+
+void GameHud::BeginFrame()
+{
+    appearance_.BeginFrame();
 }
 
 void GameHud::Draw(float time)

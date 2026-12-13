@@ -12,6 +12,7 @@
 #include <vgui_controls/TextEntry.h>
 
 #include <cvars/cvar_defaults.h>
+#include <hud/hud_color.h>
 #include <settings_code/settings_code.h>
 #include <view/view_bob.h>
 
@@ -62,6 +63,7 @@ private:
     vgui2::PropertySheet* tabs_{};
     std::vector<Tab> tab_table_;
     CSettingsGridPage* crosshair_page_{};
+    CSettingsGridPage* hud_page_{};
     CSettingsGridPage* bobbing_page_{};
     CSettingsGridPage* model_page_{};
     CSettingsGridPage* inertia_page_{};
@@ -81,6 +83,15 @@ private:
     // What the cvars held when the page was last read, so a setting the player did not
     // touch here is not written back over a change made from the console meanwhile.
     ncl_math::Color saved_crosshair_color_{};
+    vgui2::ComboBox* hud_blend_combo_{};
+    CPixelPanel* hud_color_swatch_{};
+    hud::BlendMode saved_hud_blend_{};
+    ncl_math::Color hud_color_ = hud::DefaultColor();
+    ncl_math::Color saved_hud_color_{};
+    ncl_math::Color hud_picker_color_;
+    // An explicit reset also replaces edits made in the console after the page opened.
+    bool hud_defaults_requested_{};
+    vgui2::DHANDLE<CColorPickerDialog> color_picker_;
     int saved_style_{};
     int saved_lag_style_{};
     CCvarToggleCheckButton* crosshair_translucent_check_{};
@@ -137,6 +148,7 @@ public:
     explicit COptionsSubGame(vgui2::Panel* parent);
 
     void ShowCrosshairTab();
+    void CloseColorPicker();
 
     void PerformLayout() override;
     void OnPageShow() override;
@@ -150,6 +162,7 @@ public:
     MESSAGE_FUNC_PTR(OnTextChanged, "TextChanged", panel);
 
     void OnColorPicked(const char* param, const float rgba[4]) override;
+    void OnColorPickEnded(const char* param, const float original[4], bool accepted) override;
 
 protected:
     void OnScreenSizeChanged(int old_wide, int old_tall) override;
@@ -157,6 +170,7 @@ protected:
 private:
     void BuildShell();
     void BuildCrosshairTab();
+    void BuildHudTab();
     void BuildBobbingTab();
     void BuildModelTab();
     void BuildInertiaTab();
@@ -188,6 +202,12 @@ private:
     void InitCrosshairSizeItems();
     void SetCrosshairColor(const ncl_math::Color& color);
     void LoadCrosshairColor();
+    bool CanOpenColorPicker(vgui2::Panel* page) const;
+    void ActivateColorPicker(CColorPickerDialog& picker);
+    hud::BlendMode GetHudBlendMode() const;
+    void SetHudBlendMode(hud::BlendMode blend);
+    void UpdateHudColorPreview(ncl_math::Color color);
+    void SetHudColor(ncl_math::Color color);
 
     static void UpdateTextFromSlider(const SliderRow& row);
     static void UpdateSliderFromText(const SliderRow& row);

@@ -25,8 +25,8 @@
   can read the previous value. Defaults and programmatic previews must keep control state coherent
   until the engine executes the command.
 - Radar cvar names and defaults come from
-  `nextclient/client_mini/include/next_client_mini/radar_cvars.h`. Keep the dialog table consistent
-  with that definition instead of copying defaults into UI code.
+  [the shared HUD package](../packages/gameplay/hud/include/hud/radar_cvars.h). Read the defaults
+  from that table when synchronizing the dialog.
 - Every close path must release modal input and restore the underlying in-game panel state,
   including spectator UI. Review Esc, close, Apply/OK and discard paths together; mouse capture and
   keyboard focus are part of the behavior, not just panel visibility.

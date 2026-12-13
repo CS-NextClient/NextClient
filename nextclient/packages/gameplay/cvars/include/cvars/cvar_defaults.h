@@ -25,6 +25,8 @@ namespace cvars
     inline constexpr CvarDefault kCameraMovementScale{"camera_movement_scale", "1"};
     inline constexpr CvarDefault kCameraMovementInterp{"camera_movement_interp", "0"};
     inline constexpr CvarDefault kCrosshairType{"cl_crosshair_type", "0"};
+    inline constexpr CvarDefault kHudColor{"hud_color", "255 160 0 255"};
+    inline constexpr CvarDefault kHudColorBlend{"hud_color_blend", "0"};
 
     // registered by engine_mini
     inline constexpr CvarDefault kViewmodelFov{"viewmodel_fov", "90.000000"};
@@ -60,6 +62,8 @@ namespace cvars
         kCameraMovementScale,
         kCameraMovementInterp,
         kCrosshairType,
+        kHudColor,
+        kHudColorBlend,
         kViewmodelFov,
         kDiscordRpc,
         kDiscordRpcServer,

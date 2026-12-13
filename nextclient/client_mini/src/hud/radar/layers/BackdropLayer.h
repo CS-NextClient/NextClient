@@ -34,9 +34,9 @@ class BackdropLayer
 public:
     explicit BackdropLayer(RadarDrawContext& draw, radar::integration::Performance& performance, SmokeRegistry& smoke);
 
-    RadarMapStatus EnsureMap(RadarMapMode mode, const RadarMapLayers* layers, bool prepare_only = false);
+    RadarMapStatus EnsureMap(radar::MapMode mode, const RadarMapLayers* layers, bool prepare_only = false);
     RadarMapStatus EnsureLayerImage(const RadarMapLayers& layers, int layer, uint64_t frame);
-    RadarMapStatus EnsureTopMap(RadarMapMode mode, bool prepare_only = false, const RadarMapLayers* layers = nullptr);
+    RadarMapStatus EnsureTopMap(radar::MapMode mode, bool prepare_only = false, const RadarMapLayers* layers = nullptr);
     void ResetLayerImages();
     void Draw(const RadarFrame& frame);
 

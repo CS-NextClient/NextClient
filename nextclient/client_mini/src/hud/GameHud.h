@@ -4,6 +4,7 @@
 #include <goldsrc/cvar.h>
 
 #include "HudAmmo.h"
+#include "hud/HudAppearance.h"
 #include "HudHealth.h"
 #include "HudCrosshair.h"
 #include "HudDamageIcons.h"
@@ -15,6 +16,7 @@
 
 class GameHud
 {
+    HudAppearance appearance_;
     std::shared_ptr<HudHealth> health_;
     std::shared_ptr<HudCrosshair> crosshair_;
     std::shared_ptr<HudSpriteStore> sprite_store_;
@@ -37,6 +39,7 @@ public:
 
     void Init();
     void VidInit();
+    void BeginFrame();
     void Draw(float time);
     void DrawRadar(float time);
     void PrepareRadar();

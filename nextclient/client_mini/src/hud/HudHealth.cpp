@@ -1,5 +1,8 @@
 #include "HudHealth.h"
 
+#include <algorithm>
+#include <string_view>
+
 #include "main.h"
 
 #include <data_types/MessageReader.h>
@@ -9,19 +12,17 @@
 #include <goldsrc/cstrike/hud.h>
 #include <goldsrc/cstrike/hud_elements.h>
 
-#include "DrawUtils.h"
+#include "hud/DrawUtils.h"
+#include "hud/HudAppearance.h"
 #include "hud/vitals.h"
 
-constexpr int MAX_HEALTH_DIGITS_TO_RENDER = 8;
-
-HudHealth::HudHealth(nitroapi::NitroApiInterface* nitro_api)
-	: HudBaseHelper(nitro_api)
-	, m_fFade(gHUD()->m_Health->m_fFade)
-	, m_iHealth(gHUD()->m_Health->m_iHealth)
- {
-	DeferUnsub(cl()->CHudHealth__Draw |= [this](goldsrc::cstrike::CHudHealth* const ptr, float flTime, const auto& next) {
-		return 1;
-	});
+HudHealth::HudHealth(nitroapi::NitroApiInterface* nitro_api, HudAppearance& appearance) :
+    HudBaseHelper(nitro_api),
+    appearance_(appearance),
+    m_fFade(gHUD()->m_Health->m_fFade),
+    m_iHealth(gHUD()->m_Health->m_iHealth)
+{
+    DeferUnsub(cl()->CHudHealth__Draw |= [](goldsrc::cstrike::CHudHealth*, float, const auto&) { return 1; });
 }
 
 HudHealth::~HudHealth() {}
@@ -33,10 +34,11 @@ void HudHealth::Draw(float flTime) {
     if (m_fPlayerDead || ~m_iWeaponBits & (1 << (goldsrc::cstrike::WEAPON_SUIT))) 
 		return;
 
-	int health = std::min(m_iHealth, vitals::kMaxAmount);
+    int health = std::clamp(m_iHealth, 0, vitals::kMaxAmount);
 
-	int width, height;
-	GetScreenResolution(width, height);
+    int width;
+    int height;
+    GetScreenResolution(width, height);
 
     int x = vitals::kHealthX;
     int y = vitals::HealthY(height, m_iFontHeight);
@@ -63,11 +65,36 @@ void HudHealth::Draw(float flTime) {
 
 	color = DrawUtils::ScaleColors(color, a);
 
-    SPR_Set(gHUD()->GetSprite(sprite_cross_handle_), color.r, color.g, color.b);
-    SPR_DrawAdditive(0, x, y + abs(m_iFontHeight - sprite_cross_height_) / 2, &gHUD()->GetSpriteRect(sprite_cross_handle_));
+    appearance_.DrawSprite(
+        gHUD()->GetSprite(sprite_cross_handle_),
+        x,
+        y + abs(m_iFontHeight - sprite_cross_height_) / 2,
+        gHUD()->GetSpriteRect(sprite_cross_handle_),
+        color
+    );
 
     x += sprite_cross_width_ + vitals::kHealthIconSpacing;
-    DrawUtils::DrawHudNumber(x, y, health, color, MAX_HEALTH_DIGITS_TO_RENDER, FALSE);
+    vitals::Number number(health);
+    std::string_view digits = number.get_text();
+    int digit_zero = *gHUD()->m_HUD_number_0;
+    int digit_width = gHUD()->GetSpriteWidth(digit_zero);
+
+    // The depleted value keeps its unpadded position and dim tint.
+    if (health == 0)
+    {
+        color = ncl_math::Color{100, 100, 100};
+    }
+    else
+    {
+        x += digit_width * std::max(0, 3 - static_cast<int>(digits.size()));
+    }
+
+    for (char digit : digits)
+    {
+        int index = digit_zero + (digit - '0');
+        appearance_.DrawSprite(gHUD()->GetSprite(index), x, y, gHUD()->GetSpriteRect(index), color);
+        x += digit_width;
+    }
 }
 
 void HudHealth::VidInit() {

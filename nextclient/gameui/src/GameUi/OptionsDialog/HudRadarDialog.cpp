@@ -11,7 +11,7 @@
 #include <vgui_controls/QueryBox.h>
 #include <vgui_controls/Tooltip.h>
 #include <KeyValues.h>
-#include <next_client_mini/radar_cvars.h>
+#include <hud/radar_cvars.h>
 #include <goldsrc/client_api.h>
 
 #include "GameUi/Controls/cvar_context_menu.h"
@@ -21,6 +21,18 @@ using namespace vgui2;
 
 namespace
 {
+    struct RadarMapModeDef
+    {
+        radar::MapMode mode;
+        const char* label;
+    };
+
+    constexpr RadarMapModeDef kRadarMapModeDefs[] = {
+        {radar::MapMode::OverviewTextured, "#GameUI_HudRadar_MapMode_Overview"},
+        {radar::MapMode::SliceFlat, "#GameUI_HudRadar_MapMode_GeneratedFlat"},
+        {radar::MapMode::SliceTextured, "#GameUI_HudRadar_MapMode_GeneratedTextured"},
+    };
+
     class RadarCvarComboBox : public ComboBox
     {
         DECLARE_CLASS_SIMPLE(RadarCvarComboBox, ComboBox);
@@ -159,7 +171,7 @@ namespace
 
     int MapModeRow(float value)
     {
-        RadarMapMode mode = RadarMapMode_FromCvar(value);
+        radar::MapMode mode = radar::MapModeFromCvar(value);
         auto item = std::find_if(std::begin(kRadarMapModeDefs), std::end(kRadarMapModeDefs), [mode](const RadarMapModeDef& def) {
             return def.mode == mode;
         });
@@ -430,8 +442,8 @@ void CHudRadarDialog::UpdateEnabledStates()
     m_pNameSize->SetEnabled(named);
     m_pNameSizeText->SetEnabled(named);
 
-    RadarMapMode mode = kRadarMapModeDefs[m_pMapMode->GetActiveItem()].mode;
-    FindCheck("hud_radar_map_smoothing")->SetEnabled(mode == RadarMapMode::SliceFlat || mode == RadarMapMode::SliceTextured);
+    radar::MapMode mode = kRadarMapModeDefs[m_pMapMode->GetActiveItem()].mode;
+    FindCheck("hud_radar_map_smoothing")->SetEnabled(mode == radar::MapMode::SliceFlat || mode == radar::MapMode::SliceTextured);
 }
 
 void CHudRadarDialog::TakeSnapshot()

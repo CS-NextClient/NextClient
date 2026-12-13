@@ -15,7 +15,7 @@
 #include <ncl_math/aabb.h>
 #include <ncl_math/clip.h>
 #include <ncl_math/color.h>
-#include <next_client_mini/radar_cvars.h>
+#include <hud/radar_cvars.h>
 
 #include "hud/radar/integration/RadarConfig.h"
 #include "hud/radar/render/RadarDraw.h"
@@ -55,7 +55,7 @@ BackdropLayer::BackdropLayer(RadarDrawContext& draw, radar::integration::Perform
 {
 }
 
-RadarMapStatus BackdropLayer::EnsureMap(RadarMapMode mode, const RadarMapLayers* layers, bool prepare_only)
+RadarMapStatus BackdropLayer::EnsureMap(radar::MapMode mode, const RadarMapLayers* layers, bool prepare_only)
 {
     return overview_.EnsureLoaded(mode, layers, prepare_only);
 }
@@ -65,7 +65,7 @@ RadarMapStatus BackdropLayer::EnsureLayerImage(const RadarMapLayers& layers, int
     return overview_.EnsureLayerImage(layers, layer, frame);
 }
 
-RadarMapStatus BackdropLayer::EnsureTopMap(RadarMapMode mode, bool prepare_only, const RadarMapLayers* layers)
+RadarMapStatus BackdropLayer::EnsureTopMap(radar::MapMode mode, bool prepare_only, const RadarMapLayers* layers)
 {
     return overview_.EnsureTopImage(mode, prepare_only, layers);
 }

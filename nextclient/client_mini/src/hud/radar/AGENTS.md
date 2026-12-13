@@ -4,7 +4,7 @@ The advanced radar HUD: it replaces the stock square radar with a projected map,
 
 `map/` owns map geometry and layer analysis, `render/` projection, GL drawing and text, `markers/` shared placement and feeds, `policy/` reveal decisions, and `integration/` engine hooks and diagnostics. The HUD layers own drawn state, with player and objective units beside their owning layer under `layers/`.
 
-Cvar definitions do not live here: `include/next_client_mini/radar_cvars.h` is the single table the client registration and the GameUI dialog both read. Adding a cvar means editing that table, the dialog (`nextclient/gameui/src/GameUi/OptionsDialog/HudRadarDialog.cpp`, its `.res` and the localization files), not a new constant in this directory.
+The [shared radar cvar table](../../../../packages/gameplay/hud/include/hud/radar_cvars.h) supplies the client registration and the GameUI dialog. When adding a setting, update that table, `HudRadarDialog.cpp`, its `.res` file and the localization files.
 
 ## How a frame works
 

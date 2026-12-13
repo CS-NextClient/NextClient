@@ -5,55 +5,42 @@
 #include <cvars/CvarDefinition.h>
 #include <goldsrc/cvar.h>
 
-enum class RadarMapMode
-{
-    None = 0,
-    OverviewTextured = 1,
-    OverviewFlat = 2,
-    RuntimeTextured = 3,
-    RuntimeFlat = 4,
-    SliceTextured = 5,
-    SliceFlat = 6,
-};
-
-struct RadarMapModeDef
-{
-    RadarMapMode mode;
-    const char* label;
-};
-
-inline constexpr RadarMapModeDef kRadarMapModeDefs[] = {
-    {RadarMapMode::OverviewTextured, "#GameUI_HudRadar_MapMode_Overview"},
-    {RadarMapMode::SliceFlat, "#GameUI_HudRadar_MapMode_GeneratedFlat"},
-    {RadarMapMode::SliceTextured, "#GameUI_HudRadar_MapMode_GeneratedTextured"},
-};
-
-// Never returns None.
-constexpr RadarMapMode RadarMapMode_FromCvar(float value)
-{
-    int mode =
-        std::clamp(static_cast<int>(value), static_cast<int>(RadarMapMode::OverviewTextured), static_cast<int>(RadarMapMode::SliceFlat));
-
-    if (mode == static_cast<int>(RadarMapMode::OverviewFlat))
-    {
-        return RadarMapMode::OverviewTextured;
-    }
-
-    if (mode == static_cast<int>(RadarMapMode::RuntimeTextured))
-    {
-        return RadarMapMode::SliceTextured;
-    }
-
-    if (mode == static_cast<int>(RadarMapMode::RuntimeFlat))
-    {
-        return RadarMapMode::SliceFlat;
-    }
-
-    return static_cast<RadarMapMode>(mode);
-}
-
 namespace radar
 {
+    enum class MapMode
+    {
+        None = 0,
+        OverviewTextured = 1,
+        OverviewFlat = 2,
+        RuntimeTextured = 3,
+        RuntimeFlat = 4,
+        SliceTextured = 5,
+        SliceFlat = 6,
+    };
+
+    // Older configurations used separate map styles that now share the same mode.
+    constexpr MapMode MapModeFromCvar(float value)
+    {
+        int mode = std::clamp(static_cast<int>(value), static_cast<int>(MapMode::OverviewTextured), static_cast<int>(MapMode::SliceFlat));
+
+        if (mode == static_cast<int>(MapMode::OverviewFlat))
+        {
+            return MapMode::OverviewTextured;
+        }
+
+        if (mode == static_cast<int>(MapMode::RuntimeTextured))
+        {
+            return MapMode::SliceTextured;
+        }
+
+        if (mode == static_cast<int>(MapMode::RuntimeFlat))
+        {
+            return MapMode::SliceFlat;
+        }
+
+        return static_cast<MapMode>(mode);
+    }
+
     inline constexpr cvars::CvarDefinition kCvarDefinitions[] = {
         {"hud_radar_mode", "1", 0.0f, 1.0f, goldsrc::FCVAR_ARCHIVE},
         {"hud_radar_scale", "1.15", 0.5f, 3.0f, goldsrc::FCVAR_ARCHIVE},

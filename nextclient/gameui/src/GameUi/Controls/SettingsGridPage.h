@@ -11,9 +11,8 @@ namespace vgui2
 
 // A settings page that arranges its controls in a grid computed from its own size:
 // a cell is a caption with a control under it and an optional value entry beside it.
-// The column count is chosen so every cell fits vertically, which makes the cells as
-// wide as the page allows. Cells whose control is hidden are skipped, so hiding a
-// control reflows the grid instead of leaving a hole.
+// The grid uses the fewest columns that fit the available height and respect the
+// configured minimum when there is enough width. Hidden controls are skipped.
 class CSettingsGridPage : public vgui2::PropertyPage
 {
     DECLARE_CLASS_SIMPLE(CSettingsGridPage, vgui2::PropertyPage);
@@ -41,9 +40,10 @@ class CSettingsGridPage : public vgui2::PropertyPage
 
 private:
     std::vector<Cell> cells_;
+    int min_columns_;
 
 public:
-    CSettingsGridPage(vgui2::Panel* parent, const char* panel_name);
+    CSettingsGridPage(vgui2::Panel* parent, const char* panel_name, int min_columns = 1);
 
     // value_entry may be null; control_tall is the height the control needs
     void AddCell(const char* caption, vgui2::Panel* control, vgui2::Panel* value_entry, int control_tall);

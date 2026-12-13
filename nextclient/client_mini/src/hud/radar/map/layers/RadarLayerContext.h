@@ -5,7 +5,10 @@
 
 #include "hud/radar/map/layers/RadarMapLayers.h"
 
-enum class RadarMapMode;
+namespace radar
+{
+    enum class MapMode;
+}
 
 namespace goldsrc
 {
@@ -22,8 +25,8 @@ struct RadarLayerSource
 RadarLayerView RadarLayerContext_ComputeView(const RadarMapLayers& map, int active, ncl_math::Vector3 origin, bool enabled);
 
 RadarLayerSource RadarLayerContext_ChooseSource(int observer_mode, int local_index, int observed_index, bool spectating);
-bool RadarLayerContext_IsLayeredMode(RadarMapMode mode);
-RadarMapMode RadarLayerContext_TopMode(RadarMapMode mode);
+bool RadarLayerContext_IsLayeredMode(radar::MapMode mode);
+radar::MapMode RadarLayerContext_TopMode(radar::MapMode mode);
 
 ncl_math::Vector3 RadarLayerContext_Feet(ncl_math::Vector3 origin, ncl_math::Vector3 hull_min);
 

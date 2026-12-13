@@ -104,11 +104,11 @@ void COptionsDialog::OnKeyCodeTyped(vgui2::KeyCode code)
 
 void COptionsDialog::Activate(void)
 {
-    bool was_visible = IsVisible();
+    bool was_open = IsVisible() && IsEnabled();
 
     BaseClass::Activate();
 
-    if (!was_visible)
+    if (!was_open)
     {
         if (m_pOptionsSubMultiplayer)
         {
@@ -146,11 +146,14 @@ void COptionsDialog::OpenCrosshairSettings()
 
 void COptionsDialog::OnClose(void)
 {
+    SetEnabled(false);
+    m_pOptionsSubGame->CloseColorPicker();
     BaseClass::OnClose();
 }
 
 void COptionsDialog::OnGameUIHidden(void)
 {
+    m_pOptionsSubGame->CloseColorPicker();
     for (int i = 0; i < GetChildCount(); i++)
     {
         Panel *pChild = GetChild(i);

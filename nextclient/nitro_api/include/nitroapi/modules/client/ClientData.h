@@ -196,5 +196,12 @@ namespace nitroapi
         goldsrc::cstrike::WEAPON* hud_weapons{}; // gWR starts with rgWeapons[32].
         NitroFunction<int, goldsrc::cstrike::CHudBattery*, float> CHudBattery__Draw;
         NitroFunction<int, goldsrc::cstrike::CHudAccountBalance*, float> CHudAccountBalance__Draw;
+        NitroFunction<int, goldsrc::cstrike::CHudAmmo*, float> CHudAmmo__DrawWList;
+        NitroFunction<int, goldsrc::cstrike::CHudAmmoSecondary*, float> CHudAmmoSecondary__Draw;
+        NitroFunction<int, goldsrc::cstrike::CHudRoundTimer*, float> CHudRoundTimer__Draw;
+        NitroFunction<int, goldsrc::cstrike::CHudStatusIcons*, float> CHudStatusIcons__Draw;
+        NitroFunction<int, goldsrc::cstrike::CHudProgressBar*, float> CHudProgressBar__Draw;
+        NitroFunction<int, goldsrc::cstrike::CHudFlashlight*, float> CHudFlashlight__Draw;
+        NitroFunction<int, goldsrc::cstrike::CHudTrain*, float> CHudTrain__Draw;
     };
 } // namespace nitroapi

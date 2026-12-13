@@ -49,10 +49,10 @@ void RadarOverview::Invalidate(bool release)
     }
     data_ = overview_t{};
     loaded_map_[0] = '\0';
-    loaded_mode_ = RadarMapMode::None;
+    loaded_mode_ = radar::MapMode::None;
 }
 
-RadarMapStatus RadarOverview::EnsureLoaded(RadarMapMode mode, const RadarMapLayers* layers, bool prepare_only)
+RadarMapStatus RadarOverview::EnsureLoaded(radar::MapMode mode, const RadarMapLayers* layers, bool prepare_only)
 {
     const char* level_name = gEngfuncs.pfnGetLevelName();
 
@@ -111,8 +111,9 @@ RadarMapStatus RadarOverview::EnsureLoaded(RadarMapMode mode, const RadarMapLaye
         return RadarMapStatus::Ready;
     }
 
-    bool use_overview = mode == RadarMapMode::OverviewTextured || mode == RadarMapMode::OverviewFlat;
-    bool textured = mode == RadarMapMode::OverviewTextured || mode == RadarMapMode::RuntimeTextured || mode == RadarMapMode::SliceTextured;
+    bool use_overview = mode == radar::MapMode::OverviewTextured || mode == radar::MapMode::OverviewFlat;
+    bool textured =
+        mode == radar::MapMode::OverviewTextured || mode == radar::MapMode::RuntimeTextured || mode == radar::MapMode::SliceTextured;
 
     if (use_overview)
     {
@@ -163,7 +164,7 @@ RadarMapStatus RadarOverview::EnsureLoaded(RadarMapMode mode, const RadarMapLaye
     return status;
 }
 
-RadarMapStatus RadarOverview::EnsureTopImage(RadarMapMode mode, bool prepare_only, const RadarMapLayers* layers)
+RadarMapStatus RadarOverview::EnsureTopImage(radar::MapMode mode, bool prepare_only, const RadarMapLayers* layers)
 {
     layer_image_ = nullptr;
     data_.zoom = kRuntimeZoom;
@@ -195,7 +196,7 @@ RadarMapStatus RadarOverview::EnsureTopImage(RadarMapMode mode, bool prepare_onl
 
         goldsrc::model_t* world = gEngfuncs.hudGetModelByIndex(1);
         RadarMapStatus status;
-        bool textured = RadarLayerContext_TopMode(mode) == RadarMapMode::RuntimeTextured;
+        bool textured = RadarLayerContext_TopMode(mode) == radar::MapMode::RuntimeTextured;
         std::span<const int> excluded =
             layers_ready ? std::span<const int>{layers->get_analysis().reachability.excluded_surfaces} : std::span<const int>{};
         runtime_ = MapRender_Generate(world, textured, false, &status, excluded);
@@ -230,7 +231,7 @@ RadarMapStatus RadarOverview::EnsureLayerImage(const RadarMapLayers& layers, int
         return RadarMapStatus::Failed;
     }
 
-    bool textured = loaded_mode_ == RadarMapMode::SliceTextured;
+    bool textured = loaded_mode_ == radar::MapMode::SliceTextured;
     std::span<const MapLayerMaterial> materials;
 
     if (textured && !layer_renderer_.is_cached(layers, layer, textured))

@@ -379,6 +379,13 @@ namespace nitroapi
         CHudAmmo__Draw,
         CHudBattery__Draw,
         CHudAccountBalance__Draw,
+        CHudAmmo__DrawWList,
+        CHudAmmoSecondary__Draw,
+        CHudRoundTimer__Draw,
+        CHudStatusIcons__Draw,
+        CHudProgressBar__Draw,
+        CHudFlashlight__Draw,
+        CHudTrain__Draw,
 
         LAST_ITEM
     };

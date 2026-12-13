@@ -6,8 +6,16 @@
 
 #include <goldsrc/cvar.h>
 #include <ncl_math/color.h>
+#include <hud/hud_color.h>
 #include <next_engine_mini/ScenePreviewInterface.h>
 #include <view/view_bob.h>
+
+#include "GameUi/Controls/hud_number_sprites.h"
+
+namespace vgui2
+{
+    class ISurfaceNext;
+}
 
 // Pending values of the non-bob view cvars the preview visualizes.
 struct ViewTuningParams
@@ -55,7 +63,7 @@ enum class PreviewMove
 // Animated first-person preview of the view settings, driven by the same view_bob math and
 // cvar formulas the game uses on the pending dialog values, so it never touches the real
 // cvars. The corridor and the view model are drawn by the client from the camera and the
-// weapon placement handed to it; the panel itself paints the sky and the crosshair.
+// weapon placement handed to it; the panel itself paints the sky, crosshair and HUD samples.
 class CBobPreviewPanel : public vgui2::Panel
 {
     DECLARE_CLASS_SIMPLE(CBobPreviewPanel, vgui2::Panel);
@@ -116,6 +124,12 @@ class CBobPreviewPanel : public vgui2::Panel
         float distance{};
     };
 
+    struct HudDigitTexture
+    {
+        int wide{}, tall{};
+        int rgba_id{}, mask_id{};
+    };
+
 private:
     // The corridor, loaded by the engine on the first draw; 0 while it is not.
     PreviewSceneHandle scene_{};
@@ -124,6 +138,15 @@ private:
     view_bob::BobParams params_{};
     ViewTuningParams tuning_{};
     CrosshairParams crosshair_{};
+    ncl_math::Color hud_preview_color_ = hud::DefaultColor();
+    hud::BlendMode hud_preview_blend_{};
+    std::array<HudDigitTexture, hud_preview::kDigitCount> hud_digits_{};
+    vgui2::ISurfaceNext* hud_surface_{};
+    void* hud_sprite_context_{};
+    int hud_sprite_resolution_{};
+    int hud_divider_texture_{};
+    bool hud_preview_visible_{};
+    bool hud_numbers_at_top_{};
     PreviewDemo demo_{};
     PreviewMove move_mode_{};
 
@@ -157,6 +180,9 @@ public:
     void SetBobParams(const view_bob::BobParams& params);
     void SetViewTuning(const ViewTuningParams& params);
     void SetCrosshairParams(const CrosshairParams& params);
+    void SetHudPreviewColor(ncl_math::Color color, hud::BlendMode blend);
+    void SetHudPreviewVisible(bool visible);
+    void SetHudNumbersAtTop(bool at_top);
     void SetDemo(PreviewDemo demo);
     void SetMoveMode(PreviewMove mode);
 
@@ -175,4 +201,7 @@ private:
     float GetSceneFov() const;
     void DrawPreview(float camera_z_offset, const view_bob::BobOffsets& offsets);
     void DrawCrosshair();
+    void LoadHudNumbers(int resolution, void* context);
+    void ReleaseHudNumbers();
+    void DrawHudNumbers(int wide, int tall);
 };

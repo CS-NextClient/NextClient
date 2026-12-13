@@ -15,14 +15,12 @@
 #include <glad/glad.h>
 #include <ncl_math/vec3.h>
 #include <ncl_math/aabb.h>
-#include <cmrc/cmrc.hpp>
 #include <goldsrc/client_api.h>
 
 #include "hud/radar/render/RadarDrawInternal.h"
 
 #include "hud/radar/render/RadarPolyline.h"
-
-CMRC_DECLARE(client_mini_rc);
+#include "hud/shader_source.h"
 
 namespace
 {
@@ -81,13 +79,6 @@ namespace
         RadarDrawUniform::kMaskCount <= ncl_gl::kMaxUniforms && kPrimCount <= ncl_gl::kMaxUniforms &&
         RadarDrawUniform::kBlurCount <= ncl_gl::kMaxUniforms
     );
-
-    std::string LoadShaderSource(const char* name)
-    {
-        auto fs = cmrc::client_mini_rc::get_filesystem();
-        auto file = fs.open(std::string("assets/shaders/") + name);
-        return std::string(file.begin(), file.end());
-    }
 
     bool EnsureGlad()
     {
@@ -591,11 +582,11 @@ void RadarDrawContext::Init()
         return;
     }
 
-    std::string vs_src = LoadShaderSource("radar.vert");
-    std::string prim_vs_src = LoadShaderSource("radar_prim.vert");
-    std::string mask_src = LoadShaderSource("radar_mask.frag");
-    std::string prim_src = LoadShaderSource("radar_prim.frag");
-    std::string backdrop_src = LoadShaderSource("radar_backdrop.frag");
+    std::string vs_src = hud::LoadShaderSource("radar.vert");
+    std::string prim_vs_src = hud::LoadShaderSource("radar_prim.vert");
+    std::string mask_src = hud::LoadShaderSource("radar_mask.frag");
+    std::string prim_src = hud::LoadShaderSource("radar_prim.frag");
+    std::string backdrop_src = hud::LoadShaderSource("radar_backdrop.frag");
 
     ncl_gl::ProgramBuildCallbacks callbacks = performance_.ProgramCallbacks();
     std::string error_log;

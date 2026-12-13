@@ -131,6 +131,8 @@ static void HUD_InitPost()
 
 static int HUD_RedrawHandler(float flTime, int iIntermission, HUD_RedrawNext next)
 {
+    g_GameHud->BeginFrame();
+
     // The scope mask covers the radar corner, so zoomed frames draw the radar after the stock HUD.
     const goldsrc::viddef_t& video = *eng()->vid;
     HudTextZone_BeginFrame(static_cast<int>(video.width), static_cast<int>(video.height));
@@ -475,13 +477,12 @@ private:
         }
 
         g_Unsub.clear();
-        RadarHooks_UnpatchHudText();
-
         if (g_GameHud)
         {
             g_GameHud->Shutdown();
             g_GameHud.reset();
         }
+        RadarHooks_UnpatchHudText();
 
         radar_performance_.reset();
 

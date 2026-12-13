@@ -99,6 +99,7 @@ public:
     void Activate() override;
     void OnClose() override;
     void OnCommand(const char* command) override;
+    void OnKeyCodeTyped(vgui2::KeyCode code) override;
     void PerformLayout() override;
 
     MESSAGE_FUNC_PTR(OnTextChanged, "TextChanged", panel);
@@ -114,4 +115,7 @@ private:
     void RedrawBars();
     void UpdateField();
     void Publish();
+
+public:
+    static ncl_math::Color ToDisplayedColor(const ncl_math::ColorF& color);
 };

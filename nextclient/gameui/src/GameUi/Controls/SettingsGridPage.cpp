@@ -25,8 +25,9 @@ namespace
     }
 }
 
-CSettingsGridPage::CSettingsGridPage(vgui2::Panel* parent, const char* panel_name) :
-    BaseClass(parent, panel_name)
+CSettingsGridPage::CSettingsGridPage(vgui2::Panel* parent, const char* panel_name, int min_columns) :
+    BaseClass(parent, panel_name),
+    min_columns_(min_columns)
 {
 }
 
@@ -178,10 +179,10 @@ void CSettingsGridPage::PerformLayout()
     int caption_tall = MeasureCaptionTall();
     int grid_row_tall = MeasureGridRowTall(caption_tall);
     int max_columns = MaxColumns(usable_wide);
+    int min_columns = std::clamp(min_columns_, 1, max_columns);
     std::vector<Slot> slots;
 
-    // the cells are as wide as the page allows, so the fewest columns they still fit in win
-    for (int columns = 1; columns <= max_columns; columns++)
+    for (int columns = min_columns; columns <= max_columns; columns++)
     {
         if (PackCells(usable_wide, columns, caption_tall, grid_row_tall, slots) <= usable_tall || columns == max_columns)
             break;

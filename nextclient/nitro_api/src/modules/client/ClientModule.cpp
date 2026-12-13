@@ -128,6 +128,13 @@ namespace nitroapi
             RegisterFuncThiscall<StaticHookId::CHudBattery__Draw>(&client_data_->CHudBattery__Draw);
             RegisterFuncThiscall<StaticHookId::CHudAccountBalance__Draw>(&client_data_->CHudAccountBalance__Draw);
             RegisterFuncThiscall<StaticHookId::CHudAmmo__Draw>(&client_data_->CHudAmmo__Draw);
+            RegisterFuncThiscall<StaticHookId::CHudAmmo__DrawWList>(&client_data_->CHudAmmo__DrawWList);
+            RegisterFuncThiscall<StaticHookId::CHudAmmoSecondary__Draw>(&client_data_->CHudAmmoSecondary__Draw);
+            RegisterFuncThiscall<StaticHookId::CHudRoundTimer__Draw>(&client_data_->CHudRoundTimer__Draw);
+            RegisterFuncThiscall<StaticHookId::CHudStatusIcons__Draw>(&client_data_->CHudStatusIcons__Draw);
+            RegisterFuncThiscall<StaticHookId::CHudProgressBar__Draw>(&client_data_->CHudProgressBar__Draw);
+            RegisterFuncThiscall<StaticHookId::CHudFlashlight__Draw>(&client_data_->CHudFlashlight__Draw);
+            RegisterFuncThiscall<StaticHookId::CHudTrain__Draw>(&client_data_->CHudTrain__Draw);
             RegisterFuncThiscall<StaticHookId::CHudAmmo__DrawCrosshair>(&client_data_->CHudAmmo__DrawCrosshair);
             RegisterFuncThiscall<StaticHookId::CHudHealth__Draw>(&client_data_->CHudHealth__Draw);
             RegisterFuncThiscall<StaticHookId::CHudHealth__DrawRadar>(&client_data_->CHudHealth__DrawRadar);
@@ -144,6 +151,13 @@ namespace nitroapi
             RegisterFuncCdecl<StaticHookId::CHudBattery__Draw>(&client_data_->CHudBattery__Draw);
             RegisterFuncCdecl<StaticHookId::CHudAccountBalance__Draw>(&client_data_->CHudAccountBalance__Draw);
             RegisterFuncCdecl<StaticHookId::CHudAmmo__Draw>(&client_data_->CHudAmmo__Draw);
+            RegisterFuncCdecl<StaticHookId::CHudAmmo__DrawWList>(&client_data_->CHudAmmo__DrawWList);
+            RegisterFuncCdecl<StaticHookId::CHudAmmoSecondary__Draw>(&client_data_->CHudAmmoSecondary__Draw);
+            RegisterFuncCdecl<StaticHookId::CHudRoundTimer__Draw>(&client_data_->CHudRoundTimer__Draw);
+            RegisterFuncCdecl<StaticHookId::CHudStatusIcons__Draw>(&client_data_->CHudStatusIcons__Draw);
+            RegisterFuncCdecl<StaticHookId::CHudProgressBar__Draw>(&client_data_->CHudProgressBar__Draw);
+            RegisterFuncCdecl<StaticHookId::CHudFlashlight__Draw>(&client_data_->CHudFlashlight__Draw);
+            RegisterFuncCdecl<StaticHookId::CHudTrain__Draw>(&client_data_->CHudTrain__Draw);
             RegisterFuncCdecl<StaticHookId::CHudAmmo__DrawCrosshair>(&client_data_->CHudAmmo__DrawCrosshair);
             RegisterFuncCdecl<StaticHookId::CHudHealth__Draw>(&client_data_->CHudHealth__Draw);
             RegisterFuncCdecl<StaticHookId::CHudHealth__DrawRadar>(&client_data_->CHudHealth__DrawRadar);

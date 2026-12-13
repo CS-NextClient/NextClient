@@ -5,7 +5,7 @@
 
 #include <goldsrc/pmove.h>
 #include <goldsrc/entity.h>
-#include <next_client_mini/radar_cvars.h>
+#include <hud/radar_cvars.h>
 
 #include "hud/radar/render/RadarView.h"
 #include "hud/radar/RadarFrame.h"

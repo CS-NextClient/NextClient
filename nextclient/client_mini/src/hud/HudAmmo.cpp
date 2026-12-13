@@ -11,6 +11,7 @@
 
 #include "main.h"
 #include "hud/DrawUtils.h"
+#include "hud/HudAppearance.h"
 #include "hud/account_layout.h"
 #include "hud/stock_ammo.h"
 #include "hud/vitals.h"
@@ -20,8 +21,9 @@ namespace
     constexpr int kHudActive = 1;
 }
 
-HudAmmo::HudAmmo(nitroapi::NitroApiInterface* nitro_api) :
-    HudBaseHelper(nitro_api)
+HudAmmo::HudAmmo(nitroapi::NitroApiInterface* nitro_api, HudAppearance& appearance) :
+    HudBaseHelper(nitro_api),
+    appearance_(appearance)
 {
     DeferUnsub(cl()->UserMsg_AmmoX |= [](const char* name, int size, void* data, const auto& next) {
         AmmoXHook(name, size, data);
@@ -269,24 +271,22 @@ void HudAmmo::DrawRow(
 
     if (clip >= 0)
     {
-        DrawNumber(row.left, y, clip, digit_width, color.r, color.g, color.b);
-        FillRGBA(row.separator_x, y, digit_width / 10, m_iFontHeight, base.r, base.g, base.b, alpha);
+        DrawNumber(row.left, y, clip, digit_width, color);
+        appearance_.Fill(row.separator_x, y, digit_width / 10, m_iFontHeight, base.WithAlpha(alpha));
     }
 
-    DrawNumber(row.reserve_x, y, reserve, digit_width, color.r, color.g, color.b);
-    SPR_Set(sprite, color.r, color.g, color.b);
-    SPR_DrawAdditive(0, row.icon_x, y - (rect.bottom - rect.top) / 8, &rect);
+    DrawNumber(row.reserve_x, y, reserve, digit_width, color);
+    appearance_.DrawSprite(sprite, row.icon_x, y - (rect.bottom - rect.top) / 8, rect, color);
 }
 
-void HudAmmo::DrawNumber(int x, int y, int number, int digit_width, int r, int g, int b)
+void HudAmmo::DrawNumber(int x, int y, int number, int digit_width, ncl_math::Color color)
 {
     char digits[6];
     const char* end = std::to_chars(digits, digits + sizeof(digits), number).ptr;
     for (const char* digit = digits; digit != end; ++digit)
     {
         int index = *gHUD()->m_HUD_number_0 + (*digit - '0');
-        SPR_Set(gHUD()->GetSprite(index), r, g, b);
-        SPR_DrawAdditive(0, x, y, &gHUD()->GetSpriteRect(index));
+        appearance_.DrawSprite(gHUD()->GetSprite(index), x, y, gHUD()->GetSpriteRect(index), color);
         x += digit_width;
     }
 }

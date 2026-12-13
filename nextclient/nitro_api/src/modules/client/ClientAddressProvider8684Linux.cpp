@@ -84,6 +84,13 @@ namespace nitroapi
 
         {StaticHookId::CHudBattery__Draw, SearchConfig("_ZN11CHudBattery4DrawEf", SearchType::ExportFunc)},
         {StaticHookId::CHudAccountBalance__Draw, SearchConfig("_ZN18CHudAccountBalance4DrawEf", SearchType::ExportFunc)},
+        {StaticHookId::CHudAmmo__DrawWList, SearchConfig("_ZN8CHudAmmo9DrawWListEf", SearchType::ExportFunc)},
+        {StaticHookId::CHudAmmoSecondary__Draw, SearchConfig("_ZN17CHudAmmoSecondary4DrawEf", SearchType::ExportFunc)},
+        {StaticHookId::CHudRoundTimer__Draw, SearchConfig("_ZN14CHudRoundTimer4DrawEf", SearchType::ExportFunc)},
+        {StaticHookId::CHudStatusIcons__Draw, SearchConfig("_ZN15CHudStatusIcons4DrawEf", SearchType::ExportFunc)},
+        {StaticHookId::CHudProgressBar__Draw, SearchConfig("_ZN15CHudProgressBar4DrawEf", SearchType::ExportFunc)},
+        {StaticHookId::CHudFlashlight__Draw, SearchConfig("_ZN14CHudFlashlight4DrawEf", SearchType::ExportFunc)},
+        {StaticHookId::CHudTrain__Draw, SearchConfig("_ZN9CHudTrain4DrawEf", SearchType::ExportFunc)},
         {StaticHookId::CHudAmmo__Draw, SearchConfig("_ZN8CHudAmmo4DrawEf", SearchType::ExportFunc)},
         {StaticHookId::CHudAmmo__DrawCrosshair, SearchConfig("_ZN8CHudAmmo13DrawCrosshairEfi", SearchType::ExportFunc)},
         {StaticHookId::CHudHealth__Draw, SearchConfig("_ZN10CHudHealth4DrawEf", SearchType::ExportFunc)},

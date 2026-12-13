@@ -23,6 +23,7 @@ MAINTAINED_HEADERS = {
     "goldsrc/cstrike/studio_renderer.h",
     "goldsrc/efx_api.h",
     "goldsrc/engine/EngineDllState.h",
+    "goldsrc/format/sprite_texture_format.h",
 }
 
 

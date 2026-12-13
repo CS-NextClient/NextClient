@@ -8,6 +8,7 @@
 
 #include "main.h"
 #include "hud/DrawUtils.h"
+#include "hud/HudAppearance.h"
 #include "hud/vitals.h"
 
 namespace
@@ -30,8 +31,9 @@ namespace
     }
 } // namespace
 
-HudArmor::HudArmor(nitroapi::NitroApiInterface* nitro_api) :
-    HudBaseHelper(nitro_api)
+HudArmor::HudArmor(nitroapi::NitroApiInterface* nitro_api, HudAppearance& appearance) :
+    HudBaseHelper(nitro_api),
+    appearance_(appearance)
 {
     DeferUnsub(cl()->CHudBattery__Draw |= [this](goldsrc::cstrike::CHudBattery* hud, float time, const auto& next) {
         if (DrawArmor(*hud))
@@ -135,23 +137,20 @@ bool HudArmor::DrawArmor(goldsrc::cstrike::CHudBattery& hud)
         ammo_top
     );
     int x = row.x;
-    SPR_Set(gHUD()->GetSprite(empty), color.r, color.g, color.b);
-    SPR_DrawAdditive(0, x, row.icon_y, &outline);
+    appearance_.DrawSprite(gHUD()->GetSprite(empty), x, row.icon_y, outline, color);
 
     int crop = vitals::ArmorCrop(fill.bottom - fill.top, hud.m_iBat);
     fill.top += crop;
     if (fill.bottom > fill.top)
     {
-        SPR_Set(gHUD()->GetSprite(full), color.r, color.g, color.b);
-        SPR_DrawAdditive(0, x, row.icon_y + crop, &fill);
+        appearance_.DrawSprite(gHUD()->GetSprite(full), x, row.icon_y + crop, fill, color);
     }
 
     x += icon_width + digit_width * std::max(0, 3 - digits);
     for (char digit : number.get_text())
     {
         int index = digit_zero + (digit - '0');
-        SPR_Set(gHUD()->GetSprite(index), color.r, color.g, color.b);
-        SPR_DrawAdditive(0, x, row.digits_y, &gHUD()->GetSpriteRect(index));
+        appearance_.DrawSprite(gHUD()->GetSprite(index), x, row.digits_y, gHUD()->GetSpriteRect(index), color);
         x += digit_width;
     }
     return true;

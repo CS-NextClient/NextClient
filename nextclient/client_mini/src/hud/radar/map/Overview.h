@@ -5,7 +5,7 @@
 #include <vector>
 
 #include <goldsrc/fwd.h>
-#include <next_client_mini/radar_cvars.h>
+#include <hud/radar_cvars.h>
 
 #include "hud/radar/map/MapRender.h"
 
@@ -37,7 +37,7 @@ private:
     bool runtime_layers_ready_{};
 
     char loaded_map_[64]{};
-    RadarMapMode loaded_mode_ = RadarMapMode::None;
+    radar::MapMode loaded_mode_ = radar::MapMode::None;
 
 public:
     explicit RadarOverview(radar::integration::Performance& performance) :
@@ -45,9 +45,9 @@ public:
     {}
     ~RadarOverview() = default;
 
-    RadarMapStatus EnsureLoaded(RadarMapMode mode, const RadarMapLayers* layers, bool prepare_only);
+    RadarMapStatus EnsureLoaded(radar::MapMode mode, const RadarMapLayers* layers, bool prepare_only);
     RadarMapStatus EnsureLayerImage(const RadarMapLayers& layers, int layer, uint64_t frame);
-    RadarMapStatus EnsureTopImage(RadarMapMode mode, bool prepare_only, const RadarMapLayers* layers = nullptr);
+    RadarMapStatus EnsureTopImage(radar::MapMode mode, bool prepare_only, const RadarMapLayers* layers = nullptr);
 
     void ResetLayerImages(bool release = true);
 

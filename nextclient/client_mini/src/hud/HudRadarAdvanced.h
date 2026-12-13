@@ -56,7 +56,7 @@ private:
     char layer_correction_path_[128]{};
     float layer_analysis_ms_{};
     RadarMapPreparationDiagnostic layer_preparation_{};
-    RadarMapMode map_mode_ = RadarMapMode::None;
+    radar::MapMode map_mode_ = radar::MapMode::None;
     uint64_t frame_count_{};
     float layer_frame_time_{};
     bool has_layer_frame_time_{};
@@ -96,9 +96,9 @@ private:
     void UpdatePolicy(float flTime);
     void OnPlayerRespawn(PlayersLayer::ResetReason reason = PlayersLayer::ResetReason::Hud, float previous_time = 0.0f, float time = 0.0f);
     void ResetMapLayers();
-    void ReportLayerFailure(RadarMapMode mode, int layer);
-    RadarMapStatus EnsureMapLayers(RadarMapMode mode);
-    RadarMapStatus EnsureMapLayout(RadarMapMode mode, bool prepare_only = false);
+    void ReportLayerFailure(radar::MapMode mode, int layer);
+    RadarMapStatus EnsureMapLayers(radar::MapMode mode);
+    RadarMapStatus EnsureMapLayout(radar::MapMode mode, bool prepare_only = false);
     void UpdateLayerContext(bool spectating, float time);
 
     int ComputeFlashAlpha(ncl_math::Color& color); // 0 when not blinding; writes the flash color

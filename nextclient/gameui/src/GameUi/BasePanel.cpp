@@ -1188,8 +1188,10 @@ void CBasePanel::PositionDialog(vgui2::Panel *pdlg)
 
 void CBasePanel::OnGameUIHidden(void)
 {
-    if (m_hOptionsDialog.Get())
-        PostMessage(m_hOptionsDialog.Get(), new KeyValues("GameUIHidden"));
+    if (COptionsDialog* options = m_hOptionsDialog.Get())
+    {
+        options->OnGameUIHidden();
+    }
 }
 
 void CBasePanel::SetMenuAlpha(int alpha)

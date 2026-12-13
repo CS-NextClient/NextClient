@@ -5,9 +5,7 @@
 
 #include <nitroapi/NitroApiInterface.h>
 
-#include "hud/radar/render/RadarDraw.h"
-
-namespace radar::integration
+namespace hud
 {
     template <class Function>
     bool HasNativeFunction(const Function& function)
@@ -15,10 +13,10 @@ namespace radar::integration
         return function.GetHook() && function.GetHook()->GetOriginalFunctionAddress();
     }
 
-    template <class Owner>
+    template <class Owner, class Draw>
     void SubscribeGraphicsRetirement(
         Owner& owner,
-        RadarDrawContext& draw,
+        Draw& draw,
         nitroapi::EngineData& engine,
         nitroapi::SDL2Data* sdl,
         std::vector<std::shared_ptr<nitroapi::Unsubscriber>>& subscriptions
@@ -60,4 +58,4 @@ namespace radar::integration
             });
         }
     }
-} // namespace radar::integration
+} // namespace hud

@@ -170,10 +170,14 @@ class HeadersCommandTest(unittest.TestCase):
             _write(map_path, _valid_map())
             clang_format = _fake_clang_format(directory)
 
-            maintained_path = os.path.join(out_dir, "goldsrc", "engine", "EngineDllState.h")
-            os.makedirs(os.path.dirname(maintained_path))
-            with open(maintained_path, "w", encoding="utf-8") as stream:
-                stream.write("maintained declaration")
+            maintained_paths = [
+                os.path.join(out_dir, "goldsrc", "engine", "EngineDllState.h"),
+                os.path.join(out_dir, "goldsrc", "format", "sprite_texture_format.h"),
+            ]
+            for path in maintained_paths:
+                os.makedirs(os.path.dirname(path))
+                with open(path, "w", encoding="utf-8") as stream:
+                    stream.write("maintained declaration")
 
             stale_path = os.path.join(out_dir, "goldsrc", "stale.h")
             os.makedirs(os.path.dirname(stale_path), exist_ok=True)
@@ -188,8 +192,9 @@ class HeadersCommandTest(unittest.TestCase):
             self.assertIn("removed goldsrc/stale.h", out.getvalue())
             self.assertIn("formatted with fake clang-format version 0.0", out.getvalue())
             self.assertFalse(os.path.exists(stale_path))
-            with open(maintained_path, encoding="utf-8") as stream:
-                self.assertEqual(stream.read(), "maintained declaration")
+            for path in maintained_paths:
+                with open(path, encoding="utf-8") as stream:
+                    self.assertEqual(stream.read(), "maintained declaration")
 
             cvar_path = os.path.join(out_dir, "goldsrc", "cvar.h")
             fwd_path = os.path.join(out_dir, "goldsrc", "fwd.h")

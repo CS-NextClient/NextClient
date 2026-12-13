@@ -8,7 +8,7 @@
 #include <vector>
 
 #include <glad/glad.h>
-#include <next_client_mini/radar_cvars.h>
+#include <hud/radar_cvars.h>
 
 #include "hud/radar/map/MapRender.h"
 #include "hud/radar/integration/Performance.h"

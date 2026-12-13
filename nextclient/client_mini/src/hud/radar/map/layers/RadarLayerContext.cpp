@@ -55,21 +55,21 @@ RadarLayerSource RadarLayerContext_ChooseSource(int observer_mode, int local_ind
     return {false, observed_index};
 }
 
-bool RadarLayerContext_IsLayeredMode(RadarMapMode mode)
+bool RadarLayerContext_IsLayeredMode(radar::MapMode mode)
 {
-    return mode == RadarMapMode::SliceTextured || mode == RadarMapMode::SliceFlat;
+    return mode == radar::MapMode::SliceTextured || mode == radar::MapMode::SliceFlat;
 }
 
-RadarMapMode RadarLayerContext_TopMode(RadarMapMode mode)
+radar::MapMode RadarLayerContext_TopMode(radar::MapMode mode)
 {
-    if (mode == RadarMapMode::SliceTextured)
+    if (mode == radar::MapMode::SliceTextured)
     {
-        return RadarMapMode::RuntimeTextured;
+        return radar::MapMode::RuntimeTextured;
     }
 
-    if (mode == RadarMapMode::SliceFlat)
+    if (mode == radar::MapMode::SliceFlat)
     {
-        return RadarMapMode::RuntimeFlat;
+        return radar::MapMode::RuntimeFlat;
     }
 
     return mode;

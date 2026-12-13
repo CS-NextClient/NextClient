@@ -16,7 +16,7 @@
 #include "main.h"
 
 #include "hud/radar/integration/Performance.h"
-#include "hud/radar/integration/graphics_retirement_hooks.h"
+#include "hud/graphics_retirement_hooks.h"
 
 #include <goldsrc/client_api.h>
 #include <goldsrc/cstrike/game.h>
@@ -33,7 +33,7 @@
 #include <ncl_gl/context.h>
 #include <ncl_math/vec3.h>
 #include <ncl_math/color.h>
-#include <next_client_mini/radar_cvars.h>
+#include <hud/radar_cvars.h>
 
 #include "hud/radar/map/Overview.h"
 #include "hud/radar/map/MapBspGeometry.h"
@@ -132,9 +132,9 @@ HudRadarAdvanced::HudRadarAdvanced(
     RadarHooks_SetSinks(sinks);
 
     sdl_ = nitro_api->GetSDL2Data();
-    has_current_context_ = sdl_ && radar::integration::HasNativeFunction(sdl_->SDL_GL_GetCurrentContext);
-    has_current_window_ = sdl_ && radar::integration::HasNativeFunction(sdl_->SDL_GL_GetCurrentWindow);
-    radar::integration::SubscribeGraphicsRetirement(*this, draw_, *nitro_api->GetEngineData(), sdl_, graphics_subscriptions_);
+    has_current_context_ = sdl_ && hud::HasNativeFunction(sdl_->SDL_GL_GetCurrentContext);
+    has_current_window_ = sdl_ && hud::HasNativeFunction(sdl_->SDL_GL_GetCurrentWindow);
+    hud::SubscribeGraphicsRetirement(*this, draw_, *nitro_api->GetEngineData(), sdl_, graphics_subscriptions_);
 }
 
 HudRadarAdvanced::~HudRadarAdvanced()
@@ -436,7 +436,7 @@ void HudRadarAdvanced::UpdatePolicy(float flTime)
     }
 }
 
-void HudRadarAdvanced::ReportLayerFailure(RadarMapMode mode, int layer)
+void HudRadarAdvanced::ReportLayerFailure(radar::MapMode mode, int layer)
 {
     std::string_view reason = layer_lifecycle_.get_failure_reason();
     gEngfuncs.Con_Printf(
@@ -462,11 +462,11 @@ void HudRadarAdvanced::ResetMapLayers()
     layer_correction_path_[0] = 0;
     layer_analysis_ms_ = 0.0f;
     layer_preparation_ = {};
-    map_mode_ = RadarMapMode::None;
+    map_mode_ = radar::MapMode::None;
     has_layer_frame_time_ = false;
 }
 
-RadarMapStatus HudRadarAdvanced::EnsureMapLayers(RadarMapMode mode)
+RadarMapStatus HudRadarAdvanced::EnsureMapLayers(radar::MapMode mode)
 {
     char map_name[64]{};
     const char* level_name = gEngfuncs.pfnGetLevelName();
@@ -650,7 +650,7 @@ RadarMapStatus HudRadarAdvanced::EnsureMapLayers(RadarMapMode mode)
     return layer_lifecycle_.should_use_fallback() ? RadarMapStatus::Failed : RadarMapStatus::Waiting;
 }
 
-RadarMapStatus HudRadarAdvanced::EnsureMapLayout(RadarMapMode mode, bool prepare_only)
+RadarMapStatus HudRadarAdvanced::EnsureMapLayout(radar::MapMode mode, bool prepare_only)
 {
     performance::PerformanceCpuScope scope(performance_.get_monitor(), performance::PerfStage::RadarLayout);
     RadarMapStatus status = EnsureMapLayers(mode);
@@ -763,7 +763,7 @@ void HudRadarAdvanced::PrepareHudTextZone()
         return;
     }
 
-    if (EnsureMapLayout(RadarMapMode_FromCvar(g_RadarCfg.map_mode->value), true) != RadarMapStatus::Ready)
+    if (EnsureMapLayout(radar::MapModeFromCvar(g_RadarCfg.map_mode->value), true) != RadarMapStatus::Ready)
     {
         g_MapUnavailable = true;
         return;
@@ -823,7 +823,7 @@ void HudRadarAdvanced::Draw(float flTime)
 
     layer_frame_time_ = flTime;
     has_layer_frame_time_ = true;
-    RadarMapMode mode = RadarMapMode_FromCvar(g_RadarCfg.map_mode->value);
+    radar::MapMode mode = radar::MapModeFromCvar(g_RadarCfg.map_mode->value);
 
     if (EnsureMapLayout(mode) != RadarMapStatus::Ready)
     {

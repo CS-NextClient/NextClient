@@ -6,12 +6,14 @@
 #include <cstdio>
 #include <cstdlib>
 
-#include <GameUi.h>
 #include <KeyValues.h>
-#include <crosshair/crosshair.h>
+#include <tier1/strtools.h>
 #include <vgui/ISurfaceNext.h>
 #include <vgui_controls/Button.h>
 #include <vgui_controls/Tooltip.h>
+
+#include <GameUi.h>
+#include <crosshair/crosshair.h>
 
 #include "Controls/PixelPanel.h"
 #include "ShareSettingsDialog.h"
@@ -35,6 +37,7 @@ namespace
 
     // the crosshair keeps its own color, so the picker edits it without an alpha bar
     constexpr char kCrosshairColorParam[] = "crosshair";
+    constexpr char kHudColorParam[] = "hud";
 
     // captions of crosshair::kSizes, in its order
     constexpr const char* kCrosshairSizeLabels[crosshair::kSizeCount] = {
@@ -141,12 +144,14 @@ COptionsSubGame::COptionsSubGame(vgui2::Panel* parent) :
 {
     BuildShell();
     BuildCrosshairTab();
+    BuildHudTab();
     BuildBobbingTab();
     BuildModelTab();
     BuildInertiaTab();
     BuildCameraTab();
 
     tabs_->AddPage(crosshair_page_, kCrosshairTabName);
+    tabs_->AddPage(hud_page_, "#GameUI_GameTabHud");
     tabs_->AddPage(bobbing_page_, "#GameUI_GameTabBobbing");
     tabs_->AddPage(model_page_, "#GameUI_GameTabModel");
     tabs_->AddPage(inertia_page_, "#GameUI_GameTabInertia");
@@ -265,6 +270,31 @@ void COptionsSubGame::BuildCrosshairTab()
     };
 
     tab_table_.push_back(std::move(tab));
+}
+
+void COptionsSubGame::BuildHudTab()
+{
+    hud_page_ = new CSettingsGridPage(this, "HudPage", 2);
+    hud_blend_combo_ = new vgui2::ComboBox(hud_page_, "HudBlend", 2, false);
+    hud_blend_combo_->AddItem("#GameUI_HudBlendAdditive", nullptr);
+    hud_blend_combo_->AddItem("#GameUI_HudBlendAlpha", nullptr);
+    hud_blend_combo_->AddActionSignalTarget(this);
+    hud_page_->AddCell("#GameUI_HudBlend", hud_blend_combo_, nullptr, kComboTall);
+
+    hud_color_swatch_ = new CPixelPanel(hud_page_, "HudColorSwatch", 2, 2);
+    hud_color_swatch_->SetMouseInputEnabled(false);
+
+    vgui2::Button* picker = new vgui2::Button(hud_page_, "HudColorPick", "#GameUI_CrosshairColorPick");
+    picker->SetCommand("PickHudColor");
+    picker->AddActionSignalTarget(this);
+    hud_page_->AddCell("#GameUI_HudColorAndOpacity", picker, hud_color_swatch_, kComboTall);
+    SetHudBlendMode(hud::BlendMode::Additive);
+
+    tab_table_.push_back({hud_page_, {}, PreviewMove::kIdle, PreviewDemo::kNone, [this] {
+                              SetHudBlendMode(hud::BlendMode::Additive);
+                              SetHudColor(hud::DefaultColor());
+                              hud_defaults_requested_ = true;
+                          }});
 }
 
 void COptionsSubGame::BuildBobbingTab()
@@ -583,6 +613,14 @@ void COptionsSubGame::ShowCrosshairTab()
     tabs_->SetActivePage(crosshair_page_);
 }
 
+void COptionsSubGame::CloseColorPicker()
+{
+    if (CColorPickerDialog* picker = color_picker_.Get())
+    {
+        picker->Close();
+    }
+}
+
 void COptionsSubGame::OnResetData()
 {
     for (const SliderRow& row : rows_)
@@ -599,6 +637,13 @@ void COptionsSubGame::OnResetData()
     InitCrosshairTypeItems();
     InitCrosshairSizeItems();
     LoadCrosshairColor();
+
+    saved_hud_blend_ = hud::BlendModeFromValue(engine->pfnGetCvarFloat(cvars::kHudColorBlend.name));
+    SetHudBlendMode(saved_hud_blend_);
+    const char* hud_color = engine->pfnGetCvarString(cvars::kHudColor.name);
+    SetHudColor(hud::ColorFromValue(hud_color ? hud_color : ""));
+    saved_hud_color_ = hud_color_;
+    hud_defaults_requested_ = false;
 
     int style = std::clamp(static_cast<int>(engine->pfnGetCvarFloat(cvars::kBobStyle.name)), view_bob::kStyleClassic, view_bob::kStyleModern);
     style_combo_->ActivateItemByRow(style);
@@ -643,7 +688,24 @@ void COptionsSubGame::OnApplyChanges()
         saved_crosshair_color_ = crosshair_color_;
     }
 
+    if (hud_defaults_requested_ || hud_color_ != saved_hud_color_)
+    {
+        char rgba[16];
+        V_snprintf(rgba, sizeof(rgba), "%d %d %d %d", hud_color_.r, hud_color_.g, hud_color_.b, hud_color_.a);
+        engine->Cvar_Set(cvars::kHudColor.name, rgba);
+        saved_hud_color_ = hud_color_;
+    }
+
     char value[8];
+
+    hud::BlendMode hud_blend = GetHudBlendMode();
+    if (hud_defaults_requested_ || hud_blend != saved_hud_blend_)
+    {
+        V_snprintf(value, sizeof(value), "%d", static_cast<int>(hud_blend));
+        engine->Cvar_Set(cvars::kHudColorBlend.name, value);
+        saved_hud_blend_ = hud_blend;
+    }
+    hud_defaults_requested_ = false;
 
     if (GetSelectedStyle() != saved_style_)
     {
@@ -682,6 +744,7 @@ void COptionsSubGame::OnThink()
     {
         last_active_page_ = active_page;
 
+        preview_->SetHudPreviewVisible(active_page == hud_page_);
         SetPreviewMove(tab ? tab->move : PreviewMove::kIdle);
         UpdatePresetButtons();
     }
@@ -691,8 +754,29 @@ void COptionsSubGame::OnThink()
 
 void COptionsSubGame::OnCommand(const char* command)
 {
+    if (V_stricmp(command, "PickHudColor") == 0)
+    {
+        if (!CanOpenColorPicker(hud_page_))
+        {
+            return;
+        }
+
+        CloseColorPicker();
+        ncl_math::ColorF current = hud_color_.ToFloat();
+        ncl_math::ColorF defaults = hud::DefaultColor().ToFloat();
+        CColorPickerDialog* picker = new CColorPickerDialog(this, this, kHudColorParam, current.data(), defaults.data());
+        ActivateColorPicker(*picker);
+        return;
+    }
+
     if (!stricmp(command, "PickCrosshairColor"))
     {
+        if (!CanOpenColorPicker(crosshair_page_))
+        {
+            return;
+        }
+
+        CloseColorPicker();
         ncl_math::ColorF current = crosshair_color_.ToFloat();
         ncl_math::ColorF defaults_color = DefaultCrosshairColor().ToFloat();
 
@@ -700,33 +784,7 @@ void COptionsSubGame::OnCommand(const char* command)
         float defaults[4] = {defaults_color.r, defaults_color.g, defaults_color.b, 1.0f};
 
         CColorPickerDialog* picker = new CColorPickerDialog(this, this, kCrosshairColorParam, rgba, defaults, false);
-        picker->Activate();
-
-        // opening over the scene would hide the crosshair being colored, so the window
-        // goes under the preview
-        int preview_x = 0;
-        int preview_y = 0;
-        preview_->LocalToScreen(preview_x, preview_y);
-
-        int preview_wide = 0;
-        int preview_tall = 0;
-        preview_->GetSize(preview_wide, preview_tall);
-
-        int picker_wide = 0;
-        int picker_tall = 0;
-        picker->GetSize(picker_wide, picker_tall);
-
-        int workspace_x = 0;
-        int workspace_y = 0;
-        int workspace_wide = 0;
-        int workspace_tall = 0;
-        vgui2::surface()->GetWorkspaceBounds(workspace_x, workspace_y, workspace_wide, workspace_tall);
-
-        int picker_y = std::min(
-            preview_y + preview_tall + kGap,
-            workspace_y + workspace_tall - picker_tall - kMargin);
-
-        picker->SetPos(workspace_x + (workspace_wide - picker_wide) / 2, std::max(workspace_y, picker_y));
+        ActivateColorPicker(*picker);
         return;
     }
 
@@ -797,6 +855,13 @@ void COptionsSubGame::OnControlModified(Panel* panel)
 
 void COptionsSubGame::OnTextChanged(Panel* panel)
 {
+    if (panel == hud_blend_combo_)
+    {
+        UpdateHudColorPreview(hud_color_);
+        NotifyDataChanged();
+        return;
+    }
+
     if (panel == style_combo_ || panel == lag_style_combo_)
     {
         UpdateControlStates();
@@ -1138,6 +1203,13 @@ void COptionsSubGame::SetCrosshairColor(const ncl_math::Color& color)
 
 void COptionsSubGame::OnColorPicked(const char* param, const float rgba[4])
 {
+    if (V_stricmp(param, kHudColorParam) == 0)
+    {
+        hud_picker_color_ = CColorPickerDialog::ToDisplayedColor({rgba[0], rgba[1], rgba[2], rgba[3]});
+        UpdateHudColorPreview(hud_picker_color_);
+        return;
+    }
+
     if (stricmp(param, kCrosshairColorParam) != 0)
         return;
 
@@ -1145,6 +1217,89 @@ void COptionsSubGame::OnColorPicked(const char* param, const float rgba[4])
 
     SyncPreview();
     NotifyDataChanged();
+}
+
+void COptionsSubGame::OnColorPickEnded(const char* param, const float original[4], bool accepted)
+{
+    color_picker_ = nullptr;
+    if (V_stricmp(param, kHudColorParam) != 0)
+    {
+        CColorPickerDialog::IListener::OnColorPickEnded(param, original, accepted);
+        return;
+    }
+
+    preview_->SetHudNumbersAtTop(false);
+    if (accepted)
+    {
+        SetHudColor(hud_picker_color_);
+        NotifyDataChanged();
+    }
+    else
+    {
+        SetHudColor(hud_color_);
+    }
+}
+
+bool COptionsSubGame::CanOpenColorPicker(vgui2::Panel* page) const
+{
+    if (tabs_->GetActivePage() != page)
+    {
+        return false;
+    }
+
+    // A queued button command can arrive after an ancestor starts closing or hides.
+    for (vgui2::Panel* panel = page; panel; panel = panel->GetParent())
+    {
+        if (!panel->IsVisible() || !panel->IsEnabled())
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+void COptionsSubGame::ActivateColorPicker(CColorPickerDialog& picker)
+{
+    color_picker_ = &picker;
+    picker.Activate();
+
+    int preview_x = 0;
+    int preview_y = 0;
+    preview_->LocalToScreen(preview_x, preview_y);
+    int preview_bottom = preview_y + preview_->GetTall();
+
+    int workspace_x, workspace_y, workspace_wide, workspace_tall;
+    vgui2::surface()->GetWorkspaceBounds(workspace_x, workspace_y, workspace_wide, workspace_tall);
+    int picker_y = std::min(preview_bottom + kGap, workspace_y + workspace_tall - picker.GetTall() - kMargin);
+    picker_y = std::max(workspace_y, picker_y);
+    picker.SetPos(workspace_x + (workspace_wide - picker.GetWide()) / 2, picker_y);
+
+    preview_->SetHudNumbersAtTop(tabs_->GetActivePage() == hud_page_ && picker_y < preview_bottom);
+}
+
+hud::BlendMode COptionsSubGame::GetHudBlendMode() const
+{
+    int alpha_item = hud_blend_combo_->GetItemIDFromRow(static_cast<int>(hud::BlendMode::Alpha));
+    return hud_blend_combo_->GetActiveItem() == alpha_item ? hud::BlendMode::Alpha : hud::BlendMode::Additive;
+}
+
+void COptionsSubGame::SetHudBlendMode(hud::BlendMode blend)
+{
+    hud_blend_combo_->SilentActivateItemByRow(static_cast<int>(blend));
+    UpdateHudColorPreview(hud_color_);
+}
+
+void COptionsSubGame::UpdateHudColorPreview(ncl_math::Color color)
+{
+    hud_color_swatch_->SetSolidColor(color);
+    preview_->SetHudPreviewColor(color, GetHudBlendMode());
+}
+
+void COptionsSubGame::SetHudColor(ncl_math::Color color)
+{
+    hud_color_ = color;
+    UpdateHudColorPreview(color);
 }
 
 void COptionsSubGame::UpdateTextFromSlider(const SliderRow& row)

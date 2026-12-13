@@ -35,6 +35,8 @@ add_executable(${TARGET_NAME}
         ../src/GameUi/Controls/ImageFileCache.cpp
         ImageFileLayoutTests.cpp
         ../src/GameUi/Controls/ImageFileLayout.cpp
+        HudNumberSpritesTests.cpp
+        ../src/GameUi/Controls/hud_number_sprites.cpp
         ServerBrowserTextTests.cpp
         ServerFilterCountsTests.cpp
         ServerGameModeNamesTests.cpp
@@ -71,6 +73,7 @@ target_link_libraries(${TARGET_NAME} PRIVATE
         GTest::gtest_main
         SDL2::SDL2
         hl1_source_sdk::hl1_source_sdk
+        goldsrc::abi
         nitro_utils::nitro_utils
         NextClient::engine_mini
         NextClient::next_launcher

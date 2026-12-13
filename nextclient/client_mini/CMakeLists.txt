@@ -182,6 +182,10 @@ add_library(${PROJECT_NAME} SHARED
         src/hud/HudBaseHelper.h
         src/hud/GameHud.h
         src/hud/GameHud.cpp
+        src/hud/HudAppearance.cpp
+        src/hud/HudSpriteBlend.cpp
+        src/hud/shader_source.cpp
+        src/hud/vgui_surface.cpp
         src/hud/ExtendedAmmo.cpp
         src/hud/ammo_layout.cpp
         src/hud/ammo_layout.h
@@ -213,6 +217,8 @@ cmrc_add_resource_library(
         assets/shaders/radar_mask.frag
         assets/shaders/radar_prim.frag
         assets/shaders/radar_backdrop.frag
+        assets/shaders/hud_sprite.vert
+        assets/shaders/hud_sprite.frag
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE
@@ -221,6 +227,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
+        hud::hud
         nitro_api::nitro_api
         NextClient::gameui
         NextClient::engine_mini

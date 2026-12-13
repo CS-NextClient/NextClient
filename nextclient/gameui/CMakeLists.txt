@@ -61,12 +61,12 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
+        hud::hud
         NextClient::profiling
         hl1_source_sdk::hl1_source_sdk
         goldsrc::abi
         NextClient::engine_mini
         ncl_material::ncl_material
-        NextClient::client_mini
         NextClient::next_launcher
         nitro_utils::nitro_utils
         data_encoding::data_encoding
@@ -75,6 +75,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
         ncl_image::ncl_image
         view::view
         cvars::cvars
+        ncl_gl::ncl_gl
         ncl_math::ncl_math
         ncl_studio::ncl_studio
         crosshair::crosshair

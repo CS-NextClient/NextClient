@@ -1,10 +1,12 @@
 #include <string_view>
 
-#include <cvars/CvarDefinition.h>
-#include <cvars/cvar_defaults.h>
 #include <gtest/gtest.h>
 
-#include "next_client_mini/radar_cvars.h"
+#include <cvars/CvarDefinition.h>
+#include <cvars/cvar_defaults.h>
+#include <goldsrc/cvar.h>
+#include <hud/hud_color.h>
+#include <hud/radar_cvars.h>
 
 namespace
 {
@@ -63,4 +65,42 @@ TEST(CvarDefinition, RadarSettingsRemainArchived)
         SCOPED_TRACE(definition.name);
         EXPECT_NE(radar::FindCvar(definition.name).flags & goldsrc::FCVAR_ARCHIVE, 0);
     }
+}
+
+TEST(HudColor, DistinguishesBlackAndTransparentFromTheStockSetting)
+{
+    EXPECT_EQ(hud::ParseColor("0 0 0 255"), ncl_math::Color(0, 0, 0, 255));
+    EXPECT_EQ(hud::ParseColor(" 50 150 250\t0 "), ncl_math::Color(50, 150, 250, 0));
+    EXPECT_EQ(hud::ParseColor("default"), std::nullopt);
+}
+
+TEST(HudColor, DefaultsToStandardBlendingAndFullStrengthOrange)
+{
+    EXPECT_STREQ(cvars::kHudColorBlend.value, "0");
+    EXPECT_EQ(hud::BlendModeFromValue(0), hud::BlendMode::Additive);
+    EXPECT_EQ(hud::BlendModeFromValue(1), hud::BlendMode::Alpha);
+    EXPECT_EQ(hud::BlendModeFromValue(-1), hud::BlendMode::Additive);
+    EXPECT_EQ(hud::ColorFromValue(cvars::kHudColor.value), ncl_math::Color(255, 160, 0, 255));
+    EXPECT_EQ(hud::ColorFromValue("default"), ncl_math::Color(255, 160, 0, 255));
+}
+
+TEST(HudColor, AdditiveTintKeepsChangesInStockBrightnessAndScalesTheirStrength)
+{
+    ncl_math::Color tint{70, 255, 0, 255};
+    ncl_math::Color idle{100, 62, 0};
+    ncl_math::Color flash{200, 125, 0};
+
+    EXPECT_EQ(hud::TintAdditiveSprite(tint, idle), ncl_math::Color(27, 100, 0));
+    EXPECT_EQ(hud::TintAdditiveSprite(tint, flash), ncl_math::Color(54, 200, 0));
+    EXPECT_EQ(hud::TintAdditiveSprite(tint.WithAlpha(128), flash), ncl_math::Color(27, 100, 0));
+    EXPECT_EQ(hud::TintAdditiveSprite(tint.WithAlpha(0), flash), ncl_math::Color(0, 0, 0));
+}
+
+TEST(HudColor, RejectsInvalidAndIncompleteChannels)
+{
+    EXPECT_EQ(hud::ParseColor("0 0 0"), std::nullopt);
+    EXPECT_EQ(hud::ParseColor("0 0 0 256"), std::nullopt);
+    EXPECT_EQ(hud::ParseColor("0 -1 0 255"), std::nullopt);
+    EXPECT_EQ(hud::ParseColor("0 0 0 250x"), std::nullopt);
+    EXPECT_EQ(hud::ParseColor("0 0 0 255 1"), std::nullopt);
 }

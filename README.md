@@ -94,6 +94,8 @@ If you publish a build of your client based on NextClient, use a distinct name f
 | cl_discordrpc | 1             | No                          | Show what you're playing in Discord. |
 | cl_discordrpc_server | 1             | No                          | Show the server name in Discord. When 0, friends can't join you either. |
 | cl_discordrpc_join | 1             | No                          | Let Discord friends join your server. |
+| hud_color_blend | 0 | No | HUD blending. `0` uses standard additive blending and preserves brightness changes. `1` uses alpha blending. Also available under Game settings > HUD. |
+| hud_color | 255 160 0 255 | No | HUD color as `"r g b a"` with channels from 0 to 255. Alpha controls the strength of the additive effect or the opacity of alpha blending. Use alpha blending for visible black. |
 | hud_radar_mode | 1 | No | Radar mode: 0 - classic, 1 - advanced. |
 | hud_radar_scale | 1.15 | No | Radar size. Min: 0.5<br/>Max: 3.0 |
 | hud_radar_map_scale | 0.8 | No | Map zoom. Min: 0.25<br/>Max: 3.0 |
