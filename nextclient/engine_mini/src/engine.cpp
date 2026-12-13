@@ -853,10 +853,12 @@ public:
             SPR_ResetState();
             Mod_ResetState();
         });
+
         unsubs_.emplace_back(engine_data->Sys_Error |= [this](const char* error, const auto& next) {
             command_buffer_.Reset();
             render::GetLifecycle().OnFatalShutdown();
             CL_DeleteHttpDownloadManager();
+            DiscordPresence_Shutdown();
             EngineMiniStopWorkers();
             ncl_perf::Profiling_Stop();
             next->Invoke(error);
