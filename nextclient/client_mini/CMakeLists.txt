@@ -38,6 +38,8 @@ add_library(${PROJECT_NAME} SHARED
         src/invert_mouse.h
         src/multi_button_binds.cpp
         src/multi_button_binds.h
+        src/steam_avatars.cpp
+        src/steam_avatars.h
         src/hud/hud_sprite/sprite_rect.h
         src/hud/hud_sprite/sprite_color.h
         src/hud/hud_sprite/hud_sprite_state.h
