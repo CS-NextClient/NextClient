@@ -91,9 +91,7 @@ TEST_F(RendererLifecycleTest, ConstructionAndIndependentOwnersHaveNoLifecycleEff
 
 TEST_F(RendererLifecycleTest, MapResetDiscardsAndCancelsBeforeExternalReentry)
 {
-    goldsrc::cvar_t shader{};
     goldsrc::cvar_t materials{};
-    shader.string = const_cast<char*>("2.250");
     materials.string = const_cast<char*>("03");
     render::StudioDrawPacket packet;
     packet.meshes.emplace_back();
@@ -111,7 +109,7 @@ TEST_F(RendererLifecycleTest, MapResetDiscardsAndCancelsBeforeExternalReentry)
     render::preview::PreviewInteraction& picking = render::preview::ScenePreviewTestAccess::Interaction(owners_->state.preview);
     picking.Capture(packet);
     ASSERT_EQ(render::preview::PreviewInteractionTestAccess::Count(picking), 1u);
-    owners_->state.capture.Begin("map", shader, &materials);
+    owners_->state.capture.Begin("map", &materials);
     owners_->capture.on_set = [&] {
         EXPECT_EQ(owners_->state.effects.get_target_count(), 0u);
         EXPECT_EQ(render::StudioRendererTestAccess::QueuedCount(owners_->state.studio), 0u);
@@ -121,7 +119,6 @@ TEST_F(RendererLifecycleTest, MapResetDiscardsAndCancelsBeforeExternalReentry)
         if (event == "map")
         {
             EXPECT_FALSE(owners_->state.capture.is_pending());
-            EXPECT_STREQ(shader.string, "2.250");
             EXPECT_STREQ(materials.string, "03");
             EXPECT_EQ(render::StudioRendererTestAccess::QueuedCount(owners_->state.studio), 0u);
             EXPECT_EQ(render::preview::PreviewInteractionTestAccess::Count(picking), 0u);
@@ -234,11 +231,8 @@ TEST_F(RendererLifecycleTest, ReplacementContextAbandonsWithoutDeletingAndCanBeA
 
 TEST_F(RendererLifecycleTest, TerminalShutdownStopsInterceptionBeforeCaptureRestoreReentry)
 {
-    goldsrc::cvar_t shader{};
-    shader.string = const_cast<char*>("04.0");
-    render::RenderConfig config{};
-    config.studio_shader = &shader;
-    owners_->state.studio_engine.config = &config;
+    goldsrc::cvar_t materials = {};
+    materials.string = const_cast<char*>("04.0");
     goldsrc::engine_studio_api_t api{};
     api.StudioDrawPoints = StockDraw;
     render::StudioInterceptCallbacks callbacks;
@@ -246,12 +240,11 @@ TEST_F(RendererLifecycleTest, TerminalShutdownStopsInterceptionBeforeCaptureRest
     g_ActiveIntercept = &owners_->state.intercept;
     g_StockDraws = 0;
     owners_->state.intercept.PatchApi(&api, nullptr, callbacks);
+    owners_->state.capture.Begin("terminal", &materials);
     void (*copied_draw)() = api.StudioDrawPoints;
     copied_draw();
     ASSERT_EQ(g_StockDraws, 1u);
-    ASSERT_STREQ(owners_->state.studio.get_last_rejection(), "cvar is off");
-    owners_->state.capture.Begin("terminal", shader, nullptr);
-    shader.value = 1;
+    ASSERT_STREQ(owners_->state.studio.get_last_rejection(), "stock comparison frame");
     bool nested = false;
     owners_->capture.on_set = [&] {
         if (!nested)
@@ -259,14 +252,14 @@ TEST_F(RendererLifecycleTest, TerminalShutdownStopsInterceptionBeforeCaptureRest
             nested = true;
             copied_draw();
             EXPECT_EQ(g_StockDraws, 2u);
-            EXPECT_STREQ(owners_->state.studio.get_last_rejection(), "cvar is off");
+            EXPECT_STREQ(owners_->state.studio.get_last_rejection(), "stock comparison frame");
             owners_->state.lifecycle.OnClientStateClearing();
             owners_->state.lifecycle.OnContextCreated();
         }
     };
     owners_->state.lifecycle.BeginShutdown();
     EXPECT_TRUE(nested);
-    EXPECT_STREQ(shader.string, "04.0");
+    EXPECT_STREQ(materials.string, "04.0");
     EXPECT_EQ(api.StudioDrawPoints, StockDraw);
     g_ActiveIntercept = nullptr;
     owners_->capture.on_set = {};

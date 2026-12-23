@@ -11,15 +11,14 @@
 #include <goldsrc/view.h>
 #include <goldsrc/engine/client_state.h>
 
-#include "graphics/render/RenderConfig.h"
-#include "graphics/render/StudioShaderInterface.h"
+#include "RenderConfig.h"
+#include "StudioShaderInterface.h"
 
 namespace render
 {
     struct StudioViewInputs
     {
         bool network_session{};
-        bool shader_enabled{};
         bool materials_enabled = true;
         bool queue_enabled{};
         float blend = 1.0f;

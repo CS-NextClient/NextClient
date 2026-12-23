@@ -31,9 +31,7 @@ namespace render
         bool restoring_{};
         uint64_t revision_{};
         char name_[64]{};
-        goldsrc::cvar_t* studio_shader_{};
         goldsrc::cvar_t* studio_materials_{};
-        std::string saved_studio_shader_;
         std::string saved_studio_materials_;
 
     public:
@@ -46,7 +44,8 @@ namespace render
         {
             return state_ != State::Idle || restoring_;
         }
-        void Begin(const char* name, goldsrc::cvar_t& shader, goldsrc::cvar_t* materials);
+        bool is_stock_frame() const;
+        void Begin(const char* name, goldsrc::cvar_t* materials);
         void Cancel();
         void OnSceneEnd();
     };

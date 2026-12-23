@@ -1,4 +1,4 @@
-#include "graphics/render/StudioRenderer.h"
+#include "StudioRenderer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -15,19 +15,20 @@
 #include <tier1/strtools.h>
 
 #include "graphics/preview/PreviewInteraction.h"
-#include "graphics/render/ScopedGlState.h"
-#include "graphics/render/StudioDiagnostics.h"
-#include "graphics/render/StudioDump.h"
-#include "graphics/render/StudioIntercept.h"
-#include "graphics/render/StudioPreviewContext.h"
-#include "graphics/render/StudioSubmit.h"
+#include "RenderCaptureSession.h"
+#include "ScopedGlState.h"
+#include "StudioDiagnostics.h"
+#include "StudioDump.h"
+#include "StudioIntercept.h"
+#include "StudioPreviewContext.h"
+#include "StudioSubmit.h"
 #include "graphics/render/effects/StudioEffects.h"
 #include "graphics/render/material/MaterialCoverageRuntime.h"
 #include "graphics/render/material/MaterialEditSession.h"
 #include "graphics/render/material/ServerMaterials.h"
 #include "graphics/render/model/StudioGeometry.h"
 #include "graphics/render/model/studio_sub_model.h"
-#include "graphics/render/render_context.h"
+#include "render_context.h"
 #include "performance/PerformanceMonitor.h"
 #include "performance/performance_scopes.h"
 
@@ -696,10 +697,9 @@ namespace render
 
         const StudioPreviewInputs* preview = PreviewInputs(inputs.entity);
 
-        if ((preview == nullptr || !preview->authoring) &&
-            (engine_.config == nullptr || engine_.config->studio_shader == nullptr || engine_.config->studio_shader->value == 0.0f))
+        if ((preview == nullptr || !preview->authoring) && capture_.is_stock_frame())
         {
-            return Reject("cvar is off");
+            return Reject("stock comparison frame");
         }
 
         if (!device_.CheckAvailable())
@@ -1289,6 +1289,7 @@ namespace render
         StudioEffects& effects,
         StudioEngineBindings& engine,
         StudioDiagnostics& diagnostics,
+        const RenderCaptureSession& capture,
         MaterialCoverageRuntime& coverage,
         performance::PerformanceMonitor& monitor,
         performance::PerformanceMapper& mapper
@@ -1304,6 +1305,7 @@ namespace render
         effects_(effects),
         engine_(engine),
         diagnostics_(diagnostics),
+        capture_(capture),
         material_runtime_(shaders, manifests, textures, monitor),
         submission_sink_(
             device,

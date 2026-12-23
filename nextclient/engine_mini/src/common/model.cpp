@@ -1,6 +1,4 @@
-#include "engine.h"
-
-#include <ncl_perf/profiler.h>
+#include "model.h"
 
 #include <goldsrc/client_api.h>
 #include <goldsrc/engine/model.h>
@@ -9,21 +7,24 @@
 #include <goldsrc/format/studio.h>
 #include <goldsrc/server_api.h>
 #include <goldsrc/types.h>
+#include <ncl_perf/profiler.h>
 #include <ncl_studio/studio_validate.h>
 
+#include "engine.h"
 #include "console/console.h"
 #include "graphics/gl_local.h"
+#include "graphics/TextureBindingState.h"
 #include "graphics/detailtexture.h"
 #include "graphics/preview/preview_model.h"
 #include "graphics/render/StudioDraw.h"
 #include "graphics/render/StudioIntercept.h"
 #include "graphics/render/model/studio_model_cache.h"
-#include "common/model.h"
-#include "common/sys_dll.h"
-#include "common/zone.h"
+#include "filesystem.h"
+#include "sys_dll.h"
+#include "zone.h"
 #include "l_studio.h"
 
-char loadname[32];
+char loadname[goldsrc::MAX_MODEL_NAME];
 goldsrc::model_t mod_known[goldsrc::MAX_KNOWN_MODELS];
 int mod_numknown;
 goldsrc::mod_known_info_t mod_known_info[goldsrc::MAX_KNOWN_MODELS];
@@ -80,53 +81,67 @@ void Mod_FillInCRCInfo(goldsrc::qboolean trackCRC, int model_number)
     p->initialCRC = 0;
 }
 
-goldsrc::model_t* Mod_FindName(goldsrc::qboolean trackCRC, const char* name)
+static goldsrc::model_t* FindModel(goldsrc::qboolean track_crc, const char* name, bool hud_sprite)
 {
     NCL_PROFILE_SCOPE();
 
-    goldsrc::model_t* avail;
-    int i;
-    goldsrc::model_t* mod;
-
-    avail = NULL;
     if (!name[0])
+    {
         Sys_Error("Mod_ForName: NULL name");
+    }
 
-    for (i = 0, mod = mod_known; i < mod_numknown; i++, mod++)
+    goldsrc::model_t* avail = nullptr;
+    goldsrc::model_t* mod = mod_known;
+    int i = 0;
+    for (; i < mod_numknown; i++, mod++)
     {
         if (!Q_stricmp(mod->name, name))
+        {
             break;
+        }
 
         if (mod->needload == NL_UNREFERENCED)
         {
-            if (!avail || mod->type != goldsrc::mod_alias && mod->type != goldsrc::mod_studio)
+            if (!avail || (mod->type != goldsrc::mod_alias && mod->type != goldsrc::mod_studio))
+            {
                 avail = mod;
+            }
         }
     }
 
     if (i == mod_numknown)
     {
+        // A missing HUD sprite must not reserve a model slot or evict a reusable model.
+        if (hud_sprite && ((mod_numknown == goldsrc::MAX_KNOWN_MODELS && !avail) || !FS_FileExists(name)))
+        {
+            return nullptr;
+        }
+
         if (mod_numknown < goldsrc::MAX_KNOWN_MODELS)
         {
-            Mod_FillInCRCInfo(trackCRC, mod_numknown);
+            Mod_FillInCRCInfo(track_crc, mod_numknown);
             ++mod_numknown;
         }
         else
         {
             if (!avail)
+            {
                 Sys_Error("mod_numknown >= MAX_KNOWN_MODELS");
+            }
 
             render::Studio_Flush(render::StudioFlushReason::Resource);
             render::Studio_ForgetModel(avail);
             render::Models_ForgetModel(avail->name);
             mod = avail;
-            Mod_FillInCRCInfo(trackCRC, avail - mod_known);
+            Mod_FillInCRCInfo(track_crc, avail - mod_known);
         }
 
         if (mod->type == goldsrc::mod_studio || mod->type == goldsrc::mod_alias)
         {
             if (Cache_Check(&mod->cache))
+            {
                 Cache_Free(&mod->cache);
+            }
         }
 
         Q_memset(mod, 0, sizeof(goldsrc::model_t));
@@ -136,6 +151,17 @@ goldsrc::model_t* Mod_FindName(goldsrc::qboolean trackCRC, const char* name)
     }
 
     return mod;
+}
+
+goldsrc::model_t* Mod_FindName(goldsrc::qboolean trackCRC, const char* name)
+{
+    return FindModel(trackCRC, name, false);
+}
+
+goldsrc::model_t* Mod_LoadHudSprite(const char* name)
+{
+    goldsrc::model_t* model = FindModel(true, name, true);
+    return model ? Mod_LoadModel(model, false, true) : nullptr;
 }
 
 goldsrc::qboolean Mod_ValidateCRC(const char* name, goldsrc::CRC32_t crc)
@@ -461,8 +487,16 @@ goldsrc::model_t* Mod_LoadModel(goldsrc::model_t* mod, goldsrc::qboolean crash, 
             Mod_LoadAliasModel(mod, buf);
             break;
         case goldsrc::IDSPRITEHEADER:
-            Mod_LoadSpriteModel(mod, buf);
-            break;
+            {
+                // HUD sprites can be loaded during drawing. Keep the GL binding and the engine cache in sync.
+                TextureBindingCacheState cache = GL_CaptureTextureCache();
+                GLint binding = 0;
+                qglGetIntegerv(GL_TEXTURE_BINDING_2D, &binding);
+                Mod_LoadSpriteModel(mod, buf);
+                qglBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(binding));
+                GL_RestoreTextureCache(cache);
+                break;
+            }
         case IDSTUDIOHEADER:
             Mod_LoadStudioModel(mod, buf, length);
             break;

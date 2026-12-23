@@ -18,6 +18,12 @@ struct RadarDrawStats
     int quads;
 };
 
+struct RadarSignalMarker
+{
+    int radius{};
+    ncl_math::Color color{};
+};
+
 struct RadarDrawPlayerMarker
 {
     ncl_math::Vector2 pos{};
@@ -186,8 +192,11 @@ public:
     // drop shadow (luminance 0) stays black. One atlas per batch; a different one flushes.
     void DrawGlyph(unsigned int atlas, const ncl_math::Aabb2& rect, const ncl_math::Aabb2& uv, ncl_math::Color fill);
 
+    void DrawSprite(unsigned int texture, std::span<const ncl_math::Vector2, 4> corners, bool additive);
+
     void DrawBomb(ncl_math::Vector2 center, float half_extent, ncl_math::Color color);
 
+    void DrawInterference(ncl_math::Vector2 center, float radius, float time, RadarSignalMarker marker);
     void DrawDisconnectedSignal(ncl_math::Vector2 center, float half_extent, float half_width, ncl_math::Color color);
 
     void SetPrimClip(ncl_math::Vector2 center, float radius, bool square);
@@ -249,6 +258,14 @@ private:
     void UseProgram(GLuint p);
     void ApplyFade(GLint color_loc, GLint amt_loc);
     void AddQuad(GLenum blend_src, GLenum blend_dst, const PrimVertex (&corners)[4], GLuint tex = 0);
+    void AddTexturedQuad(
+        unsigned int texture,
+        std::span<const ncl_math::Vector2, 4> pos,
+        const ncl_math::Aabb2& uv,
+        ncl_math::Color fill,
+        float shape,
+        bool additive = false
+    );
     void AddShapeQuad(const ShapeParams& p, GLenum blend_src, GLenum blend_dst, ncl_math::Aabb2 quad);
     void EnsurePrograms();
     ncl_gl::Program& GetMaskProgram();

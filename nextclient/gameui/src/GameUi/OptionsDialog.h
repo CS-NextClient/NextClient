@@ -4,11 +4,6 @@
 #include "vgui_controls/KeyRepeat.h"
 #include "utldict.h"
 
-namespace render
-{
-    class ShaderRendererInterface;
-} // namespace render
-
 class COptionsDialog : public vgui2::PropertyDialog
 {
     DECLARE_CLASS_SIMPLE(COptionsDialog, vgui2::PropertyDialog);
@@ -30,7 +25,7 @@ private:
     class OptionsSubMiscellaneous *m_pOptionsSubMiscellaneous;
 
 public:
-    COptionsDialog(vgui2::Panel* parent, render::ShaderRendererInterface* renderer);
+    explicit COptionsDialog(vgui2::Panel* parent);
     ~COptionsDialog(void);
 
     void OnCommand(const char* command) override;

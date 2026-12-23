@@ -78,6 +78,8 @@ add_executable(${TARGET_NAME}
         ../src/hud/radar/layers/players/PlayerMarkerFade.cpp
         PlayerLastSeenTests.cpp
         RadarFadeTests.cpp
+        RadarControlTests.cpp
+        ../src/hud/radar/control/Control.cpp
         RadarPolicyTests.cpp
         RadarBroadcastTests.cpp
         MarkerIdentityTests.cpp
@@ -162,6 +164,7 @@ add_executable(radar-gl-tests
         ProgramBuildCallbacksTests.cpp
         RadarGraphicsLifetimeTests.cpp
         RadarDrawGlTests.cpp
+        ../src/hud/radar/layers/ServerLayer.cpp
         HudSpriteBlendTests.cpp
         RadarGlContext.cpp
         ../src/hud/HudSpriteBlend.cpp

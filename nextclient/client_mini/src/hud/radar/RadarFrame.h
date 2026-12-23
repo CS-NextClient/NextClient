@@ -3,7 +3,7 @@
 #include <goldsrc/entity.h>
 
 #include "hud/radar/map/layers/RadarMapLayers.h"
-#include "hud/radar/RadarTeam.h"
+#include "RadarTeam.h"
 #include "hud/radar/render/RadarView.h"
 
 // highlight_team follows the observed player; highlight_idx is zero outside a player view.
@@ -34,6 +34,7 @@ struct RadarFrame
     int flash_alpha; // 0..255, 0 when not blinding
     RadarShape shape;
     RadarLayerView layer_view{};
+    bool local_names{};
 };
 
 inline bool RadarFrame_IsEntityCurrent(const FrameContext& context, const goldsrc::cl_entity_t* entity)

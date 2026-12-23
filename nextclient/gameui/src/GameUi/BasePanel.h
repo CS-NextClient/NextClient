@@ -137,7 +137,7 @@ class CBasePanel : public vgui2::Panel
     DECLARE_CLASS_SIMPLE(CBasePanel, vgui2::Panel);
 
 public:
-    CBasePanel(CGameUI& host, ScenePreviewInterface* preview, render::ShaderRendererInterface* renderer);
+    CBasePanel(CGameUI& host, ScenePreviewInterface* preview);
     void CreateDeveloperTools(goldsrc::cl_enginefunc_t& engine, vgui2::ILocalize& localize);
     ~CBasePanel(void) override;
 
@@ -226,7 +226,6 @@ private:
 private:
     CGameUI& m_Host;
     ScenePreviewInterface* m_Preview;
-    render::ShaderRendererInterface* m_Renderer;
     CMainMenuGameLogo *m_pGameLogo;
     CUtlVector<CBackgroundMenuButton *> m_pGameMenuButtons;
     CGameMenu *m_pGameMenu;

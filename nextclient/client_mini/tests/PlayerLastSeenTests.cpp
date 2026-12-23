@@ -29,7 +29,7 @@ TEST(PlayerLastSeen, HoldsFadesAndExpiresAtTheSameTimeAsADeathMark)
     PlayerLastSeen::Observation seen[] = {{1, {100.0f, 100.0f}, RadarTeam::Terrorist}};
     memory.Update(seen, 1.0f);
     memory.Update({}, 10.0f);
-    deaths.Add(seen[0].pos, {255, 0, 0, 255}, 10.0f);
+    deaths.Add(1, seen[0].pos, {255, 0, 0, 255}, 10.0f);
 
     const std::pair<float, int> timeline[] = {{10.0f, 255}, {12.0f, 255}, {13.0f, 255}, {13.75f, 127}, {14.0f, 85}, {14.49f, 1}};
 

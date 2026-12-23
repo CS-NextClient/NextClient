@@ -17,7 +17,7 @@
 #include <vgui_controls/ComboBox.h>
 #include <vgui_controls/PropertyPage.h>
 #include <nitro_utils/config/FileConfigProvider.h>
-#include "GameUi/OptionsDialog/VideoSettings.h"
+#include "VideoSettings.h"
 #include "VideoAdvancedDialog.h"
 #include "IGameUIFuncs.h"
 
@@ -27,10 +27,6 @@ namespace vgui2
     class ComboBox;
 }
 
-namespace render
-{
-    class ShaderRendererInterface;
-} // namespace render
 class CCvarSlider;
 class CCvarToggleCheckButton;
 
@@ -43,7 +39,6 @@ class COptionsSubVideo : public vgui2::PropertyPage
 
 private:
     std::shared_ptr<nitro_utils::FileConfigProvider> m_pUserConfig;
-    render::ShaderRendererInterface* m_Renderer;
 
     video_options::VideoSettings m_SavedSettings;
     video_options::VideoSettings m_CurrentSettings;
@@ -61,7 +56,6 @@ private:
     vgui2::ComboBox* m_pMsaa{};
     CCvarToggleCheckButton *m_pDetailTextures;
     CCvarToggleCheckButton *m_pVsync;
-    CCvarToggleCheckButton* m_pShaderRenderer{};
     vgui2::CheckButton *m_pHDModels;
     vgui2::CheckButton *m_pAddonsFolder;
     vgui2::CheckButton *m_pLowVideoDetail;
@@ -81,14 +75,13 @@ private:
     vgui2::DHANDLE<CVideoAdvancedDialog> m_hVideoAdvancedDialog;
 
 public:
-    COptionsSubVideo(vgui2::Panel* parent, std::shared_ptr<nitro_utils::FileConfigProvider> config, render::ShaderRendererInterface* renderer);
+    COptionsSubVideo(vgui2::Panel* parent, std::shared_ptr<nitro_utils::FileConfigProvider> config);
     ~COptionsSubVideo();
 
     virtual void OnResetData();
     virtual void OnApplyChanges();
     virtual void OnCommand(const char *command);
     void OnPageShow() override;
-    void OnThink() override;
     bool SavePendingSettings();
 
 private:
@@ -97,7 +90,6 @@ private:
     void ApplyVidSettings();
 
     void        SetCurrentResolutionComboItem();
-    void UpdateShaderRenderingAvailability();
     void ReadDisplayModeControls();
     void ResetDisplayModeControls();
     void UpdateMsaaAvailability();

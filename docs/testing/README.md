@@ -20,6 +20,7 @@ Use the tables below to choose a verification procedure. Each procedure describe
 | Area | Procedure or cases |
 |---|---|
 | Radar scenarios | [Manual test cases and role/outcome matrix](manual-testing-scenarios.md) |
+| Server control of the radar | [Test plugin commands and expected results](radar-control.md) |
 | Radar layers | [Verification procedure](radar-layers.md) and [acceptance cases](radar-layer-cases.md) |
 | Studio rendering | [Rendering verification](studio-rendering.md) and [rigid instancing](studio-rigid-instancing.md) |
 | Material editor | [Scene verification](material-editor-scene.md) |

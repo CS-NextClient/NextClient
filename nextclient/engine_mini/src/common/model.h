@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include <goldsrc/engine/model.h>
 #include <goldsrc/types.h>
 
@@ -12,7 +14,7 @@ enum
     NL_CLIENT
 };
 
-extern char loadname[32];
+extern char loadname[goldsrc::MAX_MODEL_NAME];
 extern goldsrc::model_t mod_known[goldsrc::MAX_KNOWN_MODELS];
 extern int mod_numknown;
 
@@ -20,6 +22,7 @@ extern goldsrc::qboolean gSpriteMipMap;
 
 void* Mod_Extradata(goldsrc::model_t* mod);
 goldsrc::model_t* Mod_FindName(goldsrc::qboolean trackCRC, const char* name);
+goldsrc::model_t* Mod_LoadHudSprite(const char* name);
 goldsrc::qboolean Mod_ValidateCRC(const char* name, goldsrc::CRC32_t crc);
 void Mod_NeedCRC(const char* name, goldsrc::qboolean needCRC);
 void Mod_LoadStudioModel(goldsrc::model_t* mod, void* buffer, int file_length);

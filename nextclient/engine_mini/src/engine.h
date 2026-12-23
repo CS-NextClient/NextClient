@@ -169,6 +169,7 @@ void CL_RemoveFromResourceList(goldsrc::resource_t* pResource);
 void CL_MoveToOnHandList(goldsrc::resource_t* pResource);
 
 // client/cl_parse.cpp
+void CL_ProcessFile_0(goldsrc::qboolean successfully_received, const char* filename);
 void CL_StartResourceDownloading(const char *pszMessage, bool bCustom);
 void CL_ClearResourceLists();
 void CL_CreateResourceList();

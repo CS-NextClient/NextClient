@@ -489,21 +489,6 @@
         "tabPosition" "6"
         "editable" "0"
     }
-    "ShaderRendering"
-    {
-        "ControlName" "CCvarToggleCheckButton"
-        "fieldName" "ShaderRendering"
-        "xpos" "248"
-        "ypos" "250"
-        "wide" "280"
-        "tall" "24"
-        "visible" "1"
-        "enabled" "0"
-        "tabPosition" "13"
-        "labelText" "#GameUI_ShaderRendering"
-        "textAlignment" "west"
-        "textinsetx" "6"
-    }
 	"AdvancedVideo"
 	{
 		"ControlName"		"Button"
@@ -519,7 +504,7 @@
 		"pin_to_sibling_corner"		"0"
 		"visible"		"1"
 		"enabled"		"1"
-		"tabPosition"		"14"
+		"tabPosition"		"13"
 		"labelText"		"#GameUI_VideoAdvancedBtn"
 		"textAlignment"		"west"
 		"dulltext"		"0"

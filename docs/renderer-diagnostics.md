@@ -7,13 +7,12 @@ These commands compare NextClient rendering with the stock engine, capture image
 ## Selecting the renderer
 
 ```text
-r_studio_shader 1
 r_studio_materials 1
 r_studio_queue 1
 r_studio_info
 ```
 
-`r_studio_shader 1` enables NextClient Studio rendering and requires OpenGL 3.3 compatibility support. `0` selects the stock renderer. `r_studio_materials 1` enables custom materials. At `0`, NextClient still renders models, but without those materials. Both settings default to `1`.
+NextClient automatically uses shaders for Studio models when the current OpenGL context supports the 3.3 compatibility profile. Otherwise the engine draws the models. Custom materials are enabled by default. Setting `r_studio_materials 0` disables custom materials while keeping the shader renderer active.
 
 `r_studio_queue 1` allows models to be grouped for rendering. `0` disables the queue for comparison. The queue is enabled by default. Some models are drawn separately regardless of this setting, so evaluate the result using counters and CPU/GPU time.
 
@@ -88,7 +87,7 @@ Choose a stationary scene and run:
 r_studio_ab render_compare
 ```
 
-The command saves two images in the game directory: `render_compare_off.tga` from the stock renderer and `render_compare_on.tga` from NextClient. It then restores the settings. Custom materials are disabled in both captures. A map must be loaded, and a second capture cannot start until the first finishes.
+With a map loaded, the command saves two consecutive frames in the game directory. The stock renderer draws `render_compare_off.tga` and NextClient draws `render_compare_on.tga`. The client disables custom materials for both frames and restores `r_studio_materials` afterward. The comparison leaves the features reported to the server unchanged. A second capture can start after the first finishes.
 
 The images come from different frames, so motion and animation can cause differences. Also account for fullbright behavior and the absence of stock planar shadows on NextClient models. See the [Studio checks](testing/studio-rendering.md#image-interpretation) for image analysis.
 

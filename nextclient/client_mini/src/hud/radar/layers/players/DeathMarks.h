@@ -22,7 +22,7 @@ private:
         ncl_math::Vector3 pos;
         ncl_math::Color color;
         float time;
-        bool active;
+        int player;
     };
 
 public:
@@ -38,7 +38,8 @@ public:
     static constexpr float kLifetime = 4.5f; // includes kHold
 
     void Reset();
-    void Add(ncl_math::Vector3 world, ncl_math::Color color, float time);
+    void Add(int player, ncl_math::Vector3 world, ncl_math::Color color, float time);
+    void Forget(int player);
 
     int CollectVisible(std::span<Visible> out, float time);
 };

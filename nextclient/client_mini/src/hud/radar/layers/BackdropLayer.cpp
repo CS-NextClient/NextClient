@@ -3,10 +3,6 @@
 #include <algorithm>
 #include <span>
 
-#include "main.h"
-
-#include "hud/radar/integration/Performance.h"
-
 #include <goldsrc/client_api.h>
 #include <goldsrc/cvar.h>
 #include <goldsrc/engine/model.h>
@@ -17,6 +13,8 @@
 #include <ncl_math/color.h>
 #include <hud/radar_cvars.h>
 
+#include "main.h"
+#include "hud/radar/integration/Performance.h"
 #include "hud/radar/integration/RadarConfig.h"
 #include "hud/radar/render/RadarDraw.h"
 #include "hud/radar/markers/RadarLayerMarker.h"
@@ -107,7 +105,6 @@ void BackdropLayer::Draw(const RadarFrame& frame)
     {
         DrawSmoke(frame);
     }
-    DrawBorder(frame);
 }
 
 void BackdropLayer::DrawBackground(const RadarFrame& frame)

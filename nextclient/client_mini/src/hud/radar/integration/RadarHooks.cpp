@@ -1,21 +1,27 @@
 #include "RadarHooks.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <vector>
 
-#include "main.h"
-
 #include <next_client_mini/client_mini.h>
+#include <next_engine_mini/ClientStringsInterface.h>
+#include <next_engine_mini/ShaderRendererInterface.h>
 #include <data_types/MessageReader.h>
 #include <goldsrc/client_api.h>
+#include <goldsrc/cstrike/game.h>
+#include <goldsrc/engine/client_state.h>
 #include <goldsrc/event_api.h>
 #include <vgui/IPanel.h>
 #include <vgui/ISurface.h>
 #include <vgui/IVGui.h>
 
+#include "main.h"
+#include "hlsdk/sys_dll.h"
+#include "hud/radar/control/Control.h"
 #include "hud/radar/markers/RadarBroadcast.h"
-#include "hud/radar/integration/RadarScoreboard.h"
+#include "RadarScoreboard.h"
 #include "hud/radar/render/RadarView.h"
 #include "hud/radar/render/text/HudTextBuffer.h"
 #include "hud/radar/policy/SmokeRegistry.h"
@@ -23,6 +29,15 @@
 
 namespace
 {
+    struct ScoreboardUi
+    {
+        vgui2::IPanel* panels{};
+        vgui2::ISurface* surface{};
+        vgui2::IVGui* vgui{};
+        vgui2::VPANEL panel{};
+        vgui2::VPANEL root{};
+    };
+
     HudTextBuffer g_TextBuffer;
     goldsrc::cl_enginefunc_t g_OriginalTextTable;
     goldsrc::cl_enginefunc_t* g_PatchedEngTable;
@@ -69,7 +84,40 @@ namespace
     }
 
     RadarSinks g_Sinks;
+    ClientStringsInterface* g_Strings = nullptr;
+    render::ShaderRendererInterface* g_ShaderRenderer = nullptr;
     void (*g_OrigCreatesmoke)(goldsrc::event_args_t*);
+
+    double ControlTime()
+    {
+        return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
+
+    radar::control::Recipient CurrentRecipient()
+    {
+        int index = eng()->client_state->playernum + 1;
+        int team = index > 0 && index <= goldsrc::cstrike::MAX_PLAYERS ? client()->g_PlayerExtraInfo[index].teamnumber : 0;
+        return {team, g_iUser1, gEngfuncs.IsSpectateOnly() != 0};
+    }
+
+    int HandleRadarControl(const char*, int size, void* data)
+    {
+        // The first snapshot can arrive during sign-on, before the first active HUD frame.
+        if (g_Sinks.control && eng()->client_static->state >= goldsrc::ca_connected)
+        {
+            if (!g_ShaderRenderer->is_available())
+            {
+                g_Sinks.control->Invalidate(CurrentRecipient());
+                return 1;
+            }
+
+            g_Sinks.control->Receive(
+                CurrentRecipient(), data, size, ControlTime(), [](uint16_t id) { return g_Strings->Find(id); }, gEngfuncs.GetClientTime()
+            );
+        }
+
+        return 1;
+    }
 
     bool IsNonZero(const ncl_math::Vector3& v)
     {
@@ -106,15 +154,6 @@ namespace
 
         next->Invoke(name, cb);
     }
-
-    struct ScoreboardUi
-    {
-        vgui2::IPanel* panels{};
-        vgui2::ISurface* surface{};
-        vgui2::IVGui* vgui{};
-        vgui2::VPANEL panel{};
-        vgui2::VPANEL root{};
-    };
 
     void SolvePanelTree(vgui2::IPanel& panels, vgui2::VPANEL panel)
     {
@@ -284,6 +323,36 @@ void RadarHooks_UnpatchHudText()
     g_PatchedEngTable = nullptr;
 }
 
+void RadarHooks_InitControl()
+{
+    CreateInterfaceFn factory = Sys_GetFactory("next_engine_mini.dll");
+    g_Strings = factory ? static_cast<ClientStringsInterface*>(factory(CLIENT_STRINGS_INTERFACE_VERSION, nullptr)) : nullptr;
+    if (!g_Strings)
+    {
+        Sys_Error("next_engine_mini.dll requires " CLIENT_STRINGS_INTERFACE_VERSION);
+    }
+    g_ShaderRenderer = static_cast<render::ShaderRendererInterface*>(factory(SHADER_RENDERER_INTERFACE_VERSION, nullptr));
+    if (!g_ShaderRenderer)
+    {
+        Sys_Error("next_engine_mini.dll requires " SHADER_RENDERER_INTERFACE_VERSION);
+    }
+    gEngfuncs.pfnHookUserMsg("ncl_radar_v1", HandleRadarControl);
+}
+
+void RadarHooks_PollControl()
+{
+    if (!g_Sinks.control || eng()->client_static->state != goldsrc::ca_active)
+    {
+        return;
+    }
+
+    std::string command = g_Sinks.control->Poll(CurrentRecipient(), ControlTime(), g_ShaderRenderer->is_available());
+    if (!command.empty() && !eng()->client_static->demoplayback)
+    {
+        gEngfuncs.pfnServerCmd(command.c_str());
+    }
+}
+
 void RadarHooks_SetSinks(const RadarSinks& sinks)
 {
     g_Sinks = sinks;
@@ -297,6 +366,8 @@ const RadarSinks& RadarHooks_Sinks()
 void RadarHooks_ClearSinks()
 {
     g_Sinks = RadarSinks{};
+    g_Strings = nullptr;
+    g_ShaderRenderer = nullptr;
 }
 
 void RadarHooks_FlushText()
@@ -379,6 +450,19 @@ void RadarHooks_Subscribe(nitroapi::NitroApiInterface* nitro_api, std::vector<st
 {
     nitroapi::ClientData* client_data = nitro_api->GetClientData();
     unsub.emplace_back(nitro_api->GetEngineData()->VGUI2_Draw_SetTextColor |= VGUI2_Draw_SetTextColorHandler);
+    unsub.emplace_back(nitro_api->GetEngineData()->CL_ClearState += [](goldsrc::qboolean) {
+        if (g_Sinks.control)
+        {
+            if (eng()->client_static->state == goldsrc::ca_disconnected)
+            {
+                *g_Sinks.control = {};
+            }
+            else
+            {
+                g_Sinks.control->ResetMap();
+            }
+        }
+    });
     unsub.emplace_back(nitro_api->GetEngineData()->CL_HookEvent |= CL_HookEventHandler);
     unsub.emplace_back(client_data->UserMsg_Radar |= UserMsg_RadarHandler);
     unsub.emplace_back(client_data->UserMsg_BombDrop |= UserMsg_BombDropHandler);

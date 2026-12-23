@@ -1,17 +1,29 @@
-#include "client/cl_string_registry.h"
+#include "cl_string_registry.h"
 
 #include <utility>
 
 #include <data_types/MessageReader.h>
 #include <goldsrc/client_api.h>
+#include <next_engine_mini/ClientStringsInterface.h>
 
-#include "client/ClientStringRegistry.h"
-#include "client/cl_main.h"
+#include "ClientStringRegistry.h"
+#include "cl_main.h"
 #include "console/console.h"
 #include "engine.h"
 
 namespace
 {
+    class ClientStrings final : public ClientStringsInterface
+    {
+    public:
+        const char* Find(uint16_t id) const override
+        {
+            return CL_StringRegistryGetString(id);
+        }
+    };
+
+    EXPOSE_SINGLE_INTERFACE(ClientStrings, ClientStringsInterface, CLIENT_STRINGS_INTERFACE_VERSION);
+
     ClientStringRegistry g_Registry;
     int g_MsgNclStrReg = 0;
 

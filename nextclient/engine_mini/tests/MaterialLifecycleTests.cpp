@@ -737,17 +737,13 @@ namespace
     protected:
         CaptureBackend backend_;
         render::RenderCaptureSession capture_{backend_};
-        goldsrc::cvar_t shader_{};
         goldsrc::cvar_t materials_{};
 
         void SetUp() override
         {
             g_CaptureSucceeds = true;
-            shader_.name = "r_studio_shader";
             materials_.name = "r_studio_materials";
-            Cvar_DirectSet(&shader_, "2.500");
             Cvar_DirectSet(&materials_, "0.7500");
-            render::g_RenderCfg.studio_shader = &shader_;
             render::g_RenderCfg.studio_materials = &materials_;
             gEngfuncs.pfnGetLevelName = LevelName;
             gEngfuncs.pfnGetGameDirectory = GameDirectory;
@@ -763,12 +759,12 @@ namespace
 
         void Start()
         {
-            capture_.Begin("studio_ab", *render::g_RenderCfg.studio_shader, render::g_RenderCfg.studio_materials);
+            capture_.Begin("studio_ab", render::g_RenderCfg.studio_materials);
         }
 
         void ExpectRestored()
         {
-            EXPECT_STREQ(shader_.string, "2.500");
+            EXPECT_FALSE(capture_.is_stock_frame());
             EXPECT_STREQ(materials_.string, "0.7500");
         }
     };
@@ -1289,10 +1285,10 @@ TEST_F(MaterialSyncTest, ConsoleApiRetainsEntityWideParameterUpdatesAndBindingPr
     ExpectWear(7, "second.bmp", 1.0f);
 }
 
-TEST_F(RenderCaptureTest, CancelPendingOffRestoresCvarsAndMakesLaterSceneEndInert)
+TEST_F(RenderCaptureTest, CancelPendingOffRestoresMaterialsAndMakesLaterSceneEndInert)
 {
     Start();
-    EXPECT_STREQ(shader_.string, "0");
+    EXPECT_TRUE(capture_.is_stock_frame());
     EXPECT_STREQ(materials_.string, "0");
 
     capture_.Cancel();
@@ -1301,11 +1297,11 @@ TEST_F(RenderCaptureTest, CancelPendingOffRestoresCvarsAndMakesLaterSceneEndIner
     ExpectRestored();
 }
 
-TEST_F(RenderCaptureTest, CancelPendingOnRestoresCvars)
+TEST_F(RenderCaptureTest, CancelPendingOnRestoresMaterials)
 {
     Start();
     capture_.OnSceneEnd();
-    ASSERT_STREQ(shader_.string, "1");
+    ASSERT_FALSE(capture_.is_stock_frame());
     ASSERT_STREQ(materials_.string, "0");
 
     capture_.Cancel();
@@ -1314,11 +1310,9 @@ TEST_F(RenderCaptureTest, CancelPendingOnRestoresCvars)
 
 TEST_F(RenderCaptureTest, CancelIdlePreservesCurrentSettings)
 {
-    Cvar_DirectSet(&shader_, "0.250");
     Cvar_DirectSet(&materials_, "3.000");
     capture_.Cancel();
 
-    EXPECT_STREQ(shader_.string, "0.250");
     EXPECT_STREQ(materials_.string, "3.000");
 }
 
@@ -1326,14 +1320,12 @@ TEST_F(RenderCaptureTest, CanceledCaptureCanRestartWithANewSettingsSnapshot)
 {
     Start();
     capture_.Cancel();
-    Cvar_DirectSet(&shader_, "0.250");
     Cvar_DirectSet(&materials_, "3.000");
     Start();
     capture_.OnSceneEnd();
     capture_.Cancel();
     capture_.Cancel();
 
-    EXPECT_STREQ(shader_.string, "0.250");
     EXPECT_STREQ(materials_.string, "3.000");
 }
 
@@ -1346,7 +1338,7 @@ TEST_F(RenderCaptureTest, RepeatedBeginCannotReplaceTheActiveSettingsSnapshot)
     ExpectRestored();
 }
 
-TEST_F(RenderCaptureTest, FailedOffFrameRestoresCvars)
+TEST_F(RenderCaptureTest, FailedOffFrameRestoresMaterials)
 {
     g_CaptureSucceeds = false;
     Start();
@@ -1355,7 +1347,7 @@ TEST_F(RenderCaptureTest, FailedOffFrameRestoresCvars)
     ExpectRestored();
 }
 
-TEST_F(RenderCaptureTest, FailedOnFrameRestoresCvars)
+TEST_F(RenderCaptureTest, FailedOnFrameRestoresMaterials)
 {
     Start();
     capture_.OnSceneEnd();
@@ -1368,14 +1360,13 @@ TEST_F(RenderCaptureTest, FailedOnFrameRestoresCvars)
 TEST_F(RenderCaptureTest, CancelRestoresTheCapturedCvarOwnerWhenConfigurationReferencesChange)
 {
     Start();
-    render::g_RenderCfg.studio_shader = nullptr;
     render::g_RenderCfg.studio_materials = nullptr;
     capture_.Cancel();
 
     ExpectRestored();
 }
 
-TEST_F(RenderCaptureTest, CaptureWithoutMaterialCvarRestoresShader)
+TEST_F(RenderCaptureTest, CaptureWithoutMaterialCvarRestoresNormalRendering)
 {
     render::g_RenderCfg.studio_materials = nullptr;
     Start();

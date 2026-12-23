@@ -6,11 +6,7 @@
 #include <cstdint>
 #include <cstring>
 
-#include "main.h"
-
-#include "hud/radar/integration/Performance.h"
-
-#include <strtools.h>
+#include <tier1/strtools.h>
 #include <ncl_math/vec3.h>
 #include <hud/radar_cvars.h>
 #include <goldsrc/client_api.h>
@@ -19,6 +15,8 @@
 #include <goldsrc/entity.h>
 #include <goldsrc/pmove.h>
 
+#include "main.h"
+#include "hud/radar/integration/Performance.h"
 #include "hud/radar/integration/RadarConfig.h"
 #include "hud/radar/integration/RadarDebug.h"
 #include "hud/radar/layers/players/PlayerObserver.h"
@@ -81,6 +79,8 @@ namespace
                 return "team";
             case PlayersLayer::ResetReason::Observer:
                 return "observer";
+            case PlayersLayer::ResetReason::Signal:
+                return "signal";
             case PlayersLayer::ResetReason::Count:
                 break;
         }
@@ -99,14 +99,16 @@ PlayersLayer::PlayersLayer(
     RadarVisibility& visibility,
     const RadarPolicy& policy,
     const RadarBroadcast& broadcast,
-    RadarText& text
+    RadarText& text,
+    const radar::control::Policy& server
 ) :
     draw_(draw),
     performance_(performance),
     visibility_(visibility),
     policy_(policy),
     text_(text),
-    broadcast_(broadcast)
+    broadcast_(broadcast),
+    server_(server)
 {
 }
 
@@ -140,8 +142,12 @@ void PlayersLayer::Draw(const RadarFrame& frame)
 
     if (frame.ctx.spectating)
     {
+        if (std::ranges::any_of(server_.player_positions, [](const auto& position) { return position.has_value(); }))
+        {
+            DrawPlayers(frame);
+        }
         DrawObserver(frame);
-        DrawObserverStatus(frame);
+        DrawSignalLost(frame);
         return;
     }
 
@@ -187,7 +193,7 @@ void PlayersLayer::DrawObserver(const RadarFrame& frame)
     
     const RadarLayerPlacement& placement = player_placement.placement;
     ncl_math::Vector2 pos = placement.marker;
-    ncl_math::Color color = RadarPalette::kHighlight.WithAlpha((int)(255 * style.opacity));
+    ncl_math::Color color = server_.MarkerColor(marker.player, frame.ctx.highlight_team, true).WithAlpha((int)(255 * style.opacity));
 
     draw_.BeginPrims();
 
@@ -205,7 +211,43 @@ void PlayersLayer::DrawObserver(const RadarFrame& frame)
     draw_.EndPrims();
 }
 
-void PlayersLayer::DrawObserverStatus(const RadarFrame& frame)
+RadarSignalMarker PlayersLayer::GetSignalMarker(const RadarFrame& frame) const
+{
+    int slot = frame.ctx.self_idx;
+    if (!server_.show_self || !frame.ctx.local || frame.ctx.spectating || slot < 1 || slot > kRadarMaxPlayers ||
+        client()->g_PlayerExtraInfo[slot].dead)
+    {
+        return {};
+    }
+    int dot = std::max(2, (int)(frame.box.marker_px * kPlayerDotScale));
+    return {dot, server_.MarkerColor(slot, frame.ctx.highlight_team, true)};
+}
+
+void PlayersLayer::DrawSignalSelf(const RadarFrame& frame)
+{
+    RadarSignalMarker marker = GetSignalMarker(frame);
+    if (!marker.radius)
+    {
+        return;
+    }
+
+    const float* origin = frame.ctx.local->origin;
+    ncl_math::Vector2 pos = frame.t.WorldToScreen({origin[0], origin[1]});
+    ncl_math::Vector2 dir = frame.t.MarkerDirection(g_MainViewAngles[1]);
+    RadarPlayerPlacement player = RadarLayerMarker_PlacePlayer(frame.shape, pos, dir, marker.radius, marker.radius, {});
+    draw_.BeginPrims();
+    if (player.placement.offscreen)
+    {
+        DrawEdgeArrow(player.placement.marker, player.out_dir, marker.radius, marker.color);
+    }
+    else
+    {
+        DrawMarker(player.placement.marker, dir, marker.radius, marker.color);
+    }
+    draw_.EndPrims();
+}
+
+void PlayersLayer::DrawSignalLost(const RadarFrame& frame)
 {
     PlayerObserverIcon icon = PlayerObserver_BuildStatusIcon(frame.box, frame.shape);
     draw_.BeginPrims();
@@ -247,7 +289,7 @@ void PlayersLayer::OnPlayerRespawn(ResetReason reason, float previous_time, floa
 void PlayersLayer::DumpMarkers() const
 {
     gEngfuncs.Con_Printf(
-        "radar resets: total=%d hud=%d init_hud=%d video=%d player_clock=%d radar_clock=%d team=%d observer=%d "
+        "radar resets: total=%d hud=%d init_hud=%d video=%d player_clock=%d radar_clock=%d team=%d observer=%d signal=%d "
         "last=%s previous_time=%.6f time=%.6f\n",
         marker_resets_,
         reset_counts_[(size_t)ResetReason::Hud],
@@ -257,6 +299,7 @@ void PlayersLayer::DumpMarkers() const
         reset_counts_[(size_t)ResetReason::RadarClock],
         reset_counts_[(size_t)ResetReason::Team],
         reset_counts_[(size_t)ResetReason::Observer],
+        reset_counts_[(size_t)ResetReason::Signal],
         ResetReasonName(reset_reason_),
         reset_previous_time_,
         reset_time_
@@ -405,6 +448,15 @@ void PlayersLayer::DrawTrack(const RadarFrame& frame, int player, ncl_math::Colo
     }
 }
 
+void PlayersLayer::ClearPlayerHistory(int player)
+{
+    tracks_.Clear(player);
+    prev_alive_[player] = false;
+    prev_snapshot_[player] = false;
+    last_seen_.Forget(player);
+    marker_fade_[player].Reset();
+}
+
 void PlayersLayer::RecordPlayerDeathIfNew(int player, RadarTeam team, float time)
 {
     if (!prev_alive_[player])
@@ -416,8 +468,8 @@ void PlayersLayer::RecordPlayerDeathIfNew(int player, RadarTeam team, float time
 
     if (team == RadarTeam::Terrorist || team == RadarTeam::CounterTerrorist)
     {
-        const ncl_math::Color& dc = (team == RadarTeam::Terrorist) ? RadarPalette::kTerrorist : RadarPalette::kCounterTerrorist;
-        deaths_.Add(prev_pos_[player], dc, time);
+        ncl_math::Color dc = server_.MarkerColor(player, team, false);
+        deaths_.Add(player, prev_pos_[player], dc, time);
         last_seen_.OnPlayerDeath(player);
     }
 }
@@ -676,18 +728,11 @@ void PlayersLayer::FillPlayerJob(
     bool is_self,
     RadarTeam team,
     const PlayerSpot& spot,
-    const goldsrc::cstrike::extra_player_info_t& ext,
+    const goldsrc::cstrike::extra_player_info_t* details,
     int dot,
     PlayerJob& job
 ) const
 {
-    ncl_math::Color col = team == RadarTeam::Terrorist ? RadarPalette::kTerrorist : RadarPalette::kCounterTerrorist;
-
-    if (!frame.ctx.spectating && player == frame.ctx.highlight_idx)
-    {
-        col = RadarPalette::kHighlight;
-    }
-
     RadarLayerStyle style = RadarLayerMarker_ComputeStyle(frame.layer_view, spot.pos);
     ncl_math::Vector2 marker_raw = frame.t.WorldToScreen({spot.pos.x, spot.pos.y});
     int extent = frame.layer_view.enabled ? (int)std::ceil(dot * 2.4f) : dot;
@@ -703,7 +748,7 @@ void PlayersLayer::FillPlayerJob(
     );
     
     const RadarLayerPlacement& placement = player_placement.placement;
-    bool carrier = team == RadarTeam::Terrorist && ext.has_c4 && !placement.offscreen;
+    bool carrier = details && team == RadarTeam::Terrorist && details->has_c4 && !placement.offscreen;
     RadarTeam my_team = frame.ctx.highlight_team;
 
     job.pos = placement.marker;
@@ -711,19 +756,19 @@ void PlayersLayer::FillPlayerJob(
     job.vertical = style.vertical;
     job.dir = dir;
     job.out_dir = player_placement.out_dir;
-    job.col = col;
+    job.col = server_.MarkerColor(player, team, is_self);
     job.alpha = (int)(255 * style.opacity);
     job.base_alpha = job.alpha;
     job.fade_weight = 1.0f;
-    job.cone = (player == frame.ctx.highlight_idx);
+    job.cone = details && player == frame.ctx.highlight_idx;
     job.carrier = carrier;
     job.offscreen = placement.offscreen;
     // sb_health is broadcast to teammates by the ReGameDLL HealthInfo message
     // (mp_scoreboard_showhealth), unlike .health which only refreshes while aiming at one.
-    job.health = !placement.offscreen && g_RadarCfg.health->value != 0.0f && player != frame.ctx.highlight_idx &&
-                 my_team != RadarTeam::Unassigned && team == my_team && policy_.IsAllyRevealed(player) && ext.sb_health > 0;
-    job.sb_health = ext.sb_health;
-    job.name = !placement.offscreen && g_RadarCfg.names->value != 0.0f;
+    job.sb_health = details ? details->sb_health : 0;
+    job.health = job.sb_health > 0 && !placement.offscreen && g_RadarCfg.health->value != 0.0f && player != frame.ctx.highlight_idx &&
+                 my_team != RadarTeam::Unassigned && team == my_team && policy_.IsAllyRevealed(player);
+    job.name = !placement.offscreen && server_.ShouldShowName(player, frame.local_names);
     job.index = player;
     job.is_self = is_self;
 }
@@ -753,38 +798,47 @@ std::span<const PlayersLayer::PlayerJob> PlayersLayer::CollectPlayerJobs(
             gEngfuncs.pfnGetPlayerInfo(i, &info);
         }
 
-        if (!info.name || !info.name[0])
+        bool hidden = server_.is_player_hidden(i, frame.ctx.self_idx);
+        if (hidden)
         {
-            tracks_.Clear(i);
-            prev_alive_[i] = false;
-            prev_snapshot_[i] = false;
-            last_seen_.Forget(i);
-            marker_fade_[i].Reset();
+            deaths_.Forget(i);
+        }
+        if (hidden || !info.name || !info.name[0])
+        {
+            ClearPlayerHistory(i);
             continue;
         }
 
-        goldsrc::cstrike::extra_player_info_t& ext = client()->g_PlayerExtraInfo[i];
+        const goldsrc::cstrike::extra_player_info_t& ext = client()->g_PlayerExtraInfo[i];
+
+        RadarTeam team = RadarTeam_From(ext.teamnumber);
+        if (server_.player_positions[i] && i != frame.ctx.self_idx && (!frame.ctx.spectating || i != frame.ctx.observed_idx) &&
+            (team == RadarTeam::Terrorist || team == RadarTeam::CounterTerrorist))
+        {
+            // A server position grants no history, equipment or health information.
+            ClearPlayerHistory(i);
+            PlayerJob& job = jobs[job_count++];
+            FillPlayerJob(frame, i, false, team, PlayerSpot{*server_.player_positions[i]}, nullptr, dot, job);
+            drawn_[i] = true;
+            continue;
+        }
+        if (frame.ctx.spectating)
+        {
+            continue;
+        }
 
         if (ext.dead)
         {
-            RecordPlayerDeathIfNew(i, RadarTeam_From(ext.teamnumber), frame.time);
-            tracks_.Clear(i);
-            prev_snapshot_[i] = false;
-            last_seen_.Forget(i);
-            marker_fade_[i].Reset();
+            RecordPlayerDeathIfNew(i, team, frame.time);
+            ClearPlayerHistory(i);
             continue;
         }
 
-        RadarTeam team = RadarTeam_From(ext.teamnumber);
         bool is_self = (i == frame.ctx.self_idx && !frame.ctx.spectating);
 
         if (team != RadarTeam::CounterTerrorist && team != RadarTeam::Terrorist && !is_self)
         {
-            tracks_.Clear(i);
-            prev_alive_[i] = false;
-            prev_snapshot_[i] = false;
-            last_seen_.Forget(i);
-            marker_fade_[i].Reset();
+            ClearPlayerHistory(i);
             continue;
         }
 
@@ -810,7 +864,7 @@ std::span<const PlayersLayer::PlayerJob> PlayersLayer::CollectPlayerJobs(
                 marker_fade_[i].Lose();
                 if (i != frame.ctx.highlight_idx && g_RadarCfg.tracks->value != 0.0f && !tracks_.IsSuppressed(frame.time))
                 {
-                    DrawTrack(frame, i, team == RadarTeam::Terrorist ? RadarPalette::kTerrorist : RadarPalette::kCounterTerrorist);
+                    DrawTrack(frame, i, server_.MarkerColor(i, team, false));
                 }
             }
 
@@ -873,7 +927,7 @@ std::span<const PlayersLayer::PlayerJob> PlayersLayer::CollectPlayerJobs(
         drawn_[i] = true;
 
         PlayerJob& job = jobs[job_count++];
-        FillPlayerJob(frame, i, is_self, team, spot, ext, dot, job);
+        FillPlayerJob(frame, i, is_self, team, spot, &ext, dot, job);
         job.alpha = (int)(job.alpha * marker.alpha);
         job.fade_weight = marker.alpha;
 
@@ -883,7 +937,7 @@ std::span<const PlayersLayer::PlayerJob> PlayersLayer::CollectPlayerJobs(
             PlayerSpot previous = spot;
             previous.pos = marker.previous_pos;
             PlayerJob& previous_job = jobs[job_count++];
-            FillPlayerJob(frame, i, is_self, team, previous, ext, dot, previous_job);
+            FillPlayerJob(frame, i, is_self, team, previous, &ext, dot, previous_job);
             previous_job.alpha = (int)(previous_job.alpha * marker.previous_alpha);
             previous_job.fade_weight = marker.previous_alpha;
 
@@ -1111,8 +1165,7 @@ void PlayersLayer::DrawLastSeen(const RadarFrame& frame)
         
         const RadarLayerPlacement& placement = player_placement.placement;
         ncl_math::Vector2 pos = placement.marker;
-        ncl_math::Color color = mark.team == RadarTeam::Terrorist ? RadarPalette::kTerrorist : RadarPalette::kCounterTerrorist;
-        color = color.WithAlpha((int)(mark.alpha * style.opacity));
+        ncl_math::Color color = server_.MarkerColor(mark.player, mark.team, false).WithAlpha((int)(mark.alpha * style.opacity));
 
         if (mark.uncertain)
         {

@@ -2,7 +2,7 @@
 
 [Russian translation](weapon-materials.ru.md) | [Authoring guide](weapon-materials-authoring.md) | [Server API](weapon-materials-server-api.md)
 
-When drawing a Studio model, the client selects a material by texture name. Outside an edit session, it checks the entity's server binding first, then the model's `.mat` document. If neither source supplies a material, the client uses the built-in material based on the texture flags. An active edit session temporarily overrides the selected material for its target. Materials require `r_studio_shader 1` and `r_studio_materials 1`.
+When drawing a Studio model, the client selects a material by texture name. Outside an edit session, it checks the entity's server binding first, then the model's `.mat` document. If neither source supplies a material, the client uses the built-in material based on the texture flags. An active edit session temporarily overrides the selected material for its target. Materials require shader rendering and `r_studio_materials 1`.
 
 ## Model document
 

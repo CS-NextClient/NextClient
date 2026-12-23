@@ -36,6 +36,7 @@ namespace render
     bool Device_CheckAvailable();
 
     // Stored lifecycle state; this does not establish native current-context ownership.
+    bool Device_IsAvailable();
     bool Device_IsContextAlive();
     bool Device_IsContext(void* context);
     // Requires a matching non-null native identity and initialized GL entry points.

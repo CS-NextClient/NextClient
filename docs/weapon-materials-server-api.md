@@ -2,7 +2,16 @@
 
 [Russian translation](weapon-materials-server-api.ru.md) | [Server guide](weapon-materials-server-guide.md) | [Material format](weapon-materials.md)
 
-The `NextClientServerApi` module lets AMX Mod X plugins assign materials to game entities. An assignment requires an entity, a preset path, and a material name from that preset. The Pawn functions available to plugins are called natives and are listed below. Preset and image files reach the client through private resource downloads. The server separately sends material assignments and parameter values for each entity. Displaying materials requires `r_studio_shader 1` and `r_studio_materials 1`.
+The `NextClientServerApi` module lets AMX Mod X plugins assign materials to game entities. An assignment requires an entity, a preset path, and a material name from that preset. The Pawn functions available to plugins are called natives and are listed below. Preset and image files reach the client through private resource downloads. The server separately sends material assignments and parameter values for each entity. NextClient displays materials when its shader renderer is available and `r_studio_materials` is set to `1`.
+
+The server sets `NCL_FEATURE_MATERIALS_V1` in `ncl_get_supported_features(id)` when the client advertises `materials_v1` in [NCLM](radar-control.md#radar-support). This flag is independent of the client version, renderer implementation, radar support, and the local `r_studio_materials` setting.
+
+When connecting, the client reports its NextClient version to the server over NCLM. After the first frame, the server sends material assignments and parameters according to the following rules.
+
+- For NextClient 2.5.0 and later, the server sends assignments regardless of the `NCL_FEATURE_MATERIALS_V1` flag.
+- For earlier versions, the server sends assignments only while the client advertises `materials_v1`. When the client withdraws support, the server sends one `nsync_destroy` per synchronized entity with materials. When the client advertises support again, the server sends the current assignments.
+
+The server sends the private resource list only to clients that report NextClient 2.4.0 or later. Earlier versions require the presets and images to be installed in advance. Advertising `materials_v1` does not change this requirement.
 
 ## Natives
 
@@ -15,7 +24,7 @@ The natives return `1` on success or `0` on failure. Invalid arguments are repor
 | `ncl_mat_clear` | Clear the entity's materials and stop its material synchronization. |
 | `ncl_mat_param` | Set one instance scalar on the material identified by its model texture name. |
 | `ncl_mat_param_all` | Set one instance scalar on every bound material declaring that parameter. |
-| `ncl_mat_through_walls` | Explicit transmission outside PVS for a bound entity to ready NextClient 2.6+ recipients. Disable restores PAS material synchronization. See [effects](material-effects.md#server-control). |
+| `ncl_mat_through_walls` | Explicit transmission outside PVS for a bound entity to ready clients with `NCL_FEATURE_MATERIALS_V1`. Disable restores PAS material synchronization. See [effects](material-effects.md#server-control). |
 
 Materials can be assigned to server entities. For Counter-Strike weapons, the assignment follows pickup and dropping. While a player carries the weapon, the material appears on the first-person weapon and carried `p_` model. After dropping, it appears on the weapon on the ground.
 

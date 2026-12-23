@@ -6,10 +6,6 @@
 #include <string>
 #include <vector>
 
-#include "main.h"
-
-#include "hud/radar/integration/Performance.h"
-
 #include <ncl_gl/loader.h>
 #include <ncl_gl/program.h>
 #include <glad/glad.h>
@@ -17,9 +13,10 @@
 #include <ncl_math/aabb.h>
 #include <goldsrc/client_api.h>
 
-#include "hud/radar/render/RadarDrawInternal.h"
-
-#include "hud/radar/render/RadarPolyline.h"
+#include "main.h"
+#include "hud/radar/integration/Performance.h"
+#include "RadarDrawInternal.h"
+#include "RadarPolyline.h"
 #include "hud/shader_source.h"
 
 namespace
@@ -97,6 +94,8 @@ namespace
     constexpr float kShapeBomb = 8.0f;
     constexpr float kShapeDisconnectedSignal = 9.0f;
     constexpr float kShapePlayerMarkerFade = 10.0f;
+    constexpr float kShapeSprite = 11.0f;
+    constexpr float kShapeInterference = 12.0f;
 
 } // namespace
 
@@ -337,7 +336,7 @@ void RadarDrawContext::DrawRect(ncl_math::Vector2 min, ncl_math::Vector2 max, nc
     v.color[3] = color.a / 255.0f;
 
     PrimVertex corners[4] = {v, v, v, v};
-    const ncl_math::Vector2 pos[4] = {{min.x, min.y}, {max.x, min.y}, {max.x, max.y}, {min.x, max.y}};
+    ncl_math::Vector2 pos[4] = {{min.x, min.y}, {max.x, min.y}, {max.x, max.y}, {min.x, max.y}};
 
     for (int c = 0; c < 4; c++)
     {
@@ -350,17 +349,32 @@ void RadarDrawContext::DrawRect(ncl_math::Vector2 min, ncl_math::Vector2 max, nc
 
 void RadarDrawContext::DrawGlyph(unsigned int atlas, const ncl_math::Aabb2& rect, const ncl_math::Aabb2& uv, ncl_math::Color fill)
 {
+    ncl_math::Vector2 pos[4] = {{rect.min.x, rect.min.y}, {rect.max.x, rect.min.y}, {rect.max.x, rect.max.y}, {rect.min.x, rect.max.y}};
+    AddTexturedQuad(atlas, pos, uv, fill, kShapeGlyph);
+}
+
+void RadarDrawContext::DrawSprite(unsigned int texture, std::span<const ncl_math::Vector2, 4> corners, bool additive)
+{
+    AddTexturedQuad(texture, corners, {{0, 0}, {1, 1}}, {255, 255, 255}, kShapeSprite, additive);
+}
+
+void RadarDrawContext::AddTexturedQuad(
+    unsigned int texture,
+    std::span<const ncl_math::Vector2, 4> pos,
+    const ncl_math::Aabb2& uv,
+    ncl_math::Color fill,
+    float shape,
+    bool additive
+)
+{
     PrimVertex v{};
-    v.shape[0] = kShapeGlyph;
+    v.shape[0] = shape;
     v.color[0] = fill.r / 255.0f;
     v.color[1] = fill.g / 255.0f;
     v.color[2] = fill.b / 255.0f;
     v.color[3] = fill.a / 255.0f;
 
     PrimVertex corners[4] = {v, v, v, v};
-    const ncl_math::Vector2 pos[4] = {
-        {rect.min.x, rect.min.y}, {rect.max.x, rect.min.y}, {rect.max.x, rect.max.y}, {rect.min.x, rect.max.y}
-    };
     const ncl_math::Vector2 tex[4] = {
         {uv.min.x, uv.min.y}, {uv.max.x, uv.min.y}, {uv.max.x, uv.max.y}, {uv.min.x, uv.max.y}
     };
@@ -373,7 +387,7 @@ void RadarDrawContext::DrawGlyph(unsigned int atlas, const ncl_math::Aabb2& rect
         corners[c].tri[1] = tex[c].y;
     }
 
-    AddQuad(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, corners, (GLuint)atlas);
+    AddQuad(GL_SRC_ALPHA, additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA, corners, texture);
 }
 
 void RadarDrawContext::DrawBomb(ncl_math::Vector2 center, float half_extent, ncl_math::Color color)
@@ -384,6 +398,23 @@ void RadarDrawContext::DrawBomb(ncl_math::Vector2 center, float half_extent, ncl
         GL_SRC_ALPHA,
         GL_ONE_MINUS_SRC_ALPHA,
         {{center.x - margin, center.y - margin}, {center.x + margin, center.y + margin}}
+    );
+}
+
+void RadarDrawContext::DrawInterference(ncl_math::Vector2 center, float radius, float time, RadarSignalMarker marker)
+{
+    ncl_math::Vector2 half = {radius, radius};
+    AddShapeQuad(
+        {.shape = kShapeInterference,
+         .center = center,
+         .radius = radius,
+         .len = time,
+         .spread = (float)marker.radius,
+         .color = marker.color,
+         .alpha = 1.0f},
+        GL_SRC_ALPHA,
+        GL_ONE_MINUS_SRC_ALPHA,
+        {center - half, center + half}
     );
 }
 
@@ -678,7 +709,10 @@ void RadarDrawContext::FlushBatch()
         current_program_ = prim_.prog;
     }
 
-    SetBlend(batch_.src, batch_.dst);
+    // The last sprite can use additive blending. Restore both RGB and alpha factors for the stock HUD.
+    glPushAttrib(GL_COLOR_BUFFER_BIT | GL_CURRENT_BIT);
+    glEnable(GL_BLEND);
+    glBlendFunc(batch_.src, batch_.dst);
     glUniform2f(prim_.loc[kPrimClipCenter], batch_.clip_center.x, batch_.clip_center.y);
     glUniform1f(prim_.loc[kPrimClipRadius], batch_.clip_radius);
     glUniform1f(prim_.loc[kPrimClipSquare], batch_.clip_square);
@@ -719,11 +753,7 @@ void RadarDrawContext::FlushBatch()
     }
 
     // The engine's alpha test must not discard shader coverage or marker crossfades.
-    GLboolean alpha_test = glIsEnabled(GL_ALPHA_TEST);
-    if (alpha_test)
-    {
-        glDisable(GL_ALPHA_TEST);
-    }
+    glDisable(GL_ALPHA_TEST);
 
     performance::PerformanceMonitorInterface* monitor = performance_.get_monitor();
     {
@@ -738,10 +768,7 @@ void RadarDrawContext::FlushBatch()
         monitor->AddCounter(performance::PerfCounterId::RadarQuads, batch_.verts.size() / 4);
     }
 
-    if (alpha_test)
-    {
-        glEnable(GL_ALPHA_TEST);
-    }
+    glPopAttrib();
 
     stats_.batches++;
     stats_.quads += (int)batch_.verts.size() / 4;

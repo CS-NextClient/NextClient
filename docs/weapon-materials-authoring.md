@@ -14,7 +14,7 @@ The editor's wear-map generator uses the same loaded base image and UV dimension
 
 ## Add wear to a base skin
 
-1. In the disconnected main menu, run `developer 1` and open Material editor in the upper-left tools group, or run `r_mat_panel`. The preview requires OpenGL 3.3 and uses the material shader independently of gameplay shader settings.
+1. In the disconnected main menu, run `developer 1` and open Material editor in the upper-left tools group, or run `r_mat_panel`. The preview requires OpenGL 3.3 and uses the material shader independently of `r_studio_materials`.
 2. Open the model catalog (`...`) on the Material tab and select a model, for example `models/v_ak47.mdl`. Choose Model view or Weapon view below the scene. Click a surface in the scene or select its texture on the Material tab.
 3. Select `weapon_finish`.
 4. Set `uWearMap` to a threshold map from the shipped collection. Set `uUnderlay` to an image from `materials/surfaces/` and adjust `uUnderlayTint`.
@@ -48,7 +48,7 @@ The model catalog (`...`) finds `.mdl` files under `models`, including download 
 
 Preview loading shares a process budget of 128 new engine model-table entries across the editor and settings preview. A separate texture companion consumes an entry too. Closing the editor or changing video mode retains this accounting. An engine model-table reset clears it. Reaching the limit reports an error; models already in the table remain usable.
 
-Material changes become dirty until saved or restored to their saved values. Closing the workspace or changing the model or texture offers Save, Discard, and Cancel. Cancel and a failed save preserve the working material. Compare switches authored materials off only for this viewport. Gameplay shader and material cvars retain their values.
+Material changes become dirty until saved or restored to their saved values. Closing the workspace or changing the model or texture offers Save, Discard, and Cancel. Cancel and a failed save preserve the working material. Compare switches authored materials off only for this viewport. The value of `r_studio_materials` stays unchanged.
 
 Drag the label beside a numeric field horizontally to change its value. Dragging approximately 220 pixels covers the parameter's full declared range; Shift reduces the rate tenfold, and Ctrl increases it tenfold. Vector components have separate handles. Typed and dragged values follow manifest bounds. Fields without declared bounds accept finite values. Ordinary scalars retain float precision independently of slider and drag increments. Nonfinite input preserves the last valid value.
 

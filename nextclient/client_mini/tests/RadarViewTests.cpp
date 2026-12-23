@@ -31,6 +31,45 @@ namespace
     }
 } // namespace
 
+TEST(RadarView, ServerSpanUsesWorldUnitsAcrossZoomRotationAndBoxSizes)
+{
+    RadarViewParams p = BaseParams();
+    p.ov_zoom = 2.4f;
+    p.ov_rotated = true;
+    p.rotate = true;
+    p.view_yaw = 67;
+    p.sprite_frames = 48;
+    p.min_span = 1800;
+    p.max_span = 1800;
+
+    for (float scale : {0.5f, 1.0f, 2.0f})
+    {
+        RadarBox box = RadarView_ComputeBox(1920, 1080, scale, false);
+        p.map_scale = scale;
+        RadarTransform t = RadarView_ComputeTransform(box, p);
+        EXPECT_NEAR((t.WorldToScreen({1800, 0}) - t.center).Length(), box.size, 0.001f);
+        EXPECT_NEAR((t.WorldToScreen({0, 1800}) - t.center).Length(), box.size, 0.001f);
+    }
+}
+
+TEST(RadarView, LimitedFullMapFollowsCameraAndReleasesBackToMapCenter)
+{
+    RadarViewParams p = BaseParams();
+    p.fullmap_enabled = p.scoreboard_visible = true;
+    p.map_bounds = ncl_math::Aabb2{{-2000, -2000}, {2000, 2000}};
+    p.view_origin = {250, 300};
+    p.max_span = 1000;
+    RadarBox box = RadarView_ComputeBox(1920, 1080, 1, true, true);
+    RadarTransform t = RadarView_ComputeTransform(box, p);
+    EXPECT_EQ(t.world_center, p.view_origin);
+    EXPECT_NEAR((t.WorldToScreen({1250, 300}) - t.center).Length(), box.size, 0.001f);
+    p.min_span = 8000;
+    p.max_span = 0;
+    t = RadarView_ComputeTransform(box, p);
+    EXPECT_EQ(t.world_center, p.map_bounds->Center());
+    EXPECT_NEAR((t.WorldToScreen({8000, 0}) - t.center).Length(), box.size, 0.001f);
+}
+
 TEST(RadarViewObserver, OnlyFreeFlightUsesTheCameraMarker)
 {
     EXPECT_TRUE(RadarView_IsFreeCamera(goldsrc::OBS_ROAMING));

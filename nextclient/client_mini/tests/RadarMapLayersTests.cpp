@@ -1276,6 +1276,21 @@ TEST(RadarMapLayers, MajorOverlapDisjointPatchesDoNotAccumulate)
     EXPECT_EQ(map.get_layers().size(), 1u);
 }
 
+TEST(RadarMapLayers, TouchingOverlapPatchesRetainTheirFullArea)
+{
+    RadarMapLayerFixture fixture;
+    fixture.AddFloor(0.0f, {{0.0f, 0.0f}, {32.0f, 32.0f}});
+
+    // The patches share an edge. Extending the first patch's side would cut a sub-threshold strip off the second.
+    float offset = 1.0f / 16384.0f;
+    fixture.AddFloor(128.0f, {{1.0f, 1.0f}, {2.0f, 2.0f}});
+    fixture.AddFloor(128.0f, {{1.0f + offset, 2.0f}, {2.0f + offset, 3.0f}});
+
+    RadarMapLayers map;
+    ASSERT_EQ(map.Build(std::move(fixture.geometry)), RadarMapStatus::Ready);
+    EXPECT_FLOAT_EQ(map.get_analysis().largest_overlap_area, 2.0f);
+}
+
 TEST(RadarMapLayers, MajorOverlapDuplicatesDoNotInflateArea)
 {
     RadarMapLayerFixture fixture;

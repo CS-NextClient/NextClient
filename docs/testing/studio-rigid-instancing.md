@@ -12,7 +12,7 @@ Use repeated models with ordinary built-in materials for the batching case, then
 
 ## Observe drawing and counters
 
-1. Enable `r_studio_shader 1` and `r_studio_queue 1`. Keep material settings appropriate to the case.
+1. Use a client with shader rendering available and `r_studio_queue 1`. Material settings depend on the test case.
 2. Run `r_studio_rigid_stats reset` immediately before the fixed segment, then `r_studio_rigid_stats` after it. Save the output with the scene settings.
 3. Repeat the segment with `r_studio_queue 0`. This disables both queuing and combined model drawing. The timing difference reflects both features and does not isolate the effect of combining models.
 4. Compare captures using [image comparison](../tools/image-comparison.md) and inspect the cases below. Repeat timing runs with the same warmup and capture settings.

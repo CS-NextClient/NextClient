@@ -1,13 +1,14 @@
 #pragma once
 
-#include "graphics/render/StudioDraw.h"
-#include "graphics/render/StudioDump.h"
-#include "graphics/render/StudioEngineBindings.h"
-#include "graphics/render/StudioSubmit.h"
+#include "StudioDraw.h"
+#include "StudioDump.h"
+#include "StudioEngineBindings.h"
+#include "StudioSubmit.h"
 #include "graphics/render/model/StudioModelCache.h"
 
 namespace render
 {
+    class RenderCaptureSession;
     class StudioEffects;
     class StudioDiagnostics;
     class MaterialCoverageRuntime;
@@ -83,6 +84,7 @@ namespace render
         StudioEffects& effects_;
         StudioEngineBindings& engine_;
         StudioDiagnostics& diagnostics_;
+        const RenderCaptureSession& capture_;
         StudioMaterialRuntime material_runtime_;
         StudioGlSubmission submission_sink_;
         StudioPosePool poses_;
@@ -112,6 +114,7 @@ namespace render
             StudioEffects& effects,
             StudioEngineBindings& engine,
             StudioDiagnostics& diagnostics,
+            const RenderCaptureSession& capture,
             MaterialCoverageRuntime& coverage,
             performance::PerformanceMonitor& monitor,
             performance::PerformanceMapper& mapper

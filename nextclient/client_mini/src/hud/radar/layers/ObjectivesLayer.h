@@ -1,10 +1,11 @@
 #pragma once
 
-#include "hud/radar/render/RadarDraw.h"
-#include "hud/radar/integration/Performance.h"
-
 #include <array>
+#include <vector>
 
+#include "hud/radar/control/Control.h"
+#include "hud/radar/integration/Performance.h"
+#include "hud/radar/render/RadarDraw.h"
 #include "hud/radar/map/MapObjectives.h"
 #include "hud/radar/markers/RadarLayerMarker.h"
 #include "hud/radar/RadarFrame.h"
@@ -19,7 +20,15 @@ class RadarText;
 
 class ObjectivesLayer
 {
+    struct SiteIndicator
+    {
+        ncl_math::Vector2 position;
+        RadarLayerStyle style;
+    };
+
     RadarText& text_;
+    const radar::control::State& server_;
+    std::vector<SiteIndicator> indicators_;
 
     RadarMapObjectives objectives_;
     std::array<RadarSiteLayerCache, RadarMapObjectives::kMaxSites> site_layer_cache_;
@@ -37,7 +46,8 @@ public:
         RadarVisibility& visibility,
         const RadarPolicy& policy,
         const RadarBroadcast& broadcast,
-        RadarText& text
+        RadarText& text,
+        const radar::control::State& server
     );
 
     // Refills the entity snapshot the draws read and advances the throttled sight cadence.

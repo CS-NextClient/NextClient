@@ -210,7 +210,7 @@ void RadarText::BuildLayout(Layout& out, const char* utf8, int device_px)
     const char* cursor = utf8;
     bool complete = true;
 
-    while (*cursor != '\0' && out.count < kMaxChars)
+    while (*cursor != '\0' && out.count < kRadarMaxSiteLabelBytes)
     {
         uint32_t cp = FilterCodepoint(DecodeUtf8(cursor));
         const TextGlyph* glyph = service->GetGlyph(font, cp);

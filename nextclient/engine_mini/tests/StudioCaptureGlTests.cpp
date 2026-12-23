@@ -1062,7 +1062,6 @@ namespace
             r_refdef = &refdef_;
             p_cl_elights = nullptr;
             render::g_RenderCfg = {};
-            render::g_RenderCfg.studio_shader = &enabled_;
             render::g_RenderCfg.studio_queue = &enabled_;
             render::g_RenderCfg.studio_materials = &disabled_;
             for (int index = 0; index < 1024; index++)
@@ -2603,14 +2602,12 @@ TEST_F(StudioCaptureGlTest, PreviewScopeUsesItsRequestedScale)
     ASSERT_EQ(g_Capture.draws.size(), 1u);
     EXPECT_FLOAT_EQ(g_Capture.draws[0].bone_x, 0.5f);
 }
-TEST_F(StudioCaptureGlTest, AuthoringScopeUsesPreviewCameraWithGameplayShadersDisabled)
+TEST_F(StudioCaptureGlTest, AuthoringScopeUsesPreviewCameraDuringStockComparison)
 {
     CaptureModel model("models/capture_authoring.mdl", {1});
     goldsrc::cl_entity_t entity{};
-    goldsrc::cvar_t disabled{};
-    goldsrc::cvar_t* saved_shader = render::g_RenderCfg.studio_shader;
     goldsrc::cl_entity_t** saved_current = p_currententity;
-    render::g_RenderCfg.studio_shader = &disabled;
+    render::GetRendererState().capture.Begin("authoring", nullptr);
     p_currententity = &g_Capture.entity;
     PreviewDrawParams params{};
     params.mode = PreviewRenderMode::MaterialAuthoring;
@@ -2626,14 +2623,14 @@ TEST_F(StudioCaptureGlTest, AuthoringScopeUsesPreviewCameraWithGameplayShadersDi
     }
 
     p_currententity = saved_current;
-    render::g_RenderCfg.studio_shader = saved_shader;
+    EXPECT_TRUE(render::GetRendererState().capture.is_stock_frame());
+    render::GetRendererState().capture.Cancel();
     ASSERT_EQ(g_Capture.stock_calls, 0) << render::Studio_LastRejection();
     ASSERT_EQ(g_Capture.draws.size(), 1u);
     EXPECT_FLOAT_EQ(g_Capture.draws[0].chrome_origin[0], 42.0f);
     EXPECT_NEAR(g_Capture.draws[0].view_right[0], 1.0f, 0.00001f);
     EXPECT_NEAR(g_Capture.draws[0].view_right[1], 0.0f, 0.00001f);
     EXPECT_EQ(g_Capture.draws[0].entity_lights, 0);
-    EXPECT_FLOAT_EQ(disabled.value, 0.0f);
     EXPECT_EQ(glGetError(), GLenum(GL_NO_ERROR));
 }
 TEST_F(StudioCaptureGlTest, AuthoredMaterialsApplyCoverageAndThePreviewClockToActualModels)

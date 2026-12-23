@@ -23,20 +23,12 @@ TEST(StudioRendererOwner, IndependentRendererInputsAndPreviewStacksUseTheirInjec
 {
     renderer_test::Owners first;
     renderer_test::Owners second;
-    goldsrc::cvar_t off{};
-    goldsrc::cvar_t on{};
-    on.value = 1;
-    render::RenderConfig first_config{};
-    render::RenderConfig second_config{};
-    first_config.studio_shader = &off;
-    second_config.studio_shader = &on;
-    first.state.studio_engine.config = &first_config;
-    second.state.studio_engine.config = &second_config;
+    first.state.capture.Begin("first", nullptr);
     uint32_t serial = 1;
     render::StudioModelInputs inputs{nullptr, nullptr, nullptr, nullptr, nullptr, {}, serial, serial};
     EXPECT_FALSE(first.state.studio.TryDraw(inputs));
     EXPECT_FALSE(second.state.studio.TryDraw(inputs));
-    EXPECT_STREQ(first.state.studio.get_last_rejection(), "cvar is off");
+    EXPECT_STREQ(first.state.studio.get_last_rejection(), "stock comparison frame");
     EXPECT_STREQ(second.state.studio.get_last_rejection(), "shader pipeline unavailable, needs GL 3.3");
     goldsrc::cl_entity_t entity{};
     PreviewDrawParams params{};

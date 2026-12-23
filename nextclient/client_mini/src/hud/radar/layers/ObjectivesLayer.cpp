@@ -1,7 +1,6 @@
 #include "ObjectivesLayer.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <goldsrc/client_api.h>
 
@@ -17,7 +16,6 @@
 
 namespace
 {
-    // Fraction of box.marker_px. Sites get no size cvar: two gold glyphs, not ten nicknames.
     constexpr float kSiteHeightScale = 0.093f;
     constexpr int kSiteMinPx = 9;
     constexpr int kSiteMaxPx = 28;
@@ -28,13 +26,6 @@ namespace
     // Marker sizes as a fraction of box.marker_px.
     constexpr float kHostageDotScale = 0.021f;
     constexpr float kBombDotScale = 0.0273f;
-
-    struct SiteJob
-    {
-        RadarLayerStyle style;
-        RadarLayerPlacement placement;
-        int indicator_size{};
-    };
 } // namespace
 
 ObjectivesLayer::ObjectivesLayer(
@@ -43,11 +34,13 @@ ObjectivesLayer::ObjectivesLayer(
     RadarVisibility& visibility,
     const RadarPolicy& policy,
     const RadarBroadcast& broadcast,
-    RadarText& text
+    RadarText& text,
+    const radar::control::State& server
 ) :
     draw_(draw),
     performance_(performance),
     text_(text),
+    server_(server),
     bomb_(visibility, policy, broadcast),
     hostages_(visibility, policy, broadcast)
 {}
@@ -154,7 +147,6 @@ void ObjectivesLayer::DrawSites(const RadarFrame& frame)
         draw_.BeginPrims();
     }
 
-    // Fall back to the engine font rather than dropping the letters; a single glyph costs nothing.
     int fallback_h = 0;
 
     if (!batched)
@@ -163,51 +155,74 @@ void ObjectivesLayer::DrawSites(const RadarFrame& frame)
         gEngfuncs.pfnDrawConsoleStringLen("x", &probe_w, &fallback_h);
     }
 
-    std::array<SiteJob, RadarMapObjectives::kMaxSites> jobs{};
+    indicators_.clear();
+    int count = server_.sites ? (int)server_.sites->size() : objectives_.get_site_count();
+    if (server_.sites)
+    {
+        draw_.SetPrimClip(frame.shape.center, frame.shape.radius, !frame.shape.round);
+    }
 
     float half_height = (batched ? site_px : fallback_h) * 0.5f;
     int extent = frame.layer_view.enabled ? (int)std::ceil(half_height * 1.5f) : 6;
     int indicator_size = std::max(3, (int)std::ceil(half_height * 0.5f));
 
-    for (int i = 0; i < objectives_.get_site_count(); i++)
+    for (int i = 0; i < count; ++i)
     {
-        const BombSite& site = objectives_.get_site(i);
-
         RadarLayerStyle style{};
-
-        if (frame.layer_view.enabled && frame.layer_view.map)
+        ncl_math::Vector3 position;
+        const char* label;
+        if (server_.sites)
         {
-            site_layer_cache_[i].Prepare(*frame.layer_view.map, site.volumes, frame.layer_view.active);
-            style = site_layer_cache_[i].ComputeStyle(frame.layer_view);
+            const radar::control::Site& site = (*server_.sites)[i];
+            position = site.position;
+            label = site.label.c_str();
+            style = RadarLayerMarker_ComputeStyle(frame.layer_view, position);
+        }
+        else
+        {
+            const BombSite& site = objectives_.get_site(i);
+            position = site.pos;
+            label = site.label;
+            if (frame.layer_view.enabled && frame.layer_view.map)
+            {
+                site_layer_cache_[i].Prepare(*frame.layer_view.map, site.volumes, frame.layer_view.active);
+                style = site_layer_cache_[i].ComputeStyle(frame.layer_view);
+            }
         }
 
         RadarLayerPlacement placement = RadarLayerMarker_Place(
-            frame.shape, frame.t.WorldToScreen({site.pos.x, site.pos.y}), extent, style, indicator_size, half_height
+            frame.shape, frame.t.WorldToScreen({position.x, position.y}), extent, style, indicator_size, half_height
         );
 
-        jobs[i] = {style, placement, indicator_size};
-
         ncl_math::Vector2 s = placement.marker;
-
-        if (batched)
+        if (!*label)
+        {
+            draw_.DrawDisc(s, half_height * 0.6f, RadarPalette::kGold.WithAlpha((int)(255 * flash_fade * style.opacity)));
+        }
+        else if (batched)
         {
             ncl_math::Color gold = RadarPalette::kGold.WithAlpha((int)(255 * flash_fade * style.opacity));
-            text_.DrawCentered(kSiteSlotBase + i, site.label, {s.x, s.y - site_px * 0.5f}, site_px, gold);
+            text_.DrawCentered(kSiteSlotBase + i, label, {s.x, s.y - site_px * 0.5f}, site_px, gold);
         }
         else
         {
             int tw = 0;
             int th = 0;
-            gEngfuncs.pfnDrawConsoleStringLen(site.label, &tw, &th);
+            gEngfuncs.pfnDrawConsoleStringLen(label, &tw, &th);
 
             RadarLabel_Draw(
                 draw_,
-                site.label,
+                label,
                 (int)s.x - tw / 2,
                 (int)s.y - fallback_h / 2,
                 RadarPalette::kGold.WithAlpha((int)(255 * style.opacity)),
                 frame.flash_alpha
             );
+        }
+
+        if (style.vertical)
+        {
+            indicators_.push_back({placement.indicator, style});
         }
     }
 
@@ -217,17 +232,21 @@ void ObjectivesLayer::DrawSites(const RadarFrame& frame)
     }
 
     draw_.BeginPrims();
-
-    for (int i = 0; i < objectives_.get_site_count(); i++)
+    for (const SiteIndicator& indicator : indicators_)
     {
-        const SiteJob& job = jobs[i];
-
         draw_.DrawLayerIndicator(
-            job.placement.indicator, job.style.vertical, job.indicator_size, RadarPalette::kGold.WithAlpha((int)(255 * job.style.opacity))
+            indicator.position,
+            indicator.style.vertical,
+            indicator_size,
+            RadarPalette::kGold.WithAlpha((int)(255 * indicator.style.opacity))
         );
     }
-
     draw_.EndPrims();
+
+    if (server_.sites)
+    {
+        draw_.ClearPrimClip();
+    }
 }
 
 int ObjectivesLayer::ComputeSiteHeightPx(const RadarFrame& frame)

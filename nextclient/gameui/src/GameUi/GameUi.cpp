@@ -13,7 +13,6 @@
 #include <sys/stat.h>
 #endif
 #include <tier1/tier1.h>
-#include <next_engine_mini/ShaderRendererInterface.h>
 #include <tier2/tier2.h>
 #include <IEngineVGui.h>
 #include <IBaseUI.h>
@@ -300,8 +299,6 @@ void CGameUI::Initialize(CreateInterfaceFn *factories, int count)
     g_pServerBrowser = (IServerBrowserEx*)CreateInterface(SERVERBROWSEREX_INTERFACE_VERSION, NULL);
     g_pEngineMini = reinterpret_cast<EngineMiniInterface*>(Sys_GetFactory("next_engine_mini.dll")(ENGINE_MINI_INTERFACE_VERSION, NULL));
     g_pScenePreview = reinterpret_cast<ScenePreviewInterface*>(Sys_GetFactory("next_engine_mini.dll")(SCENE_PREVIEW_INTERFACE_VERSION, NULL));
-    m_ShaderRenderer =
-        reinterpret_cast<render::ShaderRendererInterface*>(Sys_GetFactory("next_engine_mini.dll")(SHADER_RENDERER_INTERFACE_VERSION, nullptr));
 
     m_MaterialEditor = g_pEngineMini != nullptr ? g_pEngineMini->GetMaterialEdit() : nullptr;
     m_FileSystem = g_pFullFileSystem;
@@ -341,7 +338,7 @@ void CGameUI::Initialize(CreateInterfaceFn *factories, int count)
         g_pVGuiLocalize->AddFile(g_pFullFileSystem, "resource/vgui_%language%.txt");
     }
 
-    auto base_panel = new CBasePanel(*this, g_pScenePreview, m_ShaderRenderer);
+    CBasePanel* base_panel = new CBasePanel(*this, g_pScenePreview);
     base_panel->SetBounds(0, 0, 400, 300);
     base_panel->SetPaintBorderEnabled(false);
     base_panel->SetPaintBackgroundEnabled(true);

@@ -15,6 +15,46 @@ varying vec4 vColor;
 varying vec4 vTri;    // t0.xy, t1.xy
 varying vec4 vTri2;   // t2.xy, spread, pad
 
+// Independent samples per pixel and frame, with no texture or per-frame upload.
+float staticNoise(vec2 cell, float tick)
+{
+    vec3 n = fract(vec3(cell, tick) * vec3(0.1031, 0.1030, 0.0973));
+    n += dot(n, n.yzx + 33.33);
+    return fract((n.x + n.y) * n.z);
+}
+
+// The broad streaks scale with the radar. Grain and retrace lines stay pixel-sized.
+vec3 Interference(vec2 p, float radius, float time)
+{
+    vec2 uv = p / (2.0 * radius);
+    vec2 cell = floor(p);
+    float tick = floor(mod(time, 128.0) * 24.0);
+    float grain = staticNoise(cell, tick);
+    float line = staticNoise(vec2(0.0, cell.y), tick);
+    float strip = floor(uv.y * 48.0 + time * 2.0);
+    float jump = staticNoise(vec2(strip, 1.0), floor(tick / 4.0));
+    float tear = smoothstep(0.58, 0.96, jump);
+
+    // A drifting patch of lost sync breaks sideways at different rows.
+    float x = uv.x + (jump - 0.5) * 0.09 + (line - 0.5) * (0.04 + tear * 0.36);
+    float center = 0.24 * sin(time * 2.3 + uv.y * 3.0) + 0.07 * sin(uv.y * 14.0 - time * 3.0);
+    float glow = 1.0 - smoothstep(0.0, 0.32, abs(x - center));
+    float phase = fract(uv.y - time * 0.34);
+    float roll = 1.0 - smoothstep(0.0, 0.12, abs(phase - 0.5));
+    float bars = staticNoise(vec2(floor(x * 12.0), cell.y), tick);
+    float noise = 0.44 * grain + 0.32 * bars + 0.24 * line;
+    float level = (0.23 + 0.60 * glow + 0.40 * roll) * (0.18 + noise);
+    float scan = smoothstep(0.03, 0.28, fract(uv.y * 21.0 + 0.4 * time));
+    level *= (0.22 + 0.78 * scan) * (0.75 + 0.25 * mod(cell.y, 2.0));
+
+    // Offset the red and cyan edges of the strongest horizontal dropouts.
+    float gap = fract((2.0 + 4.0 * line) * x + jump * 7.0 + 0.16 * line);
+    vec2 edges = smoothstep(vec2(0.18, 0.26), vec2(0.20, 0.28), vec2(gap))
+               - smoothstep(vec2(0.62, 0.70), vec2(0.64, 0.72), vec2(gap));
+    vec3 streaks = vec3(edges.x, edges.y, edges.y) * tear * (0.12 + 0.74 * line * line) * (0.32 + bars);
+    return vec3(0.018, 0.035, 0.055) + vec3(0.72, 0.91, 1.0) * level + streaks;
+}
+
 float cross2(vec2 u, vec2 v)
 {
     return u.x * v.y - u.y * v.x;
@@ -78,7 +118,7 @@ vec4 PlayerMarker(vec2 p, vec2 center, vec2 direction, bool offscreen, float rad
 
 void main()
 {
-    float uShape = vShape.x; // 0 disc, 1 cone, 2 triangle, 3 cross, 4 ring, 5 solid, 6 glyph, 7 question mark, 8 bomb, 9 disconnected signal, 10 player marker fade
+    float uShape = vShape.x; // 0 disc, 1 cone, 2 triangle, 3 cross, 4 ring, 5 solid, 6 glyph, 7 question mark, 8 bomb, 9 disconnected signal, 10 player marker fade, 11 sprite, 12 interference
     float uFeather = vShape.y;
     float uRadius = vShape.z;
     float uLen = vShape.w;
@@ -194,7 +234,7 @@ void main()
         float signal = max(min(arcs, dotDist), 0.65 - slash);
         a = 1.0 - smoothstep(-uFeather, uFeather, min(signal, slash));
     }
-    else
+    else if (uShape < 10.5)
     {
         bool currentOffscreen = (uT2.x > 0.5 && uT2.x < 1.5) || uT2.x > 2.5;
         bool previousOffscreen = uT2.x > 1.5;
@@ -205,6 +245,25 @@ void main()
         a = marker.a;
         rgb = a > 0.0 ? marker.rgb / a : uColor.rgb;
         uColor.a = 1.0;
+    }
+    else if (uShape < 11.5)
+    {
+        vec4 sprite = texture2D(uAtlas, uT0);
+        rgb = sprite.rgb;
+        a = sprite.a;
+    }
+    else
+    {
+        rgb = Interference(p - uCenter, uRadius, uLen);
+        if (uSpread > 0.0 && distance(p, uCenter) < 2.4 * uSpread)
+        {
+            // Keep the heading visible through the scanlines without revealing the map underneath.
+            vec4 marker = PlayerMarker(p, uCenter, vec2(0.0, -1.0), false, uSpread, uColor);
+            float line = staticNoise(vec2(0.0, floor(p.y)), floor(uLen * 24.0));
+            float strength = 0.68 + 0.23 * line + 0.08 * sin(uLen * 5.0);
+            rgb = rgb * (1.0 - marker.a * strength) + marker.rgb * strength;
+        }
+        a = 1.0;
     }
 
     vec2 cd = abs(vScreen - uClipCenter);

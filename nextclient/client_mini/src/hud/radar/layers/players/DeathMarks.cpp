@@ -6,18 +6,29 @@ void DeathMarks::Reset()
 {
     for (Mark& mark : marks_)
     {
-        mark.active = false;
+        mark.player = 0;
     }
 }
 
-void DeathMarks::Add(ncl_math::Vector3 world, ncl_math::Color color, float time)
+void DeathMarks::Add(int player, ncl_math::Vector3 world, ncl_math::Color color, float time)
 {
     Mark& mark = marks_[head_];
     mark.pos = world;
     mark.color = color;
     mark.time = time;
-    mark.active = true;
+    mark.player = player;
     head_ = (head_ + 1) % kMax;
+}
+
+void DeathMarks::Forget(int player)
+{
+    for (Mark& mark : marks_)
+    {
+        if (mark.player == player)
+        {
+            mark.player = 0;
+        }
+    }
 }
 
 int DeathMarks::CollectVisible(std::span<Visible> out, float time)
@@ -26,7 +37,7 @@ int DeathMarks::CollectVisible(std::span<Visible> out, float time)
 
     for (Mark& mark : marks_)
     {
-        if (!mark.active || result >= (int)out.size())
+        if (!mark.player || result >= (int)out.size())
         {
             continue;
         }
@@ -35,7 +46,7 @@ int DeathMarks::CollectVisible(std::span<Visible> out, float time)
 
         if (age < 0.0f || age >= kLifetime)
         {
-            mark.active = false;
+            mark.player = 0;
             continue;
         }
 

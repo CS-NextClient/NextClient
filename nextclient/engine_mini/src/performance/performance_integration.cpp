@@ -1,4 +1,4 @@
-#include "performance/performance_integration.h"
+#include "performance_integration.h"
 
 #include <nitroapi/NitroApiInterface.h>
 #include <tier1/interface.h>
@@ -6,8 +6,7 @@
 #include "engine.h"
 #include "common/cvar.h"
 #include "graphics/render/RendererState.h"
-#include "graphics/render/RenderConfig.h"
-#include "performance/PerformanceRuntime.h"
+#include "PerformanceRuntime.h"
 #ifdef _WIN32
 #include "graphics/text/text_render.h"
 #endif
@@ -112,7 +111,6 @@ namespace performance
             fps_max,
             gl_vsync,
             r_speeds,
-            render::g_RenderCfg.studio_shader,
             r_norefresh,
             Cvar_FindVar("net_graph")
         );

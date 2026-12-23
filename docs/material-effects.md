@@ -85,7 +85,7 @@ Create a preset with the required model texture name, deliver it with the existi
 
 To make the effect available beyond the usual visibility area, explicitly enable outside-PVS transmission for the bound entity through the server material API.
 
-Outside-PVS transmission requires an active binding and ready NextClient 2.6+ recipients. The permission follows weapon pickup and drop and ends when the binding or session ends. Ordinary clients retain their normal visibility rules. Server visibility restrictions still apply, and a recently visible entity may remain visible briefly after permission is disabled.
+Outside-PVS transmission requires an active binding and a ready client with `NCL_FEATURE_MATERIALS_V1`. The permission follows weapon pickup and drop and ends when the binding or session ends. Ordinary clients retain their normal visibility rules. Server visibility restrictions still apply, and a recently visible entity may remain visible briefly after permission is disabled.
 
 | Instance scalar | Value range |
 |---|---|

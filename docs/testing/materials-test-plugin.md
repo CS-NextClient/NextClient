@@ -2,7 +2,7 @@
 
 [Russian instructions](materials-test-plugin.ru.md)
 
-This standalone AMX Mod X plugin creates one test model per player. It exercises authored studio and weapon_finish materials, occluded fill, occluded-only, full-silhouette, or visible-only outline/glow, dissolve, noise transparency, geometry glitch/RGB separation and explicit transmission outside PVS. It requires AMX Mod X 1.9+, the Fakemeta and JSON modules, an updated NextClientServerApi module and a ready NextClient 2.6+ client with `r_studio_shader 1` and `r_studio_materials 1`. It uses stock leet, AK47 and chicken models.
+This standalone AMX Mod X plugin creates one test model per player. It exercises authored studio and weapon_finish materials, occluded fill, occluded-only, full-silhouette, or visible-only outline/glow, dissolve, noise transparency, geometry glitch/RGB separation and explicit transmission outside PVS. It requires AMX Mod X 1.9+, the Fakemeta and JSON modules, an updated NextClientServerApi module and a ready NextClient 2.6+ client with shader rendering and `r_studio_materials 1`. It uses stock leet, AK47 and chicken models.
 
 ## Install
 

@@ -6,15 +6,15 @@
 #include "graphics/render/material/MaterialEditor.h"
 #include "graphics/render/material/MaterialCoverageRuntime.h"
 #include "graphics/render/effects/StudioEffects.h"
-#include "graphics/render/RendererResources.h"
+#include "RendererResources.h"
 #include "graphics/render/material/ServerMaterials.h"
 #include "graphics/render/model/StudioModelCache.h"
-#include "graphics/render/render_state.h"
-#include "graphics/render/StudioRenderer.h"
-#include "graphics/render/StudioDiagnostics.h"
-#include "graphics/render/TestQuad.h"
-#include "graphics/render/RendererLifecycle.h"
-#include "graphics/render/RenderCaptureSession.h"
+#include "render_state.h"
+#include "StudioRenderer.h"
+#include "StudioDiagnostics.h"
+#include "TestQuad.h"
+#include "RendererLifecycle.h"
+#include "RenderCaptureSession.h"
 
 namespace render
 {
@@ -33,12 +33,12 @@ namespace render
         preview::PreviewModelRepository preview_models;
         StudioEngineBindings studio_engine;
         StudioDiagnostics diagnostics;
+        RenderCaptureSession capture;
         StudioRenderer studio;
         StudioInterceptState intercept;
         preview::PreviewModelRenderer preview_renderer;
         preview::ScenePreview preview;
         TestQuad test_quad;
-        RenderCaptureSession capture;
         RendererLifecycle lifecycle;
 
         RendererState(
@@ -59,6 +59,7 @@ namespace render
             preview_backend(models, preview_engine, files),
             preview_models(preview_backend),
             diagnostics(studio_engine),
+            capture(capture_backend),
             studio(
                 resources.device,
                 resources.shaders,
@@ -70,6 +71,7 @@ namespace render
                 effects,
                 studio_engine,
                 diagnostics,
+                capture,
                 coverage,
                 monitor,
                 mapper
@@ -90,7 +92,6 @@ namespace render
                 studio
             ),
             test_quad(resources.device, resources.shaders),
-            capture(capture_backend),
             lifecycle(
                 resources.device,
                 resources.shaders,

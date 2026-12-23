@@ -7,16 +7,11 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #ifdef _WIN32
 #include <Windows.h>
 #endif
-#include <vector>
-
-#include "main.h"
-
-#include "hud/radar/integration/Performance.h"
-#include "hud/graphics_retirement_hooks.h"
 
 #include <goldsrc/client_api.h>
 #include <goldsrc/cstrike/game.h>
@@ -35,6 +30,9 @@
 #include <ncl_math/color.h>
 #include <hud/radar_cvars.h>
 
+#include "main.h"
+#include "hud/radar/integration/Performance.h"
+#include "graphics_retirement_hooks.h"
 #include "hud/radar/map/Overview.h"
 #include "hud/radar/map/MapBspGeometry.h"
 #include "hud/radar/map/layers/MapLayerOverrides.h"
@@ -65,9 +63,6 @@ namespace
     constexpr float kRunSpeedFallback = 320.0f;
     constexpr int kDuckHull = 1;
     constexpr int kPlayerHullCount = 4;
-
-    // Set by Draw, read later in the same frame by the classic radar.
-    bool g_MapUnavailable;
 
     void LogPolicyMessage(const char* message)
     {
@@ -111,12 +106,13 @@ HudRadarAdvanced::HudRadarAdvanced(
     visibility_(smoke_, performance),
     text_(draw_, performance),
     backdrop_(draw_, performance, smoke_),
-    players_(draw_, performance, visibility_, policy_, broadcast_, text_),
-    objectives_(draw_, performance, visibility_, policy_, broadcast_, text_)
+    players_(draw_, performance, visibility_, policy_, broadcast_, text_, control_.get_state().policy),
+    objectives_(draw_, performance, visibility_, policy_, broadcast_, text_, control_.get_state())
 {
     policy_.SetLogger(LogPolicyMessage);
 
     RadarSinks sinks{};
+    sinks.control = &control_;
     sinks.smoke = &smoke_;
     sinks.broadcast = &broadcast_;
     sinks.players = &players_;
@@ -217,10 +213,36 @@ void HudRadarAdvanced::OnPlayerRespawn(PlayersLayer::ResetReason reason, float p
     objectives_.OnPlayerRespawn();
 }
 
+bool HudRadarAdvanced::OverridesStock() const
+{
+    return (RadarConfig_IsAdvancedSelected() && draw_.are_prims_ready() && !map_unavailable_) || control_.get_state().OverridesStock();
+}
+
+bool HudRadarAdvanced::IsSelected() const
+{
+    return RadarConfig_IsAdvancedSelected() || control_.get_state().OverridesStock();
+}
+
+bool HudRadarAdvanced::CheckReady(bool selected)
+{
+    return PrepareGraphics() && selected && draw_.CheckPrimsAvailable();
+}
+
+void HudRadarAdvanced::Init()
+{
+    RadarHooks_InitControl();
+}
+
+void HudRadarAdvanced::Think(float)
+{
+    RadarHooks_PollControl();
+}
+
 void HudRadarAdvanced::VidInit()
 {
     ResetGraphics();
     ResetMapLayers();
+    server_layer_.ResetSprites();
     players_.OnVidInit();
     objectives_.OnVidInit();
     RadarHooks_InvalidateGlyphMetrics();
@@ -234,6 +256,8 @@ void HudRadarAdvanced::VidInit()
 
 void HudRadarAdvanced::InitHUDData()
 {
+    control_.ResetMap();
+    server_layer_.ResetSprites();
     PrepareGraphics();
     ResetMapLayers();
     OnPlayerRespawn(PlayersLayer::ResetReason::InitHud);
@@ -266,6 +290,8 @@ RadarTransform HudRadarAdvanced::ComputeTransform(const RadarBox& box, const Rad
     p.ov_origin = {ov.origin[0], ov.origin[1]};
     p.ov_rotated = ov.rotated != 0;
     p.map_scale = std::clamp(g_RadarCfg.map_scale->value, kMapScaleCvar.min_value, kMapScaleCvar.max_value);
+    p.min_span = control_.get_state().policy.min_span;
+    p.max_span = control_.get_state().policy.max_span;
     p.map_shift = g_RadarCfg.map_shift->value != 0.0f;
     p.rotate = g_RadarCfg.rotate->value != 0.0f;
     p.fullmap_enabled = g_RadarCfg.fullmap->value != 0.0f;
@@ -328,9 +354,8 @@ bool HudRadarAdvanced::ShouldDraw()
     return true;
 }
 
-void HudRadarAdvanced::UpdateFrameContext(bool spectating, float flTime)
+void HudRadarAdvanced::UpdateFrameContext(bool spectating)
 {
-    performance::PerformanceCpuScope scope(performance_.get_monitor(), performance::PerfStage::RadarPolicy);
     ctx_ = FrameContext{};
     ctx_.message_num = eng()->client_state->parsecount;
     ctx_.spectating = spectating;
@@ -359,14 +384,6 @@ void HudRadarAdvanced::UpdateFrameContext(bool spectating, float flTime)
     if (!RadarView_ShouldHighlightPlayer(g_iUser1))
     {
         ctx_.highlight_idx = 0;
-    }
-
-    // Runs here: the visibility pass below builds its sets from the policy's teammate answer.
-    UpdatePolicy(flTime);
-
-    if (ctx_.local)
-    {
-        visibility_.Update(ctx_.self_idx, ctx_.highlight_team, ctx_.spectating, flTime, policy_);
     }
 }
 
@@ -753,19 +770,21 @@ void HudRadarAdvanced::UpdateLayerContext(bool spectating, float time)
 
 void HudRadarAdvanced::PrepareHudTextZone()
 {
-    g_MapUnavailable = false;
+    map_unavailable_ = false;
 
-    bool should_draw = RadarConfig_IsAdvancedSelected() && ShouldDraw();
+    bool selected = IsSelected();
+    bool should_draw = selected && ShouldDraw();
     radar::integration::CpuScope scope(performance_.get_monitor(), performance::PerfStage::RadarPrepare, should_draw);
 
-    if (!PrepareGraphics() || !RadarConfig_CheckAdvancedActive(draw_) || !should_draw)
+    if (!CheckReady(selected) || !should_draw)
     {
         return;
     }
 
-    if (EnsureMapLayout(radar::MapModeFromCvar(g_RadarCfg.map_mode->value), true) != RadarMapStatus::Ready)
+    const radar::control::State& server = control_.get_state();
+    if (server.is_map_required() && EnsureMapLayout(radar::MapModeFromCvar(g_RadarCfg.map_mode->value), true) != RadarMapStatus::Ready)
     {
-        g_MapUnavailable = true;
+        map_unavailable_ = true;
         return;
     }
 
@@ -775,8 +794,7 @@ void HudRadarAdvanced::PrepareHudTextZone()
 
 void HudRadarAdvanced::UpdateScoreboard(bool hud_visible)
 {
-    if (hud_visible && PrepareGraphics() && RadarConfig_CheckAdvancedActive(draw_) && ShouldDraw() && !g_MapUnavailable &&
-        g_RadarCfg.shift_scoreboard->value != 0.0f)
+    if (hud_visible && CheckReady(IsSelected()) && ShouldDraw() && !map_unavailable_ && g_RadarCfg.shift_scoreboard->value != 0.0f)
     {
         RadarBox box = ComputeBox(g_iUser1 != 0 || cl_enginefunc()->IsSpectateOnly());
         RadarHooks_UpdateScoreboard(scoreboard_, &box);
@@ -787,57 +805,16 @@ void HudRadarAdvanced::UpdateScoreboard(bool hud_visible)
     }
 }
 
-void HudRadarAdvanced::Draw(float flTime)
+bool HudRadarAdvanced::PrepareMap(radar::MapMode mode, bool spectating, float time)
 {
-    g_MapUnavailable = false;
-
-    bool should_draw = RadarConfig_IsAdvancedSelected() && ShouldDraw();
-    radar::integration::CpuScope scope(performance_.get_monitor(), performance::PerfStage::RadarDraw, should_draw);
-
-    if (!PrepareGraphics() || !RadarConfig_CheckAdvancedActive(draw_))
-    {
-        return;
-    }
-
-    if (!should_draw)
-    {
-        return;
-    }
-
-    draw_.ResetStats();
-
-    if (has_layer_frame_time_)
-    {
-        flTime = RadarFrame_NormalizeTime(flTime, layer_frame_time_);
-    }
-
-    GetAllPlayersInfo();
-    players_.BeginFrame(flTime);
-
-    ++frame_count_;
-
-    if (has_layer_frame_time_ && flTime < layer_frame_time_)
-    {
-        OnPlayerRespawn(PlayersLayer::ResetReason::RadarClock, layer_frame_time_, flTime);
-    }
-
-    layer_frame_time_ = flTime;
-    has_layer_frame_time_ = true;
-    radar::MapMode mode = radar::MapModeFromCvar(g_RadarCfg.map_mode->value);
-
     if (EnsureMapLayout(mode) != RadarMapStatus::Ready)
     {
-        g_MapUnavailable = true;
-        return;
+        return false;
     }
-
-    bool spectating = g_iUser1 != 0 || cl_enginefunc()->IsSpectateOnly();
-    bool scoreboard = RadarHooks_IsScoreboardVisible();
-    bool fullmap = scoreboard && g_RadarCfg.fullmap->value != 0.0f;
 
     if (RadarLayerContext_IsLayeredMode(mode) && layer_lifecycle_.is_layout_ready() && !layer_lifecycle_.should_use_fallback())
     {
-        UpdateLayerContext(spectating, flTime);
+        UpdateLayerContext(spectating, time);
 
         if (layer_lifecycle_.should_render_image())
         {
@@ -851,18 +828,116 @@ void HudRadarAdvanced::Draw(float flTime)
 
             if (image_status != RadarMapStatus::Ready && backdrop_.EnsureTopMap(mode, false, &map_layers_) == RadarMapStatus::Failed)
             {
-                g_MapUnavailable = true;
-                return;
+                return false;
             }
         }
     }
 
+    return true;
+}
+
+void HudRadarAdvanced::Draw(float flTime)
+{
+    map_unavailable_ = false;
+
+    bool selected = IsSelected();
+    bool should_draw = selected && ShouldDraw();
+    radar::integration::CpuScope scope(performance_.get_monitor(), performance::PerfStage::RadarDraw, should_draw);
+
+    if (!CheckReady(selected) || !should_draw)
+    {
+        return;
+    }
+
+    draw_.ResetStats();
+
+    bool spectating = g_iUser1 != 0 || cl_enginefunc()->IsSpectateOnly();
+    bool scoreboard = RadarHooks_IsScoreboardVisible();
+    bool fullmap = scoreboard && g_RadarCfg.fullmap->value != 0.0f;
     RadarBox box = ComputeBox(spectating);
     RadarShape shape = RadarView_ComputeShape(box, !fullmap && g_RadarCfg.round->value != 0.0f);
-    HudTextZone_SetZone(box.x, box.y, box.size);
-    RadarTransform transform = ComputeTransform(box, shape, scoreboard);
+    const radar::control::State& server = control_.get_state();
 
-    UpdateFrameContext(spectating, flTime);
+    bool lost = server.policy.signal != radar::control::Signal::Normal;
+    server_layer_.BeginFrame(server);
+    if (signal_lost_ != lost)
+    {
+        signal_lost_ = lost;
+        players_.OnPlayerRespawn(PlayersLayer::ResetReason::Signal, layer_frame_time_, flTime);
+    }
+
+    GetAllPlayersInfo();
+    UpdateFrameContext(spectating);
+    RadarFrame frame = {draw_, box, {}, flTime, (float)m_flTimeDelta, ctx_, 0, shape};
+    auto finish = [&] {
+        if (server.cover)
+        {
+            server_layer_.DrawCover(frame, *server.cover);
+        }
+        if (server.cover ? server.cover->keep_border : lost)
+        {
+            backdrop_.DrawBorder(frame);
+        }
+        draw_.EndFrame();
+    };
+
+    if (server.is_cover_opaque())
+    {
+        HudTextZone_SetZone(box.x, box.y, box.size);
+        finish();
+        return;
+    }
+
+    if (has_layer_frame_time_)
+    {
+        flTime = RadarFrame_NormalizeTime(flTime, layer_frame_time_);
+    }
+
+    players_.BeginFrame(flTime);
+
+    ++frame_count_;
+
+    if (has_layer_frame_time_ && flTime < layer_frame_time_)
+    {
+        OnPlayerRespawn(PlayersLayer::ResetReason::RadarClock, layer_frame_time_, flTime);
+    }
+
+    layer_frame_time_ = flTime;
+    has_layer_frame_time_ = true;
+    frame.time = flTime;
+    radar::MapMode mode = radar::MapModeFromCvar(g_RadarCfg.map_mode->value);
+    if (server.ObscuresMap() || !PrepareMap(mode, spectating, flTime))
+    {
+        if (!server.is_map_required())
+        {
+            HudTextZone_SetZone(box.x, box.y, box.size);
+            if (lost)
+            {
+                server_layer_.DrawInterference(frame, players_.GetSignalMarker(frame));
+                players_.DrawSignalLost(frame);
+            }
+            finish();
+        }
+        else
+        {
+            map_unavailable_ = true;
+            HudTextZone_ClearZone();
+        }
+        return;
+    }
+
+    HudTextZone_SetZone(box.x, box.y, box.size);
+    frame.t = ComputeTransform(box, shape, scoreboard);
+
+    {
+        performance::PerformanceCpuScope policy_scope(performance_.get_monitor(), performance::PerfStage::RadarPolicy);
+        // Visibility uses the teammate classification from this frame.
+        UpdatePolicy(flTime);
+        if (ctx_.local)
+        {
+            visibility_.Update(ctx_.self_idx, ctx_.highlight_team, ctx_.spectating, flTime, policy_);
+        }
+    }
 
     // Every primitive is tinted toward the fade colour as it is drawn rather than covered
     // by an overlay fill, which would leave a fading halo around the radar.
@@ -878,19 +953,37 @@ void HudRadarAdvanced::Draw(float flTime)
         draw_.ClearFade();
     }
 
-    RadarFrame frame{draw_, box, transform, flTime, (float)m_flTimeDelta, ctx_, flash_alpha_, shape};
+    frame.flash_alpha = flash_alpha_;
+    frame.local_names = g_RadarCfg.names->value != 0.0f;
     frame.layer_view = layer_context_.get_view();
     frame.layer_view.enabled = frame.layer_view.enabled && RadarLayerContext_IsLayeredMode(mode) && layer_lifecycle_.is_image_ready();
 
     backdrop_.Draw(frame);
+    if (server.is_map_required())
+    {
+        backdrop_.DrawBorder(frame);
+    }
+    server_layer_.DrawSprites(frame, server.sprites, false);
     objectives_.CollectEntities(frame);
     // Player-prediction trace context, live for the objective line-of-sight tests below.
     visibility_.BeginObjectiveTests();
     objectives_.Draw(frame);
     visibility_.EndObjectiveTests();
-    players_.Draw(frame);
+    if (lost)
+    {
+        players_.DrawSignalSelf(frame);
+    }
+    else
+    {
+        players_.Draw(frame);
+    }
+    server_layer_.DrawSprites(frame, server.sprites, true);
+    if (lost)
+    {
+        players_.DrawSignalLost(frame);
+    }
 
-    draw_.EndFrame();
+    finish();
 }
 
 int HudRadarAdvanced::ComputeFlashAlpha(ncl_math::Color& color)
@@ -920,9 +1013,4 @@ int HudRadarAdvanced::ComputeFlashAlpha(ncl_math::Color& color)
     color.b = fade.fadeb;
 
     return a;
-}
-
-bool HudRadarAdvanced::is_map_unavailable()
-{
-    return g_MapUnavailable;
 }

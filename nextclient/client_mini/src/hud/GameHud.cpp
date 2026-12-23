@@ -2,7 +2,7 @@
 
 #include <goldsrc/client_api.h>
 
-#include "hud/HudArmor.h"
+#include "HudArmor.h"
 #include "hud/radar/integration/RadarConfig.h"
 #include "hud/radar/integration/RadarDebug.h"
 
@@ -32,7 +32,7 @@ GameHud::GameHud(
     all_hud_.push_back(damage_direction_);
 
     radar_advanced_ = std::make_shared<HudRadarAdvanced>(nitro_api, performance, scheduler);
-    radar_ = std::make_shared<HudRadar>(nitro_api, radar_advanced_->get_draw_context());
+    radar_ = std::make_shared<HudRadar>(nitro_api);
     all_hud_.push_back(radar_);
     all_hud_.push_back(radar_advanced_);
 
@@ -66,11 +66,13 @@ void GameHud::BeginFrame()
 
 void GameHud::Draw(float time)
 {
-    for (auto& item : all_hud_) {
-        if (item == radar_advanced_)
+    for (auto& item : all_hud_)
+    {
+        if (item == radar_advanced_ || (item == radar_ && radar_advanced_->OverridesStock()))
         {
-            continue; // drawn separately via DrawRadar
+            continue;
         }
+
         item->Draw(time);
     }
 }

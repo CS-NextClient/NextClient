@@ -1,4 +1,4 @@
-#include "graphics/render/render_capture.h"
+#include "render_capture.h"
 
 #include <filesystem>
 #include <string>
@@ -10,11 +10,11 @@
 #include "common/common.h"
 #include "common/cvar.h"
 #include "console/console.h"
-#include "graphics/render/RenderConfig.h"
-#include "graphics/render/RenderCaptureSession.h"
-#include "graphics/render/RendererState.h"
-#include "graphics/render/render_device.h"
-#include "graphics/render/render_file_name.h"
+#include "RenderConfig.h"
+#include "RenderCaptureSession.h"
+#include "RendererState.h"
+#include "render_device.h"
+#include "render_file_name.h"
 
 namespace render
 {
@@ -61,12 +61,6 @@ namespace render
                 return;
             }
 
-            if (g_RenderCfg.studio_shader == nullptr)
-            {
-                Con_Printf("r_studio_ab: r_studio_shader is not registered\n");
-                return;
-            }
-
             const char* level = gEngfuncs.pfnGetLevelName();
 
             if (level == nullptr || *level == '\0')
@@ -88,7 +82,7 @@ namespace render
                 return;
             }
 
-            GetRendererState().capture.Begin(name, *g_RenderCfg.studio_shader, g_RenderCfg.studio_materials);
+            GetRendererState().capture.Begin(name, g_RenderCfg.studio_materials);
 
             Con_Printf("r_studio_ab: capturing two frames with materials suppressed.\n");
             Con_Printf("             Pause first, or the scene moves between them.\n");

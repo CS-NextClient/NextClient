@@ -53,14 +53,16 @@ namespace
     {
         float inset = p.round ? kFollowRoundMapInsetFrac : kFollowSquareMapInsetFrac;
         float visible_radius = box.radius() * (1.0f - inset);
-        ncl_math::Vector2 half_span{
+        ncl_math::Vector2 half_span = {
             VisibleHalfSpan(t.projection.basis_x * t.k, visible_radius, p.round),
             VisibleHalfSpan(t.projection.basis_y * t.k, visible_radius, p.round)
         };
+
         ncl_math::Vector2 map_center = p.map_bounds->Center();
         ncl_math::Vector2 lower = ncl_math::Min(p.map_bounds->min + half_span, map_center);
         ncl_math::Vector2 upper = ncl_math::Max(p.map_bounds->max - half_span, map_center);
         ncl_math::Vector2 center = ncl_math::Aabb2{lower, upper}.ClosestPoint(p.view_origin);
+
         ncl_math::Vector2 shift = center - p.view_origin;
         ncl_math::Vector2 screen_shift = t.projection.ApplyVector(shift * t.k);
         float extent = p.round ? screen_shift.Length() : std::max(std::abs(screen_shift.x), std::abs(screen_shift.y));
@@ -105,6 +107,7 @@ RadarBox RadarView_ComputeBox(float screen_w, float screen_h, float scale, bool 
     box.marker_px = damped * kRadarHeightFrac * scale * (fullmap ? kFullmapMarkerScale : 1.0f);
     box.screen_w = screen_w;
     box.screen_h = screen_h;
+
     return box;
 }
 
@@ -115,14 +118,7 @@ RadarTransform RadarView_ComputeTransform(const RadarBox& box, const RadarViewPa
 
     if (fullmap)
     {
-        if (p.map_bounds)
-        {
-            center = p.map_bounds->Center();
-        }
-        else
-        {
-            center = p.ov_origin;
-        }
+        center = p.map_bounds ? p.map_bounds->Center() : p.ov_origin;
     }
 
     float viewzoom = fullmap ? kWorldSpan / box.size : (kFollowZoomBase / p.map_scale) * (kRefBoxSize / box.size);
@@ -132,19 +128,7 @@ RadarTransform RadarView_ComputeTransform(const RadarBox& box, const RadarViewPa
         viewzoom *= kRoundFullmapZoomOut;
     }
 
-    float yaw = (p.rotate && !fullmap) ? p.view_yaw : 0.0f;
-    float angles = (yaw + 90.0f) * ncl_math::kDeg2Rad;
-
     float k = p.ov_zoom / kOverviewTexelScale;
-    ncl_math::Vector2 offset = (p.ov_origin - center) * k;
-
-    if (p.ov_rotated)
-    {
-        angles -= ncl_math::kPi / 2.0f;
-        offset = -offset.Perp();
-    }
-
-    ncl_math::Vector2 center_tile = kCenterInTiles + offset;
 
     int total_frames = p.sprite_frames > 0 ? p.sprite_frames : kOverviewFramesPerLevel;
     int tiles = (int)std::sqrt((float)(total_frames / kOverviewFramesPerLevel));
@@ -162,9 +146,36 @@ RadarTransform RadarView_ComputeTransform(const RadarBox& box, const RadarViewPa
         ncl_math::Vector2 span = p.map_bounds->Size();
         float extent = p.round ? span.Length() : std::max(span.x, span.y);
         float available_size = box.size - 2.0f * kFullmapInsetPx;
+
         viewzoom = kWorldSpan * k * extent / (available_size * x_tiles);
     }
 
+    if (p.min_span || p.max_span)
+    {
+        float span = box.size * viewzoom * x_tiles / (kWorldSpan * k);
+
+        if (p.max_span && span > p.max_span)
+        {
+            viewzoom *= p.max_span / span;
+            center = p.view_origin;
+        }
+        else if (p.min_span && span < p.min_span)
+        {
+            viewzoom *= p.min_span / span;
+        }
+    }
+
+    float yaw = (p.rotate && !fullmap) ? p.view_yaw : 0.0f;
+    float angles = (yaw + 90.0f) * ncl_math::kDeg2Rad;
+    ncl_math::Vector2 offset = (p.ov_origin - center) * k;
+
+    if (p.ov_rotated)
+    {
+        angles -= ncl_math::kPi / 2.0f;
+        offset = -offset.Perp();
+    }
+
+    ncl_math::Vector2 center_tile = kCenterInTiles + offset;
     float x_step = (kWorldSpan / viewzoom) / x_tiles;
     float y_step = -(kWorldSpan / (viewzoom * kScreenAspect)) / y_tiles;
 
@@ -175,6 +186,7 @@ RadarTransform RadarView_ComputeTransform(const RadarBox& box, const RadarViewPa
     t.total_frames = total_frames;
     t.x_tiles = x_tiles;
     t.y_tiles = y_tiles;
+
     ncl_math::Vector2 basis = ncl_math::FromAngle(angles);
     t.up = basis.Perp() * y_step;
     t.right = basis * x_step;
@@ -198,6 +210,7 @@ RadarTransform RadarView_ComputeTransform(const RadarBox& box, const RadarViewPa
     if (!fullmap && p.map_shift && p.map_bounds)
     {
         ncl_math::Vector2 center = ClampFollowCenter(box, p, t);
+
         t.tile_origin = t.tile_origin - t.projection.ApplyVector((center - t.world_center) * t.k);
         t.world_center = center;
     }

@@ -1,6 +1,7 @@
-#include "engine.h"
 #include "cl_main.h"
-#include "client.h"
+
+#include <optional>
+#include <string_view>
 
 #include <ncl_perf/profiler.h>
 #include <next_engine_mini/MaterialEditInterface.h>
@@ -16,6 +17,7 @@
 #include <goldsrc/types.h>
 #include <goldsrc/view.h>
 
+#include "engine.h"
 #include "ncl_entity/cl_ncl_entity_sync.h"
 #include "graphics/gl_local.h"
 #include "console/console.h"
@@ -37,10 +39,11 @@
 #include "vgui_int.h"
 #include "cl_private_resources.h"
 #include "cl_string_registry.h"
-#include "client/client.h"
-#include "client/cl_sound.h"
+#include "client.h"
+#include "cl_sound.h"
 #include "graphics/render/material/material_edit.h"
 #include "graphics/render/render_capture.h"
+#include "graphics/render/render_device.h"
 
 #include "graphics/render/material/ServerMaterials.h"
 #include "graphics/render/StudioIntercept.h"
@@ -49,7 +52,10 @@
 
 namespace
 {
-    NextClientVersion g_ServerModuleVersion{};
+    constexpr int kFeatureHeaderBytes = 2 * sizeof(uint8_t) + 2 * sizeof(int32_t);
+    constexpr char kRendererFeatures[] = "materials_v1\0advanced_radar_v1";
+    std::optional<NextClientVersion> g_ServerModuleVersion;
+    std::optional<std::string_view> g_ReportedFeatures;
 
     void SendVerificationResponse(goldsrc::sizebuf_t* msgbuf, const uint8_t nonce[NCLM_VERIF_PAYLOAD_SIZE_PADDED])
     {
@@ -113,6 +119,44 @@ namespace
     }
 } // namespace
 
+void CL_UpdateSupportedFeatures()
+{
+    if (!g_ServerModuleVersion || cls->demoplayback || cls->state < goldsrc::ca_connected)
+    {
+        return;
+    }
+
+    std::string_view features;
+    if (render::Device_IsAvailable())
+    {
+        // The last name uses the literal's terminating NUL.
+        features = std::string_view(kRendererFeatures, sizeof(kRendererFeatures));
+    }
+
+    if (g_ReportedFeatures == features)
+    {
+        return;
+    }
+
+    goldsrc::sizebuf_t& message = cls->netchan.message;
+    int bytes = kFeatureHeaderBytes + static_cast<int>(features.size());
+    if ((message.flags & goldsrc::SIZEBUF_OVERFLOWED) || message.maxsize - message.cursize < bytes)
+    {
+        return;
+    }
+
+    MSG_WriteByte(&message, clc_ncl_message);
+    MSG_WriteLong(&message, NCLM_HEADER);
+    NclmBodyWriter writer(&message);
+    writer.WriteByte(static_cast<uint8_t>(NCLM_C2S::SUPPORTED_FEATURES));
+    if (!features.empty())
+    {
+        writer.WriteBuf(reinterpret_cast<const uint8_t*>(features.data()), features.size());
+    }
+    writer.Send();
+    g_ReportedFeatures = features;
+}
+
 void SetCareerAudioState(int state)
 {
     NCL_PROFILE_SCOPE();
@@ -138,6 +182,8 @@ void CL_Disconnect()
 {
     NCL_PROFILE_SCOPE();
 
+    g_ServerModuleVersion.reset();
+    g_ReportedFeatures.reset();
     render::GetLifecycle().OnDisconnectBegin();
 
     cls->connect_time = -99999.0;
@@ -298,6 +344,8 @@ void CL_ClearClientState()
 {
     NCL_PROFILE_SCOPE();
 
+    // A map reconnect can clear the outgoing buffer while keeping the module session.
+    g_ReportedFeatures.reset();
     render::GetLifecycle().OnClientStateClearing();
     CL_NclEntitySyncClear();
     CL_StringRegistryClear();
@@ -371,7 +419,8 @@ void CL_ConnectClient()
     else
         Con_Printf("Connection accepted by %s\n", NET_AdrToString(*net_from));
 
-    g_ServerModuleVersion = NextClientVersion{};
+    g_ServerModuleVersion.reset();
+    g_ReportedFeatures.reset();
 
     goldsrc::sizebuf_t* msgbuf = &cls->netchan.message;
 
@@ -551,10 +600,12 @@ void CL_HandleNclMessage()
     {
         case NCLM_S2C::SERVER_HELLO:
             {
-                ParseNextClientVersion(body.ReadString(), g_ServerModuleVersion);
+                ParseNextClientVersion(body.ReadString(), g_ServerModuleVersion.emplace());
+                g_ReportedFeatures.reset();
 
                 goldsrc::sizebuf_t* msgbuf = &cls->netchan.message;
                 SendClientPlatform(msgbuf);
+                CL_UpdateSupportedFeatures();
                 break;
             }
 

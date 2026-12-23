@@ -8,7 +8,6 @@ namespace render
     {
         goldsrc::cvar_t* debug_output;
         goldsrc::cvar_t* test_quad;
-        goldsrc::cvar_t* studio_shader;
         goldsrc::cvar_t* studio_materials;
         goldsrc::cvar_t* studio_queue;
     };

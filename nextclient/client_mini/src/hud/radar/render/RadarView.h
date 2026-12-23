@@ -65,6 +65,8 @@ struct RadarViewParams
     ncl_math::Vector2 ov_origin{};
     bool ov_rotated{};
     float map_scale = 1.0f; // already-clamped hud_radar_map_scale
+    float min_span{};
+    float max_span{};
     bool map_shift{};
     bool rotate{};
     bool fullmap_enabled{};

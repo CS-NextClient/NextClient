@@ -21,7 +21,6 @@
 
 namespace render
 {
-    class ShaderRendererInterface;
     class MaterialEditInterface;
 } // namespace render
 
@@ -133,7 +132,6 @@ private:
     // VGUI safe-handle lookup has no const overload.
     mutable vgui2::DHANDLE<material_editor::CMaterialEditDialog> m_hMaterialEditDialog;
     std::shared_ptr<ImageFileCache> m_ImageFileCache;
-    render::ShaderRendererInterface* m_ShaderRenderer{};
     render::MaterialEditInterface* m_MaterialEditor{};
     IFileSystem* m_FileSystem{};
     vgui2::ISurface* m_Surface{};

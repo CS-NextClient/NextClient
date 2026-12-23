@@ -48,6 +48,7 @@ Use these references for exact parameters, file formats, interoperability, and o
 | [Weapon material format](weapon-materials.md) | MAT documents, program manifests, image paths, and limits |
 | [Material effects](material-effects.md) | Effect parameters and their visible behavior |
 | [Server material API](weapon-materials-server-api.md) | Plugin API, synchronization, and client validation |
+| [Server control of the radar](radar-control.md) | Radar support, recipients and the ncl_radar_v1 format |
 | [Radar layers](radar-layers.md) | Layer selection, correction format, and diagnostic fields |
 | [Server connection links](../README.md#connect-to-a-server-by-link) | Server link format |
 | [Master server HTTP protocol](master-server-http-protocol.md) | Client/backend request and response contract |

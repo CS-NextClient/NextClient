@@ -7,14 +7,14 @@
 #include <next_engine_mini/perf_cvars.h>
 
 #include "common/cvar.h"
-#include "performance/PerformanceMonitor.h"
-#include "performance/PerformanceMapper.h"
-#include "performance/PerformanceFrameSubscription.h"
-#include "performance/PerformanceNetwork.h"
-#include "performance/GpuQueryBackend.h"
-#include "performance/PerformancePanel.h"
-#include "performance/TracyGpuAdapter.h"
-#include "performance/performance_scopes.h"
+#include "PerformanceMonitor.h"
+#include "PerformanceMapper.h"
+#include "PerformanceFrameSubscription.h"
+#include "PerformanceNetwork.h"
+#include "GpuQueryBackend.h"
+#include "PerformancePanel.h"
+#include "TracyGpuAdapter.h"
+#include "performance_scopes.h"
 #include "graphics/render/RenderDevice.h"
 #include "graphics/render/RendererLifecycle.h"
 
@@ -45,7 +45,6 @@ namespace performance
         const goldsrc::cvar_t* fps_max_{};
         const goldsrc::cvar_t* vsync_{};
         const goldsrc::cvar_t* speeds_{};
-        const goldsrc::cvar_t* studio_shader_{};
         GpuQueryBackend gpu_backend_;
         PerfMapRenderView mapper_render_view_;
         bool mapper_render_view_captured_{};
@@ -106,7 +105,6 @@ namespace performance
             const goldsrc::cvar_t* fps_max,
             const goldsrc::cvar_t* vsync,
             const goldsrc::cvar_t* speeds,
-            const goldsrc::cvar_t* studio_shader,
             goldsrc::cvar_t* no_refresh,
             goldsrc::cvar_t* net_graph
         );

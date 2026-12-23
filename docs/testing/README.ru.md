@@ -20,6 +20,7 @@
 | Область | Процедура или набор проверок |
 |---|---|
 | Сценарии радара | [Ручные проверки и матрица ролей и исходов](manual-testing-scenarios.ru.md) |
+| Управление радаром с сервера | [Команды тестового плагина и ожидаемые результаты](radar-control.ru.md) |
 | Слои радара | [Процедура проверки](radar-layers.ru.md) и [критерии приемки](radar-layer-cases.ru.md) |
 | Рендеринг Studio | [Проверка рендеринга](studio-rendering.ru.md) и [rigid instancing](studio-rigid-instancing.ru.md) |
 | Редактор материалов | [Проверка сцен](material-editor-scene.ru.md) |

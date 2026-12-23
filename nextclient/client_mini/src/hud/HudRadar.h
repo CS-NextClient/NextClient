@@ -1,16 +1,14 @@
 #pragma once
 
-class RadarDrawContext;
-
 #include "HudBase.h"
 #include "HudBaseHelper.h"
 
-class HudRadar : public HudBase, public HudBaseHelper {
-    RadarDrawContext& draw_;
+class HudRadar : public HudBase, public HudBaseHelper
+{
     bool& m_bDrawRadar;
 
 public:
-    explicit HudRadar(nitroapi::NitroApiInterface* nitro_api, RadarDrawContext& draw);
+    explicit HudRadar(nitroapi::NitroApiInterface* nitro_api);
 
     void Draw(float flTime) override;
 };

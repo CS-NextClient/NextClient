@@ -1,12 +1,12 @@
 #include "RadarDebug.h"
 
-#include "main.h"
-
 #include <goldsrc/client_api.h>
 #include <goldsrc/cvar.h>
 
-#include "hud/radar/integration/RadarLayersDump.h"
-#include "hud/radar/integration/RadarHooks.h"
+#include "main.h"
+#include "hud/radar/control/Control.h"
+#include "RadarLayersDump.h"
+#include "RadarHooks.h"
 #include "hud/radar/layers/PlayersLayer.h"
 
 namespace
@@ -14,6 +14,36 @@ namespace
     constexpr size_t kConsoleChunkSize = 512;
     goldsrc::cvar_t* g_Enabled{};
     bool g_LayersCommandRegistered{};
+
+    void DumpControl()
+    {
+        const radar::control::Control* control = RadarHooks_Sinks().control;
+        if (!control)
+        {
+            return;
+        }
+
+        const radar::control::State& state = control->get_state();
+        gEngfuncs.Con_Printf(
+            "radar: context=%u revision=%u round=%u recovery=%d names=%d span=%.2f..%.2f sites=%d sprites=%u cover=%d signal=%d "
+            "border=%d self=%d alpha=%d fps=%.1f\n",
+            control->get_context(),
+            control->get_revision(),
+            control->get_round(),
+            (int)control->is_recovering(),
+            (int)state.policy.names,
+            state.policy.min_span,
+            state.policy.max_span,
+            state.sites ? (int)state.sites->size() : -1,
+            (unsigned)state.sprites.size(),
+            (int)state.cover.has_value(),
+            (int)state.policy.signal,
+            (int)(state.cover && state.cover->keep_border),
+            (int)state.policy.show_self,
+            state.cover ? state.cover->color.a : 0,
+            state.cover ? state.cover->fps : 0.0f
+        );
+    }
 
     void DumpMarkers()
     {
@@ -56,6 +86,7 @@ void RadarDebug_Init()
 
     if (!g_LayersCommandRegistered)
     {
+        gEngfuncs.pfnAddCommand("radar_control_dump", DumpControl);
         gEngfuncs.pfnAddCommand("radar_layers_dump", DumpLayers);
         gEngfuncs.pfnAddCommand("radar_markers_dump", DumpMarkers);
         g_LayersCommandRegistered = true;

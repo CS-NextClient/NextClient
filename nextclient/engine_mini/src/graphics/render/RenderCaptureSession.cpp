@@ -1,4 +1,4 @@
-#include "graphics/render/RenderCaptureSession.h"
+#include "RenderCaptureSession.h"
 
 #include <algorithm>
 #include <cstring>
@@ -6,7 +6,12 @@
 
 namespace render
 {
-    void RenderCaptureSession::Begin(const char* name, goldsrc::cvar_t& shader, goldsrc::cvar_t* materials)
+    bool RenderCaptureSession::is_stock_frame() const
+    {
+        return state_ == State::PendingOff;
+    }
+
+    void RenderCaptureSession::Begin(const char* name, goldsrc::cvar_t* materials)
     {
         if (is_pending())
         {
@@ -16,21 +21,14 @@ namespace render
         const size_t length = std::min(std::strlen(name), sizeof(name_) - 1);
         std::memcpy(name_, name, length);
         name_[length] = '\0';
-        studio_shader_ = &shader;
         studio_materials_ = materials;
-        saved_studio_shader_ = shader.string;
         saved_studio_materials_ = materials != nullptr ? materials->string : "";
         state_ = State::PendingOff;
-        const uint64_t revision = ++revision_;
+        ++revision_;
 
         if (materials != nullptr)
         {
             backend_.SetCvar(materials, "0");
-        }
-
-        if (revision == revision_)
-        {
-            backend_.SetCvar(&shader, "0");
         }
     }
 
@@ -44,11 +42,8 @@ namespace render
         state_ = State::Idle;
         ++revision_;
         restoring_ = true;
-        goldsrc::cvar_t* shader = std::exchange(studio_shader_, nullptr);
         goldsrc::cvar_t* materials = std::exchange(studio_materials_, nullptr);
-        const std::string saved_shader = std::move(saved_studio_shader_);
         const std::string saved_materials = std::move(saved_studio_materials_);
-        backend_.SetCvar(shader, saved_shader.c_str());
         if (materials != nullptr)
         {
             backend_.SetCvar(materials, saved_materials.c_str());
@@ -64,7 +59,7 @@ namespace render
         }
 
         const uint64_t revision = revision_;
-        const bool pending_off = state_ == State::PendingOff;
+        bool pending_off = is_stock_frame();
         std::filesystem::path path;
         const bool captured = backend_.Capture(name_, pending_off ? "_off" : "_on", path);
         if (revision != revision_)
@@ -75,7 +70,6 @@ namespace render
         if (pending_off && captured)
         {
             state_ = State::PendingOn;
-            backend_.SetCvar(studio_shader_, "1");
             return;
         }
 

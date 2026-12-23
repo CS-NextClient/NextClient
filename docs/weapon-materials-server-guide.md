@@ -11,11 +11,11 @@ Server material delivery requires AMX Mod X and the NextClientServerApi server m
 3. Register the preset and each custom image with `ncl_upload_file` in `plugin_precache`. Both the server and client paths for `.mat`, `.png`, and `.tga` files must be under `materials/`. Shipped collection images are already installed with the client.
 4. Bind the material to the weapon, then set instance parameters using finite float values.
 
-On a compatible client with shaders and materials enabled, the assigned material appears on the matching model texture. The preset texture name must match the model texture name.
+In NextClient with shaders and materials enabled, the assigned material appears on the matching model texture. The preset texture name must match the model texture name.
 
 ## Diagnose a missing material
 
-1. Check that the installed client supports this material API and has `r_studio_shader 1` and `r_studio_materials 1`.
+1. NextClient needs a working shader renderer and `r_studio_materials 1` to display materials. The `NCL_FEATURE_MATERIALS_V1` flag indicates that the client advertises support for materials. The server requires this flag for through-wall rendering.
 2. Check that the preset arrived at the exact relative path passed to `ncl_mat_bind`.
 3. Check the preset material name and the model's texture name. The material editor lists model textures.
 4. Inspect the server module log for native argument errors and the client console for preset loading or manifest validation errors. After changing the preset, disconnect, run `r_mat_presets clear`, then load it with `r_mat_presets <preset.mat>`. Inspect the referenced images separately in the material editor.

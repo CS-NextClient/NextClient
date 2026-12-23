@@ -344,11 +344,10 @@ static CBackgroundMenuButton *CreateMenuButton(CBasePanel *parent, const char *p
     return pButton;
 }
 
-CBasePanel::CBasePanel(CGameUI& host, ScenePreviewInterface* preview, render::ShaderRendererInterface* renderer) :
+CBasePanel::CBasePanel(CGameUI& host, ScenePreviewInterface* preview) :
     vgui2::Panel(NULL, "BaseGameUIPanel"),
     m_Host(host),
-    m_Preview(preview),
-    m_Renderer(renderer)
+    m_Preview(preview)
 {
     g_pBasePanel = this;
     m_bLevelLoading = false;
@@ -404,7 +403,7 @@ void CBasePanel::PaintBackground(void)
 {
     if (!m_hOptionsDialog.Get())
     {
-        m_hOptionsDialog = new COptionsDialog(this, m_Renderer);
+        m_hOptionsDialog = new COptionsDialog(this);
         m_hCreateMultiplayerGameDialog = new CCreateMultiplayerGameDialog(this);
 
         PositionDialog(m_hOptionsDialog);
@@ -1134,7 +1133,7 @@ void CBasePanel::OnOpenOptionsDialog(const char* tabName)
 {
     if (!m_hOptionsDialog.Get())
     {
-        m_hOptionsDialog = new COptionsDialog(this, m_Renderer);
+        m_hOptionsDialog = new COptionsDialog(this);
         PositionDialog(m_hOptionsDialog);
     }
 

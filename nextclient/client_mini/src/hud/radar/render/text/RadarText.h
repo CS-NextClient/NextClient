@@ -1,8 +1,5 @@
 #pragma once
 
-#include "hud/radar/render/RadarDraw.h"
-#include "hud/radar/integration/Performance.h"
-
 #include <array>
 #include <cstdint>
 
@@ -10,14 +7,15 @@
 #include <ncl_math/color.h>
 #include <ncl_math/aabb.h>
 
+#include "hud/radar/integration/Performance.h"
+#include "hud/radar/RadarLimits.h"
+#include "hud/radar/render/RadarDraw.h"
+
 typedef int TextFont_t;
 
 class RadarText
 {
 private:
-    RadarDrawContext& draw_;
-    radar::integration::Performance& performance_;
-
     struct LaidGlyph
     {
         ncl_math::Aabb2 rect; // relative to the pen origin
@@ -25,18 +23,14 @@ private:
         unsigned int texture;
     };
 
-    // Must precede Layout, whose type uses this array bound.
-    // The client-side name copy truncates well before this, so a label always fits.
-    static constexpr int kMaxChars = 40;
-
     struct Layout
     {
-        std::array<LaidGlyph, kMaxChars> glyphs;
+        std::array<LaidGlyph, kRadarMaxSiteLabelBytes> glyphs;
         int count{};
         float width{};
         int device_px{};
         std::uint32_t generation{};
-        char text[64]{};
+        char text[kRadarMaxSiteLabelBytes + 1]{};
         bool valid{};
     };
 
@@ -47,6 +41,9 @@ private:
         int device_px;
         TextFont_t font;
     };
+
+    RadarDrawContext& draw_;
+    radar::integration::Performance& performance_;
 
     // Must precede slots_, whose type uses this array bound.
     static constexpr int kMaxSlots = 80;

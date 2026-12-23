@@ -327,12 +327,9 @@ TEST(RenderPerformanceTest, MissingResolvedStageIsUnavailable)
     EXPECT_EQ(found, 1u);
 }
 
-TEST(RenderPerformanceTest, StudioShaderIsEnabledByDefault)
+TEST(RenderPerformanceTest, ShaderRenderingHasNoCvar)
 {
-    constexpr cvars::CvarDefinition definition = render::FindCvar("r_studio_shader");
-    ASSERT_NE(definition.name, nullptr);
-    EXPECT_STREQ(definition.default_value, "1");
-    EXPECT_EQ(definition.flags, goldsrc::FCVAR_ARCHIVE);
+    EXPECT_EQ(render::FindCvar("r_studio_shader").name, nullptr);
 }
 
 namespace

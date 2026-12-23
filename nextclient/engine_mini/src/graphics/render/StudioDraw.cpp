@@ -1,4 +1,4 @@
-#include "graphics/render/StudioDraw.h"
+#include "StudioDraw.h"
 
 #include <algorithm>
 #include <glad/glad.h>
@@ -7,9 +7,9 @@
 #include "common/cvar.h"
 #include "graphics/gl_local.h"
 #include "graphics/view.h"
-#include "graphics/render/RendererState.h"
-#include "graphics/render/StudioRenderer.h"
-#include "graphics/render/StudioShaderInterface.h"
+#include "RendererState.h"
+#include "StudioRenderer.h"
+#include "StudioShaderInterface.h"
 
 namespace render
 {
@@ -29,7 +29,6 @@ namespace render
 
         StudioViewInputs result;
         result.network_session = is_network_session();
-        result.shader_enabled = config != nullptr && config->studio_shader != nullptr && config->studio_shader->value != 0.0f;
         result.materials_enabled = config == nullptr || config->studio_materials == nullptr || config->studio_materials->value != 0.0f;
         result.queue_enabled = config != nullptr && config->studio_queue != nullptr && config->studio_queue->value != 0.0f;
         result.blend = blend != nullptr ? *blend : 1.0f;
@@ -137,7 +136,7 @@ namespace render
         renderer_.effect_player_ = entity;
         renderer_.attachment_effects_ = false;
         const StudioViewInputs view = renderer_.engine_.CaptureView();
-        if (view.shader_enabled && view.materials_enabled && api != nullptr && api->Mod_Extradata != nullptr && entity != nullptr &&
+        if (view.materials_enabled && api != nullptr && api->Mod_Extradata != nullptr && entity != nullptr &&
             renderer_.device_.CheckAvailable())
         {
             renderer_.attachment_effects_ = renderer_.CheckAttachmentEffects(api, entity, entity->model);

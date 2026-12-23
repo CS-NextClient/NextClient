@@ -58,12 +58,7 @@ Every draw belongs to a layer: a layer consumes the `RadarFrame` and owns the st
   confirmed positions and retain history across sparse reports and snapshot return; the fading
   copy never contributes trail points. Reveal decisions still belong to `RadarPolicy` and
   `RadarVisibility`.
-- **Observer radar shows navigation only.** `PlayersLayer` draws one current observed player or
-  the camera plus the crossed-signal status icon. Other players, memory marks, deaths and trails
-  are neither collected nor drawn. Objectives retain static site labels; dynamic objectives and
-  smoke overlays are hidden. `FrameContext::observed_idx` names the followed player independently
-  of `highlight_idx`, which can be zero in chase views. Owned player and objective state is reset
-  on observer transitions.
+- **Observer radar shows navigation by default.** `PlayersLayer` draws the observed player or the camera and the crossed-signal status icon. Only positions explicitly sent to this recipient in `ncl_radar_v1` can add other players. Never supplement those positions from snapshots or broadcasts, duplicate the observed player, or attach health, equipment, trails, memory marks or deaths. Signal loss hides all player markers for observers. Objectives retain static site labels. Dynamic objectives and smoke overlays are hidden. `FrameContext::observed_idx` names the followed player independently of `highlight_idx`, which can be zero in chase views. Reset owned player and objective state on observer transitions.
 - **Which feed serves whom is decided in `ObjectiveSource`.** Who receives a message is the
   server's rule: a dropped bomb and its pickup reach living Terrorists only, while the plant and
   its clears reach everyone. A spectator therefore takes the bomb from the snapshot first, and a
@@ -101,10 +96,7 @@ The root `AGENTS.md` defines API shape. Apply it here as follows:
 
 Includes, member defaults, naming forms, comments, casts and braces are project-wide and live in the root `AGENTS.md`. What this directory adds:
 
-- Project include paths are written from `src` (`#include "hud/radar/render/RadarDraw.h"`),
-  and the module umbrella `main.h` stays ahead of the legacy HL SDK headers, which are not
-  self-contained. A translation unit includes its own header first; dependencies in other files
-  use their full project path. Keep each owner's header and implementation in the same directory.
+- Keep each owner's header and implementation in the same directory. In `render/`, include `RadarDraw.h` by file name. From other radar directories, use `hud/radar/render/RadarDraw.h`. Keep the module umbrella `main.h` ahead of the legacy HL SDK headers because they depend on its declarations.
 - Prefer `ncl_math` over hand-rolled math: `Clamp`, `Lerp`, `Remap`, `TryNormalize`, `Aabb2`,
   `Vector2::Perp`. If an expression is written twice, it belongs in the package.
 - tier1 string helpers are `V_`-prefixed (`V_strcpy_safe`, `V_sprintf_safe`); the `Q_` names are

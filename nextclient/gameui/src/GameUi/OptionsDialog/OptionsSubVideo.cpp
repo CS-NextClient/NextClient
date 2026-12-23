@@ -1,7 +1,6 @@
 #include "GameUi.h"
 //#include "BaseUI.h"
 #include "OptionsSubVideo.h"
-#include "GameUi/OptionsDialog/DisplayModeComboBox.h"
 #include "CvarSlider.h"
 #include "CvarToggleCheckButton.h"
 #include "IGameUIFuncs.h"
@@ -18,9 +17,10 @@
 #include <KeyValues.h>
 #include <vgui/ILocalize.h>
 #include <goldsrc/client_api.h>
-#include <next_engine_mini/ShaderRendererInterface.h>
-#include <next_engine_mini/render_cvars.h>
 #include <tier1/strtools.h>
+
+#include "DisplayModeComboBox.h"
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
 
@@ -28,9 +28,6 @@
 
 namespace
 {
-    constexpr cvars::CvarDefinition kStudioShaderDef = render::FindCvar("r_studio_shader");
-    static_assert(kStudioShaderDef.name != nullptr);
-
     bool CheckBorderlessScalingSupport()
     {
         return (SDL_GL_ExtensionSupported("GL_ARB_texture_rectangle") || SDL_GL_ExtensionSupported("GL_NV_texture_rectangle")) &&
@@ -51,14 +48,9 @@ inline bool IsWideScreen ( int width, int height )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-COptionsSubVideo::COptionsSubVideo(
-    vgui2::Panel* parent,
-    std::shared_ptr<nitro_utils::FileConfigProvider> config,
-    render::ShaderRendererInterface* renderer
-) :
+COptionsSubVideo::COptionsSubVideo(vgui2::Panel* parent, std::shared_ptr<nitro_utils::FileConfigProvider> config) :
     PropertyPage(parent, NULL),
-    m_pUserConfig(std::move(config)),
-    m_Renderer(renderer)
+    m_pUserConfig(std::move(config))
 {
     m_pBrightnessSlider = new CCvarSlider( this, "Brightness", "#GameUI_Brightness",
                                            0.0f, 2.0f, "brightness" );
@@ -77,10 +69,6 @@ COptionsSubVideo::COptionsSubVideo(
 
     m_pVsync = new CCvarToggleCheckButton( this, "VSync", "#GameUI_VSync", "gl_vsync" );
     m_pVsync->SetVisible(true);
-
-    m_pShaderRenderer = new CCvarToggleCheckButton(this, "ShaderRendering", "#GameUI_ShaderRendering", kStudioShaderDef.name);
-    m_pShaderRenderer->SetDefaultValue(V_atof(kStudioShaderDef.default_value) != 0.0f);
-    m_pShaderRenderer->AddActionSignalTarget(this);
 
     wchar_t *unicodeText = g_pVGuiLocalize->Find("#GameUI_AspectNormal");
     g_pVGuiLocalize->ConvertUnicodeToANSI(unicodeText, m_pszAspectName[0], 32);
@@ -154,11 +142,6 @@ COptionsSubVideo::COptionsSubVideo(
     ResetDisplayModeControls();
     PrepareResolutionList();
 
-    m_pShaderRenderer->SetEnabled(false);
-    m_pShaderRenderer->GetTooltip()->SetText("#GameUI_ShaderRenderingUnavailableTooltip");
-    m_pShaderRenderer->GetTooltip()->SetTooltipMaxWidth(360);
-    UpdateShaderRenderingAvailability();
-
     bool detailTexturesSupported = engine->pfnGetCvarFloat( "r_detailtexturessupported" ) > 0;
     if ( ModInfo().GetDetailedTexture() )
     {
@@ -176,25 +159,6 @@ void COptionsSubVideo::OnPageShow()
     BaseClass::OnPageShow();
     int item = m_pDisplayMode->GetItemIDFromRow(static_cast<int>(video_settings::ScreenMode::Borderless));
     m_pDisplayMode->SetItemEnabled(item, CheckBorderlessScalingSupport());
-}
-
-void COptionsSubVideo::OnThink()
-{
-    BaseClass::OnThink();
-    UpdateShaderRenderingAvailability();
-}
-
-void COptionsSubVideo::UpdateShaderRenderingAvailability()
-{
-    render::ShaderRendererInterface* renderer = m_Renderer;
-    bool available = renderer && renderer->is_available();
-    if (available == m_pShaderRenderer->IsEnabled())
-    {
-        return;
-    }
-
-    m_pShaderRenderer->SetEnabled(available);
-    m_pShaderRenderer->GetTooltip()->SetText(available ? "#GameUI_ShaderRenderingTooltip" : "#GameUI_ShaderRenderingUnavailableTooltip");
 }
 
 void COptionsSubVideo::ReadDisplayModeControls()
@@ -377,8 +341,6 @@ void COptionsSubVideo::OnResetData()
     m_pDisableMultitexture->SetSelected(m_CurrentSettings.disable_multitexture);
     m_pDetailTextures->Reset();
     m_pVsync->Reset();
-    m_pShaderRenderer->Reset();
-    UpdateShaderRenderingAvailability();
 
     SetCurrentResolutionComboItem();
 }
@@ -428,12 +390,6 @@ void COptionsSubVideo::OnApplyChanges()
     m_pBrightnessSlider->ApplyChanges();
     m_pGammaSlider->ApplyChanges();
     m_pVsync->ApplyChanges();
-
-    UpdateShaderRenderingAvailability();
-    if (m_pShaderRenderer->IsEnabled() && m_pShaderRenderer->HasBeenModified())
-    {
-        m_pShaderRenderer->ApplyChanges();
-    }
 
     if (m_bRestartRequired)
     {
@@ -624,11 +580,6 @@ void COptionsSubVideo::OnButtonChecked(KeyValues *data)
     }
 
     if (pPanel == m_pVsync)
-    {
-        OnDataChanged();
-    }
-
-    if (pPanel == m_pShaderRenderer && m_pShaderRenderer->IsEnabled() && m_pShaderRenderer->HasBeenModified())
     {
         OnDataChanged();
     }

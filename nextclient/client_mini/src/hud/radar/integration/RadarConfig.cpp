@@ -1,12 +1,10 @@
 #include "RadarConfig.h"
 
-#include "main.h"
-
 #include <hud/radar_cvars.h>
 #include <goldsrc/client_api.h>
 #include <goldsrc/cvar.h>
 
-#include "hud/radar/render/RadarDraw.h"
+#include "main.h"
 
 RadarConfig g_RadarCfg;
 
@@ -48,9 +46,4 @@ void RadarConfig_Init()
 bool RadarConfig_IsAdvancedSelected()
 {
     return g_RadarCfg.mode != nullptr && g_RadarCfg.mode->value >= 1.0f;
-}
-
-bool RadarConfig_CheckAdvancedActive(RadarDrawContext& draw)
-{
-    return RadarConfig_IsAdvancedSelected() && draw.CheckPrimsAvailable();
 }

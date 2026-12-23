@@ -1,4 +1,4 @@
-#include "performance/PerformanceRuntime.h"
+#include "PerformanceRuntime.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,11 +11,11 @@
 #include <SDL_version.h>
 #include <ncl_perf/profiler.h>
 
-#include "performance/performance_integration.h"
+#include "performance_integration.h"
 #include "common/cmd.h"
 #include "common/cvar.h"
 #include "console/console.h"
-#include "performance/performance_dump.h"
+#include "performance_dump.h"
 #include "graphics/render/render_context.h"
 
 namespace performance
@@ -51,7 +51,6 @@ namespace performance
         const goldsrc::cvar_t* fps_max,
         const goldsrc::cvar_t* vsync,
         const goldsrc::cvar_t* speeds,
-        const goldsrc::cvar_t* studio_shader,
         goldsrc::cvar_t* no_refresh,
         goldsrc::cvar_t* net_graph
     )
@@ -59,7 +58,6 @@ namespace performance
         fps_max_ = fps_max;
         vsync_ = vsync;
         speeds_ = speeds;
-        studio_shader_ = studio_shader;
         no_refresh_ = no_refresh;
         net_graph_ = net_graph;
     }
@@ -188,7 +186,7 @@ namespace performance
             fps_max_ ? fps_max_->value : 0,
             vsync_ ? int(vsync_->value) : 0,
             speeds_ && speeds_->value != 0,
-            studio_shader_ && studio_shader_->value != 0,
+            device_.is_available(),
             engine_build_
         );
     }

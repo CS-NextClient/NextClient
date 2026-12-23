@@ -24,7 +24,7 @@ flowchart LR
 
 The engine and stock client determine model positions and animation. NextClient uses this data to draw the models with the selected materials and effects. Transparency, object occlusion, and lighting must remain consistent with the rest of the scene.
 
-NextClient model rendering requires OpenGL 3.3 compatibility support. When this feature is disabled or the new renderer cannot draw a model, the stock engine draws it. Models drawn by NextClient do not have the stock planar shadow; account for this difference when comparing images.
+NextClient automatically uses the shader renderer when the OpenGL context supports the 3.3 compatibility profile. The stock engine draws models that NextClient cannot render. Models drawn by NextClient have no stock planar shadow.
 
 Drawing several models together can reduce CPU load. Evaluate the result using frame time and images from the same scene. The [diagnostics guide](renderer-diagnostics.md) describes the comparison procedure.
 

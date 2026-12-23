@@ -39,6 +39,7 @@ public:
     RadarMapStatus EnsureTopMap(radar::MapMode mode, bool prepare_only = false, const RadarMapLayers* layers = nullptr);
     void ResetLayerImages();
     void Draw(const RadarFrame& frame);
+    void DrawBorder(const RadarFrame& frame);
 
     void OnVidInit(bool release = true);
 
@@ -57,5 +58,4 @@ private:
     void EnsureSpriteClamped(goldsrc::model_t* map, int total_frames);
     void DrawOverviewTile(const RadarBox& box, const TileCorners& corners, bool masked);
     void DrawSmoke(const RadarFrame& frame);
-    void DrawBorder(const RadarFrame& frame);
 };

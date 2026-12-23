@@ -1,4 +1,4 @@
-#include "performance/performance_dump.h"
+#include "performance_dump.h"
 
 #include <algorithm>
 #include <cstdarg>
@@ -8,10 +8,10 @@
 #include <client/TracyQueueMemory.hpp>
 #endif
 
-#include "performance/performance_stages.h"
-#include "performance/PerformanceMetrics.h"
-#include "performance/PerformanceNetwork.h"
-#include "performance/PerformanceMapper.h"
+#include "performance_stages.h"
+#include "PerformanceMetrics.h"
+#include "PerformanceNetwork.h"
+#include "PerformanceMapper.h"
 
 namespace performance
 {
@@ -154,7 +154,7 @@ namespace performance
             snapshot.timer_bits
         );
         writer.Print(
-            "fps_max=%.2f gl_vsync=%d r_speeds=%d r_studio_shader=%d presenter=%d\n",
+            "fps_max=%.2f gl_vsync=%d r_speeds=%d shader_renderer=%d presenter=%d\n",
             snapshot.fps_cap,
             snapshot.vsync,
             snapshot.r_speeds,

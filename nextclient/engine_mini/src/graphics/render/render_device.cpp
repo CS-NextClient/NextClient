@@ -1,10 +1,10 @@
-#include "graphics/render/render_device.h"
+#include "render_device.h"
 
 #include <glad/glad.h>
 #include <next_engine_mini/ShaderRendererInterface.h>
 
-#include "graphics/render/FramebufferDepth.h"
-#include "graphics/render/render_resources.h"
+#include "FramebufferDepth.h"
+#include "render_resources.h"
 
 namespace render
 {
@@ -15,7 +15,7 @@ namespace render
         public:
             bool is_available() const override
             {
-                return GetResources().device.is_available();
+                return Device_IsAvailable();
             }
         };
     } // namespace
@@ -40,6 +40,11 @@ namespace render
     void Device_OnContextDestroyed()
     {
         GetResources().device.OnContextDestroyed();
+    }
+
+    bool Device_IsAvailable()
+    {
+        return GetResources().device.is_available();
     }
 
     bool Device_CheckAvailable()

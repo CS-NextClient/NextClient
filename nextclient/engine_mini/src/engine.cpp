@@ -511,6 +511,10 @@ static void OnGameInitializing(void* mainwindow, HDC* pmaindc, HGLRC* pbaseRC, c
     g_Unsubs.emplace_back(eng()->CL_HTTPUpdate               |= [](const auto& next)                                                   { CL_HTTPUpdate(); } );
     g_Unsubs.emplace_back(eng()->CL_HTTPStop_f               |= [](const auto& next)                                                   { CL_HTTPStop_f(); } );
     g_Unsubs.emplace_back(eng()->CL_StartResourceDownloading |= [](const char* msg, int custom, const auto& next)                      { CL_StartResourceDownloading(msg, custom); });
+    // When svc_filetxferfailed ends the download queue, stock precaching skips private resource aliases.
+    g_Unsubs.emplace_back(eng()->CL_ProcessFile_0 |= [](goldsrc::qboolean received, const char* filename, const auto&) {
+        CL_ProcessFile_0(received, filename);
+    });
     g_Unsubs.emplace_back(eng()->CL_ReadPackets              |= [](const auto& next)                                                   { CL_ReadPackets(); });
     g_Unsubs.emplace_back(eng()->CL_DemoParseSound |= [](const auto&) {
         CL_DemoParseSound();
@@ -720,6 +724,7 @@ static void OnGameInitializing(void* mainwindow, HDC* pmaindc, HGLRC* pbaseRC, c
             g_pTaskCoroImpl->Update();
         }
 
+        CL_UpdateSupportedFeatures();
         DiscordPresence_Frame();
     });
 

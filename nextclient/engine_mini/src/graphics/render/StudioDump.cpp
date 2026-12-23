@@ -1,5 +1,4 @@
-#include "graphics/render/StudioDiagnostics.h"
-#include "graphics/render/RendererState.h"
+#include "StudioDump.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -21,8 +20,10 @@
 #include "common/sys_dll.h"
 #include "common/common.h"
 #include "console/console.h"
-#include "graphics/render/RenderConfig.h"
-#include "graphics/render/render_file_name.h"
+#include "StudioDiagnostics.h"
+#include "RendererState.h"
+#include "RenderConfig.h"
+#include "render_file_name.h"
 
 namespace render
 {
@@ -339,13 +340,7 @@ namespace render
         V_snprintf(line, sizeof(line), "# %d submissions, %d by the shader path, %d to the engine", count_, drawn, count_ - drawn);
         file << line << "\n";
 
-        V_snprintf(
-            line,
-            sizeof(line),
-            "# r_studio_shader %g, r_studio_materials %g",
-            CvarValue(engine_.config->studio_shader),
-            CvarValue(engine_.config->studio_materials)
-        );
+        V_snprintf(line, sizeof(line), "# r_studio_materials %g", CvarValue(engine_.config->studio_materials));
         file << line << "\n";
 
         WriteEntityLights(file, line, sizeof(line));

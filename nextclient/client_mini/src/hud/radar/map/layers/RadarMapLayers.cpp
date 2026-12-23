@@ -727,6 +727,14 @@ namespace
             inside = ClipPlane(inside, plane);
         }
 
+        // Extended edges can split a polygon even when the footprints only touch.
+        // Carrying those cuts into the next subtraction multiplies fragments and loses narrow strips.
+        if (SignedArea(inside) == 0.0f)
+        {
+            outside.clear();
+            outside.emplace_back(polygon.begin(), polygon.end());
+        }
+
         return outside;
     }
 

@@ -122,40 +122,36 @@ goldsrc::HSPRITE_t SPR_Load(const char* pTextureName)
 
     p_g_engdstAddrs->pfnSPR_Load(&pTextureName);
 
-    if (pTextureName && gSpriteList && gSpriteCount > 0)
+    if (!pTextureName || !gSpriteList)
     {
-        int i = 0;
-        SPRITELIST* sprite = nullptr;
+        return 0;
+    }
 
-        for (i = 0; i < MAX_SPRITES; i++)
+    for (int i = 0; i < gSpriteCount; ++i)
+    {
+        SPRITELIST& sprite = gSpriteList[i];
+        if (sprite.pSprite && Q_stricmp(pTextureName, sprite.pName))
         {
-            sprite = &gSpriteList[i];
-
-            if (!sprite->pSprite)
-            {
-                sprite->pName = (char*) Mem_Malloc(Q_strlen(pTextureName) + 1);
-                Q_strcpy(sprite->pName, pTextureName);
-            }
-
-            if (!Q_stricmp(pTextureName, sprite->pName))
-                break;
-
-            if (gSpriteCount <= i)
-                Sys_Error("cannot allocate more than %d HUD sprites\n", MAX_SPRITES);
+            continue;
         }
 
         gSpriteMipMap = false;
-        sprite->pSprite = Mod_ForName(pTextureName, false, true);
+        goldsrc::model_t* model = Mod_LoadHudSprite(pTextureName);
         gSpriteMipMap = true;
-
-        if (sprite->pSprite)
+        if (!model)
         {
-            sprite->frameCount = ModelFrameCount(sprite->pSprite);
-
-            gLoadedSpriteNames.emplace(pTextureName);
-
-            return i + 1;
+            return 0;
         }
+
+        if (!sprite.pName)
+        {
+            sprite.pName = static_cast<char*>(Mem_Malloc(Q_strlen(pTextureName) + 1));
+            Q_strcpy(sprite.pName, pTextureName);
+        }
+        sprite.pSprite = model;
+        sprite.frameCount = ModelFrameCount(model);
+        gLoadedSpriteNames.emplace(pTextureName);
+        return i + 1;
     }
 
     return 0;

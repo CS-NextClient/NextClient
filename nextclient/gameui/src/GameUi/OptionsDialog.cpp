@@ -30,7 +30,7 @@
 
 #undef PostMessage
 
-COptionsDialog::COptionsDialog(vgui2::Panel* parent, render::ShaderRendererInterface* renderer) :
+COptionsDialog::COptionsDialog(vgui2::Panel* parent) :
     PropertyDialog(parent, "OptionsDialog")
 {
     SetBounds(0, 0, 599, 466);
@@ -55,7 +55,7 @@ COptionsDialog::COptionsDialog(vgui2::Panel* parent, render::ShaderRendererInter
     m_pOptionsSubAudio = new COptionsSubAudio(this);
     std::shared_ptr<nitro_utils::FileConfigProvider> video_config =
         std::make_shared<nitro_utils::FileConfigProvider>("user_game_config.ini");
-    m_pOptionsSubVideo = new COptionsSubVideo(this, std::move(video_config), renderer);
+    m_pOptionsSubVideo = new COptionsSubVideo(this, std::move(video_config));
 
     if (!ModInfo().IsSinglePlayerOnly())
     {

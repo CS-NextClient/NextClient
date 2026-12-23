@@ -10,6 +10,11 @@ namespace nitroapi
     class Unsubscriber;
 } // namespace nitroapi
 
+namespace radar::control
+{
+    class Control;
+}
+
 class RadarBroadcast;
 class SmokeRegistry;
 class RadarScoreboard;
@@ -23,6 +28,7 @@ struct RadarMapPreparationDiagnostic;
 
 struct RadarSinks
 {
+    radar::control::Control* control{};
     SmokeRegistry* smoke{};
     RadarBroadcast* broadcast{};
     const PlayersLayer* players{};
@@ -43,6 +49,8 @@ const RadarSinks& RadarHooks_Sinks();
 
 // Call once the client table exists (HUD_Init); no-op if already patched.
 void RadarHooks_PatchHudText();
+void RadarHooks_InitControl();
+void RadarHooks_PollControl();
 
 void RadarHooks_UnpatchHudText();
 

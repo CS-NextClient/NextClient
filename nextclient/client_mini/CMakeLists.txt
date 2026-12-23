@@ -77,6 +77,8 @@ add_library(${PROJECT_NAME} SHARED
         src/hud/HudRadar.h
         src/hud/HudRadarAdvanced.cpp
         src/hud/HudRadarAdvanced.h
+        src/hud/radar/control/Control.cpp
+        src/hud/radar/control/Control.h
         src/hud/radar/integration/RadarConfig.cpp
         src/hud/radar/integration/RadarConfig.h
         src/hud/radar/render/RadarView.cpp
@@ -154,6 +156,8 @@ add_library(${PROJECT_NAME} SHARED
         src/hud/radar/integration/RadarUtil.h
         src/hud/radar/RadarTeam.h
         src/hud/radar/RadarLimits.h
+        src/hud/radar/layers/ServerLayer.h
+        src/hud/radar/layers/ServerLayer.cpp
         src/hud/radar/layers/BackdropLayer.h
         src/hud/radar/layers/BackdropLayer.cpp
         src/hud/radar/layers/PlayersLayer.h

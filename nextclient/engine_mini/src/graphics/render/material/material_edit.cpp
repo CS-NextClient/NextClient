@@ -1,4 +1,4 @@
-#include "graphics/render/material/material_edit.h"
+#include "material_edit.h"
 
 #include <cstdarg>
 #include <cstdlib>
@@ -12,10 +12,10 @@
 #include "common/common.h"
 #include "console/console.h"
 #include "engine.h"
-#include "graphics/render/material/MaterialEditor.h"
-#include "graphics/render/material/MaterialDocumentStore.h"
+#include "MaterialEditor.h"
+#include "MaterialDocumentStore.h"
 #include "graphics/render/render_state.h"
-#include "graphics/render/RenderConfig.h"
+#include "graphics/render/render_device.h"
 
 namespace render
 {
@@ -88,11 +88,9 @@ namespace render
                 return;
             }
 
-            bool shader_path_on = g_RenderCfg.studio_shader != nullptr && g_RenderCfg.studio_shader->value != 0.0f;
-
             Con_Printf(
-                shader_path_on ? "r_mat_edit: nothing has been drawn through the shader path yet; look at a model first\n"
-                               : "r_mat_edit: r_studio_shader is 0, so no model has a material at all; set it to 1 and look at a model\n"
+                Device_CheckAvailable() ? "r_mat_edit: no model has been drawn through the shader path yet\n"
+                                        : "r_mat_edit: shader rendering is unavailable\n"
             );
         }
 

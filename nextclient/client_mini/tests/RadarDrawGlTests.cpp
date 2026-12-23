@@ -2,10 +2,13 @@
 #include <array>
 #include <cmath>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <glad/glad.h>
 #include <goldsrc/client_api.h>
+#include <goldsrc/engine/model.h>
+#include <goldsrc/format/sprite_texture_format.h>
 #include <gtest/gtest.h>
 #include <ncl_gl/loader.h>
 
@@ -13,6 +16,7 @@
 #include "RadarGlAllocations.h"
 #include "RadarRecordingMonitor.h"
 #include "hud/radar/integration/Performance.h"
+#include "hud/radar/layers/ServerLayer.h"
 #include "hud/radar/markers/RadarLayerMarker.h"
 #include "hud/radar/render/RadarDraw.h"
 
@@ -32,6 +36,28 @@ bool ncl_gl::IsLoaded()
 namespace
 {
     constexpr int kImageSize = 128;
+
+    goldsrc::model_t g_TestModel;
+
+    int g_SpriteLoads{};
+
+    int LoadTestSprite(const char* path)
+    {
+        ++g_SpriteLoads;
+        return std::string_view(path) == "sprites/dot.spr" ? 1 : 0;
+    }
+
+    const goldsrc::model_t* GetTestSprite(int handle)
+    {
+        return handle == 1 ? &g_TestModel : nullptr;
+    }
+
+    ncl_math::Color ReadPixel(int x, int y)
+    {
+        ncl_math::Color color;
+        glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, &color);
+        return color;
+    }
 
     void ShaderFailure(const char* format, ...)
     {
@@ -221,6 +247,392 @@ namespace
         }
     };
 } // namespace
+
+TEST_F(RadarDrawGlTest, ServerCoverFillsOnlyRadarEvenWhenResourceIsMissing)
+{
+    glClearColor(0, 0, 0, 0);
+    glClear(GL_COLOR_BUFFER_BIT);
+    g_SpriteLoads = 0;
+    gEngfuncs.pfnSPR_Load = LoadTestSprite;
+    gEngfuncs.GetSpritePointer = GetTestSprite;
+    ServerLayer layer;
+    RadarFrame frame = {draw_, {}, {}, 0, 0, {}, 0, {{64, 64}, 40, true}};
+    layer.DrawCover(frame, {{13, 30, 75}, "missing"});
+    EXPECT_EQ(ReadPixel(64, 64), ncl_math::Color(13, 30, 75));
+    EXPECT_EQ(ReadPixel(30, 30).a, 0);
+    frame.shape.round = false;
+    layer.DrawCover(frame, {{100, 0, 0}});
+    EXPECT_EQ(ReadPixel(30, 30), ncl_math::Color(100, 0, 0));
+    EXPECT_EQ(ReadPixel(21, 64).a, 0);
+
+    radar::control::State state;
+    state.cover.emplace().asset = "missing";
+    layer.BeginFrame(state);
+    layer.DrawCover(frame, *state.cover);
+    EXPECT_EQ(g_SpriteLoads, 1);
+
+    state.cover.reset();
+    layer.BeginFrame(state);
+    state.cover.emplace().asset = "missing";
+    layer.BeginFrame(state);
+    layer.DrawCover(frame, *state.cover);
+    EXPECT_EQ(g_SpriteLoads, 2);
+    gEngfuncs.pfnSPR_Load = nullptr;
+    gEngfuncs.GetSpritePointer = nullptr;
+}
+
+TEST_F(RadarDrawGlTest, TranslucentCoverTintsTheRadarAndLeavesTransparentPixelsAlone)
+{
+    glClearColor(0, 0, 1, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    ServerLayer layer;
+    RadarFrame frame = {draw_, {}, {}, 0, 0, {}, 0, {{64, 64}, 40, true}};
+    layer.DrawCover(frame, {{255, 0, 0, 128}});
+    ncl_math::Color mixed = ReadPixel(64, 64);
+    EXPECT_NEAR(mixed.r, 128, 1);
+    EXPECT_NEAR(mixed.b, 127, 1);
+    EXPECT_EQ(ReadPixel(30, 30), ncl_math::Color(0, 0, 255));
+    layer.DrawCover(frame, {{0, 255, 0, 0}});
+    EXPECT_EQ(ReadPixel(64, 64), mixed);
+}
+
+TEST_F(RadarDrawGlTest, InterferenceShowsOnlyTheRequestedCenterMarker)
+{
+    ServerLayer layer;
+    RadarFrame frame = {draw_, {}, {}, 1, 0, {}, 0, {{64, 64}, 52, true}};
+    layer.DrawInterference(frame);
+    ncl_math::Color outside = ReadPixel(43, 62);
+    layer.DrawInterference(frame, {7, {255, 0, 80}});
+    ncl_math::Color center = ReadPixel(64, 64);
+    EXPECT_GT(center.r, center.g + 100);
+    EXPECT_GT(center.g, 0);
+    EXPECT_EQ(ReadPixel(43, 62), outside);
+    frame.time += 0.3f;
+    layer.DrawInterference(frame, {7, {255, 0, 80}});
+    EXPECT_NE(ReadPixel(64, 64), center);
+}
+
+TEST_F(RadarDrawGlTest, InterferenceHasDarkScanlinesAndBrightBursts)
+{
+    ServerLayer layer;
+    RadarFrame frame = {draw_, {}, {}, 1, 0, {}, 0, {{64, 64}, 64, false}};
+    std::vector<ncl_math::Color> pixels(kImageSize * kImageSize);
+    int darkest_row = 255;
+    int brightest_row = 0;
+    int split_pixels = 0;
+    for (float time : {0.25f, 0.5f, 0.75f, 1.0f})
+    {
+        frame.time = time;
+        layer.DrawInterference(frame);
+        glReadPixels(0, 0, kImageSize, kImageSize, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        for (int y = 1; y < kImageSize - 1; ++y)
+        {
+            int sum = 0;
+            for (int x = 1; x < kImageSize - 1; ++x)
+            {
+                const ncl_math::Color& pixel = pixels[y * kImageSize + x];
+                sum += pixel.g;
+                split_pixels += pixel.r > pixel.b + 24;
+            }
+            int mean = sum / (kImageSize - 2);
+            darkest_row = std::min(darkest_row, mean);
+            brightest_row = std::max(brightest_row, mean);
+        }
+    }
+    EXPECT_LT(darkest_row, 30);
+    EXPECT_GT(brightest_row, 115);
+    EXPECT_GT(split_pixels, 20);
+    EXPECT_EQ(glGetError(), GL_NO_ERROR);
+}
+
+TEST_F(RadarDrawGlTest, InterferenceAnimatesInsideTheRadarAndMasksEveryMarker)
+{
+    ServerLayer layer;
+    RadarFrame frame = {draw_, {}, {}, 1, 0, {}, 0, {{64, 64}, 40, true}};
+    auto render = [&](float time, bool round, float red) {
+        frame.time = time;
+        frame.shape.round = round;
+        glClearColor(red, 0, 0, 0);
+        glClear(GL_COLOR_BUFFER_BIT);
+        layer.DrawInterference(frame);
+        std::vector<unsigned char> pixels(kImageSize * kImageSize * 4);
+        glReadPixels(0, 0, kImageSize, kImageSize, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        return pixels;
+    };
+
+    std::vector<unsigned char> first = render(1, true, 0);
+    EXPECT_EQ(ReadPixel(30, 30).a, 0);
+    EXPECT_EQ(ReadPixel(64, 64).a, 255);
+    std::vector<unsigned char> next = render(1.25f, true, 0);
+    std::vector<unsigned char> over_red = render(1.25f, true, 1);
+    int changed = 0;
+    for (int y = 44; y < 84; ++y)
+    {
+        for (int x = 44; x < 84; ++x)
+        {
+            int offset = (y * kImageSize + x) * 4;
+            EXPECT_EQ(next[offset], over_red[offset]);
+            changed += first[offset] != next[offset];
+        }
+    }
+    EXPECT_GT(changed, 1400);
+    render(2, false, 0);
+    EXPECT_EQ(ReadPixel(30, 30).a, 255);
+    EXPECT_EQ(ReadPixel(21, 64).a, 0);
+    EXPECT_EQ(glGetError(), GL_NO_ERROR);
+}
+
+TEST_F(RadarDrawGlTest, ServerLayersClipPartialSpritesAndPreserveAlphaAndTextureBinding)
+{
+    GLuint texture = 0;
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    uint8_t pixels[] = {200, 30, 40, 255, 0, 0, 255, 0};
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 2, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glBindTexture(GL_TEXTURE_2D, texture_);
+    goldsrc::mspriteframe_t image = {2, 1};
+    image.gl_texturenum = (int)texture;
+    goldsrc::msprite_t resource = {};
+    resource.numframes = 1;
+    resource.frames[0].frameptr = &image;
+    g_TestModel.type = goldsrc::mod_sprite;
+    g_TestModel.cache.data = &resource;
+    g_SpriteLoads = 0;
+    gEngfuncs.pfnSPR_Load = LoadTestSprite;
+    gEngfuncs.GetSpritePointer = GetTestSprite;
+
+    glClearColor(0, 0, 0, 0);
+    glClear(GL_COLOR_BUFFER_BIT);
+    ServerLayer layer;
+    RadarShape shape = {{64, 64}, 40, true};
+    RadarFrame frame = {draw_, {}, {}, 0, 0, {}, 0, shape};
+    frame.t.k = 1;
+    frame.t.projection.origin = shape.center;
+    frame.t.projection.basis_x = {0, 1};
+    frame.t.projection.basis_y = {1, 0};
+    std::array<radar::control::Sprite, 2> sprites = {};
+    sprites[0] = {1, "dot", {}, false, 40, 12};
+    sprites[1] = {2, "dot", {0, 44, 0}, true, 0.4f, 0.2f, true};
+
+    layer.DrawSprites(frame, sprites, false);
+    EXPECT_EQ(ReadPixel(64, 52), ncl_math::Color(200, 30, 40));
+    EXPECT_EQ(ReadPixel(64, 76).a, 0);
+    EXPECT_EQ(ReadPixel(54, 64).a, 0);
+    draw_.DrawRect({90, 60}, {102, 69}, {0, 220, 0});
+    layer.DrawSprites(frame, sprites, true);
+    EXPECT_EQ(ReadPixel(96, 64), ncl_math::Color(200, 30, 40));
+    EXPECT_EQ(ReadPixel(90, 64), ncl_math::Color(0, 220, 0));
+    EXPECT_EQ(ReadPixel(105, 64).a, 0);
+
+    layer.DrawCover(frame, {{4, 8, 12}, "dot"});
+    EXPECT_EQ(ReadPixel(38, 64), ncl_math::Color(200, 30, 40));
+    EXPECT_EQ(ReadPixel(89, 64), ncl_math::Color(4, 8, 12));
+    resource.texFormat = goldsrc::SPR_ADDITIVE;
+    glDisable(GL_BLEND);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ZERO);
+    layer.DrawCover(frame, {{4, 8, 12}, "dot"});
+    draw_.EndFrame();
+    EXPECT_FALSE(glIsEnabled(GL_BLEND));
+    GLint dst_rgb = 0;
+    GLint dst_alpha = 0;
+    glGetIntegerv(GL_BLEND_DST_RGB, &dst_rgb);
+    glGetIntegerv(GL_BLEND_DST_ALPHA, &dst_alpha);
+    EXPECT_EQ(dst_rgb, GL_ONE_MINUS_SRC_ALPHA);
+    EXPECT_EQ(dst_alpha, GL_ZERO);
+    EXPECT_EQ(ReadPixel(38, 64), ncl_math::Color(204, 38, 52));
+    EXPECT_EQ(ReadPixel(89, 64), ncl_math::Color(4, 8, 12));
+    layer.DrawCover(frame, {{8, 16, 24}});
+    EXPECT_EQ(ReadPixel(38, 64), ncl_math::Color(8, 16, 24));
+    GLint bound = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
+    EXPECT_EQ(bound, (int)texture_);
+    EXPECT_EQ(glGetError(), GL_NO_ERROR);
+    glDeleteTextures(1, &texture);
+    g_TestModel.cache.data = nullptr;
+    gEngfuncs.pfnSPR_Load = nullptr;
+    gEngfuncs.GetSpritePointer = nullptr;
+}
+
+TEST_F(RadarDrawGlTest, SpriteClockSelectsAndLoopsFramesOnBothLayers)
+{
+    GLuint textures[2] = {};
+    glGenTextures(2, textures);
+    goldsrc::mspriteframe_t images[2] = {{1, 1}, {1, 1}};
+    struct
+    {
+        goldsrc::msprite_t sprite;
+        goldsrc::mspriteframedesc_t second;
+    } resource = {};
+    resource.sprite.numframes = 2;
+    resource.sprite.frames[0].frameptr = &images[0];
+    resource.second.frameptr = &images[1];
+    g_TestModel.type = goldsrc::mod_sprite;
+    g_TestModel.cache.data = &resource.sprite;
+    g_SpriteLoads = 0;
+    gEngfuncs.pfnSPR_Load = LoadTestSprite;
+    gEngfuncs.GetSpritePointer = GetTestSprite;
+    ncl_math::Color colors[] = {{200, 30, 40}, {0, 210, 170}};
+    for (int i = 0; i < 2; ++i)
+    {
+        glBindTexture(GL_TEXTURE_2D, textures[i]);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &colors[i]);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        images[i].gl_texturenum = (int)textures[i];
+    }
+    glBindTexture(GL_TEXTURE_2D, texture_);
+    RadarFrame frame = {draw_, {}, {}, 0, 0, {}, 0, {{64, 64}, 40, true}};
+    frame.t.projection.origin = frame.shape.center;
+    radar::control::Sprite sprite = {1, "dot", {}, true, 0.5f, 0.5f, false, 0, false, 2.0f};
+    radar::control::Cover cover = {{0, 0, 0, 0}, "dot", false, false, 2.0f};
+    ServerLayer layer;
+    for (int i = 0; i < 3; ++i)
+    {
+        frame.time = i * 0.5f;
+        layer.DrawSprites(frame, {&sprite, 1}, false);
+        EXPECT_EQ(ReadPixel(64, 64), colors[i % 2]);
+        glClear(GL_COLOR_BUFFER_BIT);
+        layer.DrawCover(frame, cover);
+        EXPECT_EQ(ReadPixel(64, 64), colors[i % 2]);
+    }
+    using radar::control::PlayMode;
+    for (PlayMode mode : {PlayMode::Once, PlayMode::OnceHide})
+    {
+        sprite.playback = cover.playback = {mode, 1, 20.0f};
+        for (int step = 0; step < 4; ++step)
+        {
+            frame.time = 20.0f + step * 0.5f;
+            ncl_math::Color expected = step >= 2 && mode == PlayMode::OnceHide ? ncl_math::Color(0, 0, 0, 0) : colors[std::min(step, 1)];
+            glClearColor(0, 0, 0, 0);
+            glClear(GL_COLOR_BUFFER_BIT);
+            layer.DrawSprites(frame, {&sprite, 1}, false);
+            EXPECT_EQ(ReadPixel(64, 64), expected);
+            glClear(GL_COLOR_BUFFER_BIT);
+            layer.DrawCover(frame, cover);
+            EXPECT_EQ(ReadPixel(64, 64), expected);
+        }
+    }
+    sprite.playback = cover.playback = {};
+    sprite.fps = cover.fps = 0;
+    sprite.frame = cover.frame = 1;
+    EXPECT_EQ(g_SpriteLoads, 1);
+    layer.ResetSprites();
+    glClear(GL_COLOR_BUFFER_BIT);
+    layer.DrawSprites(frame, {&sprite, 1}, false);
+    EXPECT_EQ(ReadPixel(64, 64), colors[1]);
+    glClear(GL_COLOR_BUFFER_BIT);
+    frame.time = 9;
+    layer.DrawCover(frame, cover);
+    EXPECT_EQ(ReadPixel(64, 64), colors[1]);
+    sprite.frame = 32768;
+    cover.frame = 65535;
+    glClear(GL_COLOR_BUFFER_BIT);
+    layer.DrawSprites(frame, {&sprite, 1}, false);
+    EXPECT_EQ(ReadPixel(64, 64), colors[0]);
+    int first_texture = images[0].gl_texturenum;
+    images[0].gl_texturenum = -1;
+    glClear(GL_COLOR_BUFFER_BIT);
+    layer.DrawSprites(frame, {&sprite, 1}, false);
+    EXPECT_EQ(ReadPixel(64, 64).a, 0);
+    images[0].gl_texturenum = first_texture;
+    frame.time = 9;
+    layer.DrawCover(frame, cover);
+    EXPECT_EQ(ReadPixel(64, 64), colors[0]);
+    sprite.frame = 1;
+    cover.frame = 0;
+    cover.fps = 2;
+    frame.t.k = 1;
+    frame.t.projection.basis_x = {1, 0};
+    frame.t.projection.basis_y = {0, -1};
+    sprite.width = 0.1f;
+    sprite.height = 0.3f;
+    sprite.position.x = 200;
+    sprite.yaw = 0.0f;
+    glClearColor(0, 0, 0, 0);
+    for (bool round : {false, true})
+    {
+        frame.shape.round = round;
+        glClear(GL_COLOR_BUFFER_BIT);
+        sprite.pin_scale = 1.0f;
+        sprite.pin_to_edge = false;
+        layer.DrawSprites(frame, {&sprite, 1}, false);
+        EXPECT_EQ(ReadPixel(96, 64).a, 0);
+        sprite.pin_to_edge = true;
+        layer.DrawSprites(frame, {&sprite, 1}, false);
+        EXPECT_EQ(ReadPixel(92, 64), colors[1]);
+        EXPECT_EQ(ReadPixel(115, 64), colors[1]);
+        EXPECT_EQ(ReadPixel(91, 64).a, 0);
+        EXPECT_EQ(ReadPixel(116, 64).a, 0);
+
+        glClear(GL_COLOR_BUFFER_BIT);
+        sprite.pin_scale = 0.5f;
+        layer.DrawSprites(frame, {&sprite, 1}, false);
+        EXPECT_EQ(ReadPixel(97, 64).a, 0);
+        EXPECT_EQ(ReadPixel(98, 64), colors[1]);
+        EXPECT_EQ(ReadPixel(109, 64), colors[1]);
+        EXPECT_EQ(ReadPixel(110, 64).a, 0);
+        EXPECT_EQ(ReadPixel(100, 67).a, 0);
+
+        glClear(GL_COLOR_BUFFER_BIT);
+        sprite.pin_scale = 1.5f;
+        layer.DrawSprites(frame, {&sprite, 1}, false);
+        EXPECT_EQ(ReadPixel(86, 64), colors[1]);
+        EXPECT_EQ(ReadPixel(121, 69), colors[1]);
+        EXPECT_EQ(ReadPixel(122, 64).a, 0);
+
+        glClear(GL_COLOR_BUFFER_BIT);
+        sprite.pin_scale = 1.0f;
+        sprite.position.y = -200;
+        layer.DrawSprites(frame, {&sprite, 1}, false);
+        int corner = round ? 92 : 104;
+        EXPECT_EQ(ReadPixel(corner + 9, corner), colors[1]);
+        EXPECT_EQ(ReadPixel(corner - 9, corner), colors[1]);
+        sprite.position.y = 0;
+    }
+    sprite.position.x = 0;
+    sprite.pin_scale = 0.5f;
+    sprite.yaw = 90.0f;
+    glClear(GL_COLOR_BUFFER_BIT);
+    layer.DrawSprites(frame, {&sprite, 1}, false);
+    EXPECT_EQ(ReadPixel(64, 73), colors[1]);
+    EXPECT_EQ(ReadPixel(73, 64).a, 0);
+    EXPECT_EQ(g_SpriteLoads, 2);
+    struct
+    {
+        goldsrc::mspritegroup_t group;
+        goldsrc::mspriteframe_t* second;
+    } sequence = {};
+    float intervals[] = {0.25f, 1.0f};
+    sequence.group.intervals = intervals;
+    sequence.group.numframes = 2;
+    sequence.group.frames[0] = &images[0];
+    sequence.second = &images[1];
+    resource.sprite.numframes = 1;
+    resource.sprite.frames[0].type = goldsrc::SPR_GROUP;
+    resource.sprite.frames[0].frameptr = reinterpret_cast<goldsrc::mspriteframe_t*>(&sequence.group);
+    frame.time = 1.25f;
+    layer.DrawCover(frame, cover);
+    EXPECT_EQ(ReadPixel(64, 64), colors[1]);
+    cover.playback = {PlayMode::Once, 2, 1.0f};
+    frame.time = 2.0f;
+    layer.DrawCover(frame, cover);
+    EXPECT_EQ(ReadPixel(64, 64), colors[1]);
+    cover.playback.mode = PlayMode::OnceHide;
+    cover.color = {10, 20, 30, 255};
+    frame.time = 2.0f;
+    layer.DrawCover(frame, cover);
+    EXPECT_EQ(ReadPixel(64, 64), cover.color);
+    cover.playback = {};
+    cover.fps = 0;
+    frame.time = 1.25f;
+    layer.DrawCover(frame, cover);
+    EXPECT_EQ(ReadPixel(64, 64), colors[0]);
+    glDeleteTextures(2, textures);
+    g_TestModel.cache.data = nullptr;
+    gEngfuncs.pfnSPR_Load = nullptr;
+    gEngfuncs.GetSpritePointer = nullptr;
+}
 
 TEST_F(RadarDrawGlTest, QueuedMarkersStartGpuOnlyAtActualFlush)
 {
