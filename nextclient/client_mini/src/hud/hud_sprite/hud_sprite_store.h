@@ -9,7 +9,7 @@ class HudSpriteStore : public HudBase
 {
 public:
     static constexpr auto MESSAGE_NAME = "HudSprite";
-    static constexpr auto MAX_HUD_SPRITES = 32;
+    static constexpr auto MAX_HUD_SPRITES = 64;
 
 private:
     std::array<HudSprite*, MAX_HUD_SPRITES> g_hudSprites_{};
