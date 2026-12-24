@@ -91,8 +91,6 @@ TEST_F(RendererLifecycleTest, ConstructionAndIndependentOwnersHaveNoLifecycleEff
 
 TEST_F(RendererLifecycleTest, MapResetDiscardsAndCancelsBeforeExternalReentry)
 {
-    goldsrc::cvar_t materials{};
-    materials.string = const_cast<char*>("03");
     render::StudioDrawPacket packet;
     packet.meshes.emplace_back();
     render::StudioDrawQueue& queue = render::StudioRendererTestAccess::Queue(owners_->state.studio);
@@ -103,23 +101,18 @@ TEST_F(RendererLifecycleTest, MapResetDiscardsAndCancelsBeforeExternalReentry)
 
     ASSERT_EQ(owners_->state.effects.get_target_count(), 1u);
 
-    queue.BeginOpaquePass(true);
+    queue.BeginOpaquePass();
     queue.Submit(packet);
     ASSERT_EQ(render::StudioRendererTestAccess::QueuedCount(owners_->state.studio), 1u);
     render::preview::PreviewInteraction& picking = render::preview::ScenePreviewTestAccess::Interaction(owners_->state.preview);
     picking.Capture(packet);
     ASSERT_EQ(render::preview::PreviewInteractionTestAccess::Count(picking), 1u);
-    owners_->state.capture.Begin("map", &materials);
-    owners_->capture.on_set = [&] {
-        EXPECT_EQ(owners_->state.effects.get_target_count(), 0u);
-        EXPECT_EQ(render::StudioRendererTestAccess::QueuedCount(owners_->state.studio), 0u);
-        EXPECT_EQ(render::preview::PreviewInteractionTestAccess::Count(picking), 0u);
-    };
+    owners_->state.capture.Begin("map");
     owners_->external.on_event = [&](std::string_view event) {
         if (event == "map")
         {
             EXPECT_FALSE(owners_->state.capture.is_pending());
-            EXPECT_STREQ(materials.string, "03");
+            EXPECT_EQ(owners_->state.effects.get_target_count(), 0u);
             EXPECT_EQ(render::StudioRendererTestAccess::QueuedCount(owners_->state.studio), 0u);
             EXPECT_EQ(render::preview::PreviewInteractionTestAccess::Count(picking), 0u);
             owners_->state.lifecycle.OnClientStateClearing();
@@ -129,7 +122,6 @@ TEST_F(RendererLifecycleTest, MapResetDiscardsAndCancelsBeforeExternalReentry)
     EXPECT_EQ(owners_->state.models.ModelCount(), 0);
     EXPECT_TRUE(owners_->resources.device.IsContextCurrent());
     EXPECT_EQ(owners_->external.events, (std::vector<std::string>{"map"}));
-    owners_->capture.on_set = {};
 }
 
 TEST_F(RendererLifecycleTest, DisconnectAndClientClearPreserveTheOwningContext)
@@ -229,10 +221,8 @@ TEST_F(RendererLifecycleTest, ReplacementContextAbandonsWithoutDeletingAndCanBeA
     glDeleteTextures(1, &texture);
 }
 
-TEST_F(RendererLifecycleTest, TerminalShutdownStopsInterceptionBeforeCaptureRestoreReentry)
+TEST_F(RendererLifecycleTest, TerminalShutdownStopsInterceptionAndCancelsCapture)
 {
-    goldsrc::cvar_t materials = {};
-    materials.string = const_cast<char*>("04.0");
     goldsrc::engine_studio_api_t api{};
     api.StudioDrawPoints = StockDraw;
     render::StudioInterceptCallbacks callbacks;
@@ -240,29 +230,18 @@ TEST_F(RendererLifecycleTest, TerminalShutdownStopsInterceptionBeforeCaptureRest
     g_ActiveIntercept = &owners_->state.intercept;
     g_StockDraws = 0;
     owners_->state.intercept.PatchApi(&api, nullptr, callbacks);
-    owners_->state.capture.Begin("terminal", &materials);
+    owners_->state.capture.Begin("terminal");
     void (*copied_draw)() = api.StudioDrawPoints;
     copied_draw();
     ASSERT_EQ(g_StockDraws, 1u);
     ASSERT_STREQ(owners_->state.studio.get_last_rejection(), "stock comparison frame");
-    bool nested = false;
-    owners_->capture.on_set = [&] {
-        if (!nested)
-        {
-            nested = true;
-            copied_draw();
-            EXPECT_EQ(g_StockDraws, 2u);
-            EXPECT_STREQ(owners_->state.studio.get_last_rejection(), "stock comparison frame");
-            owners_->state.lifecycle.OnClientStateClearing();
-            owners_->state.lifecycle.OnContextCreated();
-        }
-    };
     owners_->state.lifecycle.BeginShutdown();
-    EXPECT_TRUE(nested);
-    EXPECT_STREQ(materials.string, "04.0");
+    EXPECT_FALSE(owners_->state.capture.is_pending());
+    copied_draw();
+    EXPECT_EQ(g_StockDraws, 2u);
+    EXPECT_STREQ(owners_->state.studio.get_last_rejection(), "stock comparison frame");
     EXPECT_EQ(api.StudioDrawPoints, StockDraw);
     g_ActiveIntercept = nullptr;
-    owners_->capture.on_set = {};
     owners_->state.lifecycle.ReleaseLiveContext();
     const uint32_t generation = owners_->resources.device.get_generation();
     owners_->state.lifecycle.OnContextCreated();

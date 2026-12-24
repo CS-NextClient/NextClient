@@ -50,15 +50,15 @@ namespace
     class StudioQueuePassTest : public testing::TestWithParam<bool>
     {
     protected:
-        void BeginPass(render::StudioDrawQueue& queue, bool enabled)
+        void BeginPass(render::StudioDrawQueue& queue)
         {
             if (GetParam())
             {
-                queue.BeginTransparentPass(enabled);
+                queue.BeginTransparentPass();
             }
             else
             {
-                queue.BeginOpaquePass(enabled);
+                queue.BeginOpaquePass();
             }
         }
 
@@ -91,7 +91,7 @@ TEST_P(StudioQueuePassTest, ConsecutiveModelsShareScopeAndPreserveBrushBoundary)
 {
     RecordingStudioSink sink;
     render::StudioDrawQueue queue(sink);
-    BeginPass(queue, true);
+    BeginPass(queue);
     queue.Submit(MakePacket(1, 10));
     queue.Submit(MakePacket(2, 20));
     EXPECT_TRUE(sink.draws.empty());
@@ -117,7 +117,7 @@ TEST_P(StudioQueuePassTest, PacketsOwnPoseMaterialsAndRasterInputs)
 {
     RecordingStudioSink sink;
     render::StudioDrawQueue queue(sink);
-    BeginPass(queue, true);
+    BeginPass(queue);
     render::StudioDrawPacket first = MakePacket(1, 11);
     first.lighting.ambient = 10;
     first.blend = 0.5f;
@@ -150,7 +150,7 @@ TEST_P(StudioQueuePassTest, BaseShellAndNextEntityRetainSubmissionOrder)
 {
     RecordingStudioSink sink;
     render::StudioDrawQueue queue(sink);
-    BeginPass(queue, true);
+    BeginPass(queue);
     render::StudioDrawPacket base = MakePacket(1, 1);
     render::StudioDrawPacket shell = MakePacket(1, 1);
     shell.glow_scale = 3;
@@ -167,14 +167,16 @@ TEST_P(StudioQueuePassTest, BaseShellAndNextEntityRetainSubmissionOrder)
     EXPECT_EQ(sink.draws[2].vao, 2u);
 }
 
-TEST_P(StudioQueuePassTest, OutsideOpaqueAndDisabledQueueSubmitImmediately)
+TEST_P(StudioQueuePassTest, OutsidePassAndPausedQueueSubmitImmediately)
 {
     RecordingStudioSink sink;
     render::StudioDrawQueue queue(sink);
     queue.Submit(MakePacket(1, 1));
-    BeginPass(queue, false);
+    BeginPass(queue);
+    bool deferred = queue.Pause();
     queue.Submit(MakePacket(2, 2));
     queue.Submit(MakePacket(3, 3));
+    queue.Resume(deferred);
     EndPass(queue);
     queue.Submit(MakePacket(4, 4));
     EXPECT_EQ(sink.draws.size(), 4u);
@@ -186,7 +188,7 @@ TEST_P(StudioQueuePassTest, CapacityFlushesBeforeNextPacketWithoutReordering)
 {
     RecordingStudioSink sink;
     render::StudioDrawQueue queue(sink);
-    BeginPass(queue, true);
+    BeginPass(queue);
     for (unsigned int i = 0; i < render::kMaxStudioPackets + 1; i++)
     {
         queue.Submit(MakePacket(i, static_cast<float>(i)));
@@ -206,7 +208,7 @@ TEST_P(StudioQueuePassTest, EveryBarrierDrainsAndEmptyFlushDoesNotOpenScope)
 {
     RecordingStudioSink sink;
     render::StudioDrawQueue queue(sink);
-    BeginPass(queue, true);
+    BeginPass(queue);
     for (size_t i = 0; i < static_cast<size_t>(render::StudioFlushReason::Count); i++)
     {
         render::StudioFlushReason reason = static_cast<render::StudioFlushReason>(i);
@@ -223,7 +225,7 @@ TEST_P(StudioQueuePassTest, ResetDiscardsResourcesAndDisablesDeferralWithoutDraw
 {
     RecordingStudioSink sink;
     render::StudioDrawQueue queue(sink);
-    BeginPass(queue, true);
+    BeginPass(queue);
     queue.Submit(MakePacket(1, 1));
     queue.Reset();
     queue.Flush(render::StudioFlushReason::Resource);
@@ -238,7 +240,7 @@ TEST_P(StudioQueuePassTest, ClientCallbackPausesDeferralUntilItsOwnDrawingFinish
 {
     RecordingStudioSink sink;
     render::StudioDrawQueue queue(sink);
-    BeginPass(queue, true);
+    BeginPass(queue);
     queue.Submit(MakePacket(1, 1));
     bool deferred = queue.Pause();
     ASSERT_EQ(sink.draws.size(), 1u);
@@ -256,7 +258,7 @@ TEST_P(StudioQueuePassTest, MutableSkinPacketIsIsolatedFromDeferredPackets)
 {
     RecordingStudioSink sink;
     render::StudioDrawQueue queue(sink);
-    BeginPass(queue, true);
+    BeginPass(queue);
     queue.Submit(MakePacket(1, 1));
     queue.Submit(MakePacket(2, 2), false);
     ASSERT_EQ(sink.draws.size(), 2u);
@@ -272,7 +274,7 @@ TEST_P(StudioQueuePassTest, ObserverCountsOnlySubmittedRunsAndClassifiesImmediat
     RecordingStudioSink sink;
     QueueObservations observed;
     render::StudioDrawQueue queue(sink, {&observed, ObserveFlush, ObserveImmediate});
-    BeginPass(queue, true);
+    BeginPass(queue);
     queue.Submit(MakePacket(1, 1));
     queue.Submit(MakePacket(2, 2));
     EXPECT_TRUE(observed.flushes.empty());
@@ -285,10 +287,7 @@ TEST_P(StudioQueuePassTest, ObserverCountsOnlySubmittedRunsAndClassifiesImmediat
     EXPECT_EQ(observed.flushes.size(), 1u);
 
     queue.Submit(MakePacket(4, 4));
-    BeginPass(queue, false);
-    queue.Submit(MakePacket(5, 5));
-    EndPass(queue);
-    BeginPass(queue, true);
+    BeginPass(queue);
     bool deferred = queue.Pause();
     queue.Submit(MakePacket(6, 6));
     queue.Resume(deferred);
@@ -298,7 +297,6 @@ TEST_P(StudioQueuePassTest, ObserverCountsOnlySubmittedRunsAndClassifiesImmediat
         observed.immediate,
         (std::vector<render::StudioImmediateReason>{
             render::StudioImmediateReason::OutsideOpaque,
-            render::StudioImmediateReason::QueueDisabled,
             render::StudioImmediateReason::Callback,
             render::StudioImmediateReason::MutableSkin
         })
@@ -311,7 +309,7 @@ TEST_P(StudioQueuePassTest, RecyclesMeshStorageOnlyAfterItsDrawsComplete)
 {
     RecordingStudioSink sink;
     render::StudioDrawQueue queue(sink);
-    BeginPass(queue, true);
+    BeginPass(queue);
     render::StudioDrawPacket packet = MakePacket(7, 12);
     packet.meshes.reserve(32);
     packet.meshes[0].material.emplace();
@@ -345,7 +343,7 @@ TEST_P(StudioQueuePassTest, ResetReleasesRecycledMeshStorageAndDiscardsPendingDr
     render::StudioDrawPacket packet{.bones = CapturePose()};
     packet.meshes = std::move(recycled);
     queue.Submit(std::move(packet));
-    BeginPass(queue, true);
+    BeginPass(queue);
     queue.Submit(MakePacket(2, 2));
     queue.Reset();
     EXPECT_EQ(queue.AcquireMeshStorage().capacity(), 0u);
@@ -367,7 +365,7 @@ TEST_P(StudioQueuePassTest, BoundsTheCombinedCapacityOfRecycledMeshStorage)
 {
     RecordingStudioSink sink;
     render::StudioDrawQueue queue(sink);
-    BeginPass(queue, true);
+    BeginPass(queue);
     for (int index = 0; index < 128; ++index)
     {
         render::StudioDrawPacket packet = MakePacket(1, 1);
@@ -516,11 +514,11 @@ TEST(StudioQueueTest, TransparentPassKeepsViewCountersAndEndsBeforeViewmodel)
 {
     RecordingStudioSink sink;
     render::StudioDrawQueue queue(sink);
-    queue.BeginOpaquePass(true);
+    queue.BeginOpaquePass();
     queue.Submit(MakePacket(1, 1));
     queue.EndOpaquePass();
 
-    queue.BeginTransparentPass(true);
+    queue.BeginTransparentPass();
     queue.Submit(MakePacket(2, 2));
     queue.Submit(MakePacket(3, 3));
     EXPECT_EQ(sink.draws.size(), 1u);

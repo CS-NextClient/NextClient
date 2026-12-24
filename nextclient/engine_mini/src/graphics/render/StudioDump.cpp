@@ -22,7 +22,6 @@
 #include "console/console.h"
 #include "StudioDiagnostics.h"
 #include "RendererState.h"
-#include "RenderConfig.h"
 #include "render_file_name.h"
 
 namespace render
@@ -39,11 +38,6 @@ namespace render
 
         constexpr const char* kStudioRigidFallbackNames[] = {"primitive_restart", "ineligible", "shared_state", "singleton", "resource"};
         static_assert(std::size(kStudioRigidFallbackNames) == static_cast<size_t>(StudioRigidFallback::Count));
-
-        float CvarValue(const goldsrc::cvar_t* cvar)
-        {
-            return cvar != nullptr ? cvar->value : 0.0f;
-        }
 
         void FormatShadeModes(uint32_t modes, char* out, size_t size)
         {
@@ -338,9 +332,6 @@ namespace render
         char line[768];
 
         V_snprintf(line, sizeof(line), "# %d submissions, %d by the shader path, %d to the engine", count_, drawn, count_ - drawn);
-        file << line << "\n";
-
-        V_snprintf(line, sizeof(line), "# r_studio_materials %g", CvarValue(engine_.config->studio_materials));
         file << line << "\n";
 
         WriteEntityLights(file, line, sizeof(line));

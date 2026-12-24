@@ -250,7 +250,6 @@ namespace render
 
         constexpr performance::PerfCounterId kStudioImmediateCounters[] = {
             performance::PerfCounterId::StudioImmediateOutsideOpaque,
-            performance::PerfCounterId::StudioImmediateQueueDisabled,
             performance::PerfCounterId::StudioImmediateCallback,
             performance::PerfCounterId::StudioImmediateMutableSkin
         };
@@ -574,10 +573,10 @@ namespace render
         return Reject(reason);
     }
 
-    void StudioRenderer::BeginOpaquePass(bool enabled)
+    void StudioRenderer::BeginOpaquePass()
     {
         FlushPending();
-        queue_.BeginOpaquePass(enabled);
+        queue_.BeginOpaquePass();
     }
 
     void StudioRenderer::EndOpaquePass()
@@ -587,10 +586,10 @@ namespace render
         performance::reporting::StudioQueuePeak(monitor_, queue_.stats().max_run);
     }
 
-    void StudioRenderer::BeginTransparentPass(bool enabled)
+    void StudioRenderer::BeginTransparentPass()
     {
         FlushPending();
-        queue_.BeginTransparentPass(enabled);
+        queue_.BeginTransparentPass();
     }
 
     void StudioRenderer::EndTransparentPass()
@@ -854,7 +853,7 @@ namespace render
         bool materials_enabled =
             !glow_shell && (preview != nullptr && preview->authoring
                                 ? preview->materials_enabled
-                                : engine_.config->studio_materials == nullptr || engine_.config->studio_materials->value != 0.0f);
+                                : !capture_.is_pending());
 
         int rendermode = EffectiveRenderMode(entity, forced_face_flags);
 

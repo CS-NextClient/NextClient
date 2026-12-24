@@ -43,7 +43,6 @@ namespace render
     enum class StudioImmediateReason
     {
         OutsideOpaque,
-        QueueDisabled,
         Callback,
         MutableSkin,
         Count
@@ -196,13 +195,12 @@ namespace render
         StudioQueueStats stats_;
         bool deferred_{};
         bool pass_active_{};
-        bool queue_enabled_{};
 
     public:
         explicit StudioDrawQueue(StudioSubmissionSink& sink, StudioQueueCallbacks callbacks = {});
-        void BeginOpaquePass(bool enabled);
+        void BeginOpaquePass();
         void EndOpaquePass();
-        void BeginTransparentPass(bool enabled);
+        void BeginTransparentPass();
         void EndTransparentPass();
         std::vector<StudioQueuedMesh> AcquireMeshStorage();
         void Submit(const StudioDrawPacket& packet, bool allow_deferred = true);

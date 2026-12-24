@@ -26,20 +26,6 @@ namespace render
         goldsrc::cvar_t g_DebugOutput = {kDebugOutputDef.name, const_cast<char*>(kDebugOutputDef.default_value), kDebugOutputDef.flags};
         goldsrc::cvar_t g_TestQuad = {kTestQuadDef.name, const_cast<char*>(kTestQuadDef.default_value), kTestQuadDef.flags};
 
-        constexpr cvars::CvarDefinition kStudioMaterialsDef = render::FindCvar("r_studio_materials");
-        static_assert(kStudioMaterialsDef.name != nullptr);
-
-        constexpr cvars::CvarDefinition kStudioQueueDef = render::FindCvar("r_studio_queue");
-        static_assert(kStudioQueueDef.name != nullptr);
-
-        goldsrc::cvar_t g_StudioQueue = {kStudioQueueDef.name, const_cast<char*>(kStudioQueueDef.default_value), kStudioQueueDef.flags};
-
-        goldsrc::cvar_t g_StudioMaterials = {
-            kStudioMaterialsDef.name,
-            const_cast<char*>(kStudioMaterialsDef.default_value),
-            kStudioMaterialsDef.flags
-        };
-
         void OnDebugOutputChanged(goldsrc::cvar_t* cvar)
         {
             Debug_Apply();
@@ -52,14 +38,10 @@ namespace render
     {
         Cvar_RegisterVariable(&g_DebugOutput);
         Cvar_RegisterVariable(&g_TestQuad);
-        Cvar_RegisterVariable(&g_StudioMaterials);
-        Cvar_RegisterVariable(&g_StudioQueue);
 
         Cvar_HookVariable(g_DebugOutput.name, &g_DebugOutputHook);
 
         g_RenderCfg.debug_output = &g_DebugOutput;
         g_RenderCfg.test_quad = &g_TestQuad;
-        g_RenderCfg.studio_materials = &g_StudioMaterials;
-        g_RenderCfg.studio_queue = &g_StudioQueue;
     }
 } // namespace render

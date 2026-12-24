@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstring>
-#include <utility>
 
 namespace render
 {
@@ -11,7 +10,7 @@ namespace render
         return state_ == State::PendingOff;
     }
 
-    void RenderCaptureSession::Begin(const char* name, goldsrc::cvar_t* materials)
+    void RenderCaptureSession::Begin(const char* name)
     {
         if (is_pending())
         {
@@ -21,15 +20,8 @@ namespace render
         const size_t length = std::min(std::strlen(name), sizeof(name_) - 1);
         std::memcpy(name_, name, length);
         name_[length] = '\0';
-        studio_materials_ = materials;
-        saved_studio_materials_ = materials != nullptr ? materials->string : "";
         state_ = State::PendingOff;
         ++revision_;
-
-        if (materials != nullptr)
-        {
-            backend_.SetCvar(materials, "0");
-        }
     }
 
     void RenderCaptureSession::Cancel()
@@ -41,14 +33,6 @@ namespace render
 
         state_ = State::Idle;
         ++revision_;
-        restoring_ = true;
-        goldsrc::cvar_t* materials = std::exchange(studio_materials_, nullptr);
-        const std::string saved_materials = std::move(saved_studio_materials_);
-        if (materials != nullptr)
-        {
-            backend_.SetCvar(materials, saved_materials.c_str());
-        }
-        restoring_ = false;
     }
 
     void RenderCaptureSession::OnSceneEnd()

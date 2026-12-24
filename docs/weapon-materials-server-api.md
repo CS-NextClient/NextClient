@@ -2,9 +2,9 @@
 
 [Russian translation](weapon-materials-server-api.ru.md) | [Server guide](weapon-materials-server-guide.md) | [Material format](weapon-materials.md)
 
-The `NextClientServerApi` module lets AMX Mod X plugins assign materials to game entities. An assignment requires an entity, a preset path, and a material name from that preset. The Pawn functions available to plugins are called natives and are listed below. Preset and image files reach the client through private resource downloads. The server separately sends material assignments and parameter values for each entity. NextClient displays materials when its shader renderer is available and `r_studio_materials` is set to `1`.
+The `NextClientServerApi` module lets AMX Mod X plugins assign materials to game entities. An assignment requires an entity, a preset path, and a material name from that preset. The Pawn functions available to plugins are called natives and are listed below. Preset and image files reach the client through private resource downloads. The server separately sends material assignments and parameter values for each entity. NextClient displays materials when its shader renderer is available.
 
-The server sets `NCL_FEATURE_MATERIALS_V1` in `ncl_get_supported_features(id)` when the client advertises `materials_v1` in [NCLM](radar-control.md#radar-support). This flag is independent of the client version, renderer implementation, radar support, and the local `r_studio_materials` setting.
+The server sets `NCL_FEATURE_MATERIALS_V1` in `ncl_get_supported_features(id)` when the client advertises `materials_v1` in [NCLM](radar-control.md#radar-support). This flag is independent of the client version, renderer implementation, and radar support.
 
 When connecting, the client reports its NextClient version to the server over NCLM. After the first frame, the server sends material assignments and parameters according to the following rules.
 

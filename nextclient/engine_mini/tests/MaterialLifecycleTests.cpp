@@ -28,7 +28,6 @@
 #include "client/ncl_entity/MaterialSyncSystem.h"
 #include "common/cmd.h"
 #include "common/common.h"
-#include "common/cvar.h"
 #include "common/filesystem.h"
 #include "graphics/render/material/material_edit.h"
 #include "graphics/render/RendererResources.h"
@@ -42,7 +41,6 @@
 #include "graphics/render/shader_manager.h"
 #include "graphics/render/model/studio_model_cache.h"
 #include "graphics/render/RenderCaptureSession.h"
-#include "graphics/render/RenderConfig.h"
 #include "graphics/render/render_device.h"
 #include "graphics/render/material/ServerMaterials.h"
 #include "graphics/render/material/StudioProgramContract.h"
@@ -424,7 +422,6 @@ namespace
         }
     }
     std::map<std::string, goldsrc::xcommand_t> g_Commands;
-    std::map<goldsrc::cvar_t*, std::string> g_CvarStrings;
     std::vector<std::string> g_Arguments;
     ncl_material::ProgramManifest g_Manifest;
     bool g_CaptureSucceeds = true;
@@ -706,11 +703,6 @@ namespace
         }
     };
 
-    const char* LevelName()
-    {
-        return "maps/test.bsp";
-    }
-
     const char* GameDirectory()
     {
         return ".";
@@ -719,10 +711,6 @@ namespace
     class CaptureBackend final : public render::RenderCaptureBackend
     {
     public:
-        void SetCvar(goldsrc::cvar_t* cvar, const char* value) override
-        {
-            Cvar_DirectSet(cvar, value);
-        }
         bool Capture(const char* name, const char* suffix, std::filesystem::path& path) override
         {
             const ncl_gl::FrameImage image = ncl_gl::CaptureFramebuffer();
@@ -737,35 +725,21 @@ namespace
     protected:
         CaptureBackend backend_;
         render::RenderCaptureSession capture_{backend_};
-        goldsrc::cvar_t materials_{};
 
         void SetUp() override
         {
             g_CaptureSucceeds = true;
-            materials_.name = "r_studio_materials";
-            Cvar_DirectSet(&materials_, "0.7500");
-            render::g_RenderCfg.studio_materials = &materials_;
-            gEngfuncs.pfnGetLevelName = LevelName;
-            gEngfuncs.pfnGetGameDirectory = GameDirectory;
-            render::Renderer_InitializeMaterialFiles(GameDirectory());
-        }
-
-        void TearDown() override
-        {
-            capture_.Cancel();
-            render::g_RenderCfg = render::RenderConfig{};
-            g_CvarStrings.clear();
         }
 
         void Start()
         {
-            capture_.Begin("studio_ab", render::g_RenderCfg.studio_materials);
+            capture_.Begin("studio_ab");
         }
 
-        void ExpectRestored()
+        void ExpectIdle()
         {
+            EXPECT_FALSE(capture_.is_pending());
             EXPECT_FALSE(capture_.is_stock_frame());
-            EXPECT_STREQ(materials_.string, "0.7500");
         }
     };
 } // namespace
@@ -773,7 +747,6 @@ namespace
 nitroapi::NitroApiInterface* g_NitroApi = &g_TestEngine;
 goldsrc::cl_enginefunc_t gEngfuncs{};
 goldsrc::client_static_t* cls{};
-render::RenderConfig render::g_RenderCfg{};
 
 nitroapi::EngineData* eng()
 {
@@ -938,14 +911,6 @@ const char* Cmd_Argv(int index)
     return g_Arguments.at(index).c_str();
 }
 
-void Cvar_DirectSet(goldsrc::cvar_t* cvar, const char* value)
-{
-    std::string& stored = g_CvarStrings[cvar];
-    stored = value;
-    cvar->string = stored.data();
-    cvar->value = std::strtof(value, nullptr);
-}
-
 bool render::Device_CheckAvailable()
 {
     return true;
@@ -970,13 +935,16 @@ TEST_F(MaterialSyncTest, SharedPlayerIndexRetainsEachOwnersUnqualifiedParameters
     ExpectWear(7, "second.bmp", 1.5f);
 }
 
-TEST_F(RenderCaptureTest, CompletedComparisonRestoresExactCvarStrings)
+TEST_F(RenderCaptureTest, CompletedComparisonEndsAfterTwoFrames)
 {
     Start();
+    ASSERT_TRUE(capture_.is_stock_frame());
     capture_.OnSceneEnd();
+    EXPECT_TRUE(capture_.is_pending());
+    EXPECT_FALSE(capture_.is_stock_frame());
     capture_.OnSceneEnd();
 
-    ExpectRestored();
+    ExpectIdle();
 }
 
 TEST_F(MaterialSyncTest, ParameterUpdateChangesOnlyTheSynchronizedOwner)
@@ -1285,95 +1253,59 @@ TEST_F(MaterialSyncTest, ConsoleApiRetainsEntityWideParameterUpdatesAndBindingPr
     ExpectWear(7, "second.bmp", 1.0f);
 }
 
-TEST_F(RenderCaptureTest, CancelPendingOffRestoresMaterialsAndMakesLaterSceneEndInert)
+TEST_F(RenderCaptureTest, CancelPendingOffMakesLaterSceneEndInert)
 {
     Start();
     EXPECT_TRUE(capture_.is_stock_frame());
-    EXPECT_STREQ(materials_.string, "0");
 
     capture_.Cancel();
-    ExpectRestored();
+    ExpectIdle();
     capture_.OnSceneEnd();
-    ExpectRestored();
+    ExpectIdle();
 }
 
-TEST_F(RenderCaptureTest, CancelPendingOnRestoresMaterials)
+TEST_F(RenderCaptureTest, CancelPendingOnAllowsRestart)
 {
     Start();
     capture_.OnSceneEnd();
+    ASSERT_TRUE(capture_.is_pending());
     ASSERT_FALSE(capture_.is_stock_frame());
-    ASSERT_STREQ(materials_.string, "0");
 
     capture_.Cancel();
-    ExpectRestored();
-}
-
-TEST_F(RenderCaptureTest, CancelIdlePreservesCurrentSettings)
-{
-    Cvar_DirectSet(&materials_, "3.000");
-    capture_.Cancel();
-
-    EXPECT_STREQ(materials_.string, "3.000");
-}
-
-TEST_F(RenderCaptureTest, CanceledCaptureCanRestartWithANewSettingsSnapshot)
-{
+    ExpectIdle();
     Start();
-    capture_.Cancel();
-    Cvar_DirectSet(&materials_, "3.000");
+    EXPECT_TRUE(capture_.is_stock_frame());
+}
+
+TEST_F(RenderCaptureTest, RepeatedBeginDoesNotRestartComparison)
+{
     Start();
     capture_.OnSceneEnd();
-    capture_.Cancel();
-    capture_.Cancel();
+    Start();
+    EXPECT_TRUE(capture_.is_pending());
+    EXPECT_FALSE(capture_.is_stock_frame());
+    capture_.OnSceneEnd();
 
-    EXPECT_STREQ(materials_.string, "3.000");
+    ExpectIdle();
 }
 
-TEST_F(RenderCaptureTest, RepeatedBeginCannotReplaceTheActiveSettingsSnapshot)
-{
-    Start();
-    Start();
-    capture_.Cancel();
-
-    ExpectRestored();
-}
-
-TEST_F(RenderCaptureTest, FailedOffFrameRestoresMaterials)
+TEST_F(RenderCaptureTest, FailedOffFrameEndsComparison)
 {
     g_CaptureSucceeds = false;
     Start();
     capture_.OnSceneEnd();
 
-    ExpectRestored();
+    ExpectIdle();
 }
 
-TEST_F(RenderCaptureTest, FailedOnFrameRestoresMaterials)
+TEST_F(RenderCaptureTest, FailedOnFrameEndsComparison)
 {
     Start();
     capture_.OnSceneEnd();
     g_CaptureSucceeds = false;
     capture_.OnSceneEnd();
 
-    ExpectRestored();
-}
-
-TEST_F(RenderCaptureTest, CancelRestoresTheCapturedCvarOwnerWhenConfigurationReferencesChange)
-{
-    Start();
-    render::g_RenderCfg.studio_materials = nullptr;
-    capture_.Cancel();
-
-    ExpectRestored();
-}
-
-TEST_F(RenderCaptureTest, CaptureWithoutMaterialCvarRestoresNormalRendering)
-{
-    render::g_RenderCfg.studio_materials = nullptr;
-    Start();
-    capture_.OnSceneEnd();
-    capture_.OnSceneEnd();
-
-    ExpectRestored();
+    ExpectIdle();
 }
 
 std::vector<std::string> render::Shaders_ListPrograms()

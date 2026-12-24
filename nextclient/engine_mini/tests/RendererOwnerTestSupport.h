@@ -3,7 +3,6 @@
 #include "PerformanceTestCore.h"
 
 #include <functional>
-#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -173,24 +172,11 @@ namespace renderer_test
     class CaptureBackend : public render::RenderCaptureBackend
     {
     public:
-        std::map<goldsrc::cvar_t*, std::string> values;
-        std::vector<std::pair<goldsrc::cvar_t*, std::string>> changes;
         std::vector<std::string> captures;
         unsigned int reports{};
         bool capture_result = true;
-        std::function<void()> on_set;
         std::function<void()> on_capture;
 
-        void SetCvar(goldsrc::cvar_t* cvar, const char* value) override
-        {
-            changes.emplace_back(cvar, value);
-            values[cvar] = value;
-            cvar->string = values[cvar].data();
-            if (on_set)
-            {
-                on_set();
-            }
-        }
         bool Capture(const char* name, const char* suffix, std::filesystem::path& path) override
         {
             captures.push_back(std::string(name) + suffix);

@@ -701,7 +701,12 @@ TEST_F(StudioOptimizationGlTest, AlphaBlendedMeshesKeepTheirPixelsInImmediateAnd
                 glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &original_vao);
                 bool original_blend = glIsEnabled(GL_BLEND) != GL_FALSE;
 
-                queue.BeginTransparentPass(deferred);
+                queue.BeginTransparentPass();
+                if (!deferred)
+                {
+                    queue.Pause();
+                }
+
                 for (render::StudioDrawPacket& item : packets)
                 {
                     queue.Submit(std::move(item));

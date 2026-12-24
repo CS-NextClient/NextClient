@@ -29,8 +29,6 @@ namespace render
 
         StudioViewInputs result;
         result.network_session = is_network_session();
-        result.materials_enabled = config == nullptr || config->studio_materials == nullptr || config->studio_materials->value != 0.0f;
-        result.queue_enabled = config != nullptr && config->studio_queue != nullptr && config->studio_queue->value != 0.0f;
         result.blend = blend != nullptr ? *blend : 1.0f;
         result.gamma = gamma != nullptr && *gamma != nullptr && (*gamma)->value > 0.0f ? (*gamma)->value : 2.5f;
         result.right_hand = right_hand != nullptr ? right_hand->value : 0.0f;
@@ -83,7 +81,6 @@ namespace render
         bindings.light_count = kMaxElights;
         bindings.blend = p_r_blend;
         bindings.gamma = &gamma_cvar;
-        bindings.config = &g_RenderCfg;
         bindings.current_texture = p_currenttexture;
         bindings.linear_gamma = lineargammatable;
         bindings.light_gamma = lightgammatable;
@@ -135,8 +132,7 @@ namespace render
         cancellation_epoch_ = renderer_.get_cancellation_epoch();
         renderer_.effect_player_ = entity;
         renderer_.attachment_effects_ = false;
-        const StudioViewInputs view = renderer_.engine_.CaptureView();
-        if (view.materials_enabled && api != nullptr && api->Mod_Extradata != nullptr && entity != nullptr &&
+        if (!renderer_.capture_.is_pending() && api != nullptr && api->Mod_Extradata != nullptr && entity != nullptr &&
             renderer_.device_.CheckAvailable())
         {
             renderer_.attachment_effects_ = renderer_.CheckAttachmentEffects(api, entity, entity->model);
@@ -161,8 +157,7 @@ namespace render
     void Studio_BeginOpaquePass()
     {
         Studio_BindEngine();
-        RendererState& state = GetRendererState();
-        state.studio.BeginOpaquePass(state.studio_engine.CaptureView().queue_enabled);
+        GetRendererState().studio.BeginOpaquePass();
     }
     void Studio_EndOpaquePass()
     {
@@ -171,8 +166,7 @@ namespace render
     void Studio_BeginTransparentPass()
     {
         Studio_BindEngine();
-        RendererState& state = GetRendererState();
-        state.studio.BeginTransparentPass(state.studio_engine.CaptureView().queue_enabled);
+        GetRendererState().studio.BeginTransparentPass();
     }
     void Studio_EndTransparentPass()
     {

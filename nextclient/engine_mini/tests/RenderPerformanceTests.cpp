@@ -362,7 +362,7 @@ TEST(RenderPerformanceTest, GaugeAdapterPublishesRetainedPeakAfterQueueDrainsAnd
     RecordingMonitor monitor;
     GaugeQueueSink sink;
     render::StudioDrawQueue queue(sink);
-    queue.BeginOpaquePass(true);
+    queue.BeginOpaquePass();
     for (uint32_t index = 0; index < 3; ++index)
     {
         queue.Submit(GaugePacket());
@@ -377,7 +377,7 @@ TEST(RenderPerformanceTest, GaugeAdapterPublishesRetainedPeakAfterQueueDrainsAnd
     EXPECT_EQ(monitor.gauges[0].state, ncl_perf::PerfSampleState::Measured);
     EXPECT_DOUBLE_EQ(monitor.gauges[0].value, 3);
 
-    queue.BeginOpaquePass(true);
+    queue.BeginOpaquePass();
     queue.EndOpaquePass();
     performance::reporting::StudioQueuePeak(&monitor, queue.stats().max_run);
     EXPECT_EQ(monitor.gauge_writes, 2u);
@@ -403,7 +403,7 @@ TEST(RenderPerformanceTest, GaugeLastCompletedTraversalReplacesEarlierPeakWithin
     render::StudioDrawQueue queue(sink);
     for (uint32_t packets : {3u, 2u})
     {
-        queue.BeginOpaquePass(true);
+        queue.BeginOpaquePass();
         for (uint32_t index = 0; index < packets; ++index)
         {
             queue.Submit(GaugePacket());

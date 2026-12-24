@@ -11,7 +11,6 @@
 #include <goldsrc/view.h>
 #include <goldsrc/engine/client_state.h>
 
-#include "RenderConfig.h"
 #include "StudioShaderInterface.h"
 
 namespace render
@@ -19,8 +18,6 @@ namespace render
     struct StudioViewInputs
     {
         bool network_session{};
-        bool materials_enabled = true;
-        bool queue_enabled{};
         float blend = 1.0f;
         float gamma = 2.5f;
         float right_hand{};
@@ -40,7 +37,6 @@ namespace render
         size_t light_count{};
         float* blend{};
         goldsrc::cvar_t** gamma{};
-        RenderConfig* config{};
         int* current_texture{};
         const int32_t* linear_gamma{};
         const int32_t* light_gamma{};

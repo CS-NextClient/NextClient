@@ -2,15 +2,14 @@
 
 #include <filesystem>
 #include <string>
+#include <utility>
 
 #include <ncl_gl/capture.h>
 
 #include "engine.h"
 #include "common/cmd.h"
 #include "common/common.h"
-#include "common/cvar.h"
 #include "console/console.h"
-#include "RenderConfig.h"
 #include "RenderCaptureSession.h"
 #include "RendererState.h"
 #include "render_device.h"
@@ -23,11 +22,6 @@ namespace render
         class EngineRenderCaptureBackend final : public RenderCaptureBackend
         {
         public:
-            void SetCvar(goldsrc::cvar_t* cvar, const char* value) override
-            {
-                Cvar_DirectSet(cvar, value);
-            }
-
             bool Capture(const char* name, const char* suffix, std::filesystem::path& path_out) override
             {
                 ncl_gl::FrameImage image = ncl_gl::CaptureFramebuffer();
@@ -82,7 +76,7 @@ namespace render
                 return;
             }
 
-            GetRendererState().capture.Begin(name, g_RenderCfg.studio_materials);
+            GetRendererState().capture.Begin(name);
 
             Con_Printf("r_studio_ab: capturing two frames with materials suppressed.\n");
             Con_Printf("             Pause first, or the scene moves between them.\n");

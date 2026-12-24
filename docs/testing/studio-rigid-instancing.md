@@ -6,20 +6,19 @@ Rigid instancing draws several instances of a model together. Verify that drawin
 
 ## Prepare the comparison
 
-Use a fixed scene or recorded demo with repeated visible Studio models. Record the source revision, installed modules, GPU/driver, resolution, shader/material/queue settings, and monitor configuration. Prepare content with the [Studio tools](../tools/studio-content.md) and install a matching module/resource set using the [installation procedure](installation-and-factory.md).
+Use a fixed scene or recorded demo with repeated visible Studio models. Record the source revision, installed modules, GPU/driver, resolution, graphics settings, and monitor configuration. Prepare content with the [Studio tools](../tools/studio-content.md) and install a matching module/resource set using the [installation procedure](installation-and-factory.md).
 
 Use repeated models with ordinary built-in materials for the batching case, then include authored materials and other fallback cases. The diagnostic counters explain why a scene does not batch. The [renderer architecture](../renderer-architecture.md#engine-integration) describes the compatibility requirement.
 
 ## Observe drawing and counters
 
-1. Use a client with shader rendering available and `r_studio_queue 1`. Material settings depend on the test case.
+1. Use a client with shader rendering available.
 2. Run `r_studio_rigid_stats reset` immediately before the fixed segment, then `r_studio_rigid_stats` after it. Save the output with the scene settings.
-3. Repeat the segment with `r_studio_queue 0`. This disables both queuing and combined model drawing. The timing difference reflects both features and does not isolate the effect of combining models.
-4. Compare captures using [image comparison](../tools/image-comparison.md) and inspect the cases below. Repeat timing runs with the same warmup and capture settings.
+3. Compare captures using [image comparison](../tools/image-comparison.md) and inspect the cases below. Repeat timing runs with the same warmup and capture settings.
 
 | Case | Pass condition |
 |---|---|
-| Repeated eligible models, including different body selections and poses | The counters report groups of instances drawn together and saved calls. Geometry and poses match the result with `r_studio_queue 0`. |
+| Repeated eligible models, including different body selections and poses | The counters report groups of instances drawn together and saved calls. Geometry and poses match the reference capture. |
 | Transparent, additive, masked, and fogged models | Order, coverage, color, and depth match the reference. |
 | State change between adjacent models | Models with different drawing settings are not combined in one call. The image matches the reference. |
 | Authored materials or other unsupported inputs | The fallback path renders the complete model without duplicate or missing geometry. |

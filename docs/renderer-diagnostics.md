@@ -7,14 +7,12 @@ These commands compare NextClient rendering with the stock engine, capture image
 ## Selecting the renderer
 
 ```text
-r_studio_materials 1
-r_studio_queue 1
 r_studio_info
 ```
 
-NextClient automatically uses shaders for Studio models when the current OpenGL context supports the 3.3 compatibility profile. Otherwise the engine draws the models. Custom materials are enabled by default. Setting `r_studio_materials 0` disables custom materials while keeping the shader renderer active.
+NextClient automatically uses shaders for Studio models when the current OpenGL context supports the 3.3 compatibility profile. Otherwise the engine draws the models. The shader renderer applies custom materials assigned to a model.
 
-`r_studio_queue 1` allows models to be grouped for rendering. `0` disables the queue for comparison. The queue is enabled by default. Some models are drawn separately regardless of this setting, so evaluate the result using counters and CPU/GPU time.
+The shader renderer queues eligible models within each entity pass and groups compatible draws. Use the counters and CPU/GPU timing to evaluate the effect in a scene.
 
 `r_studio_info` reports the latest model, selected renderer, and model grouping. When the stock engine draws a model, diagnostics help identify the reason. For a repeatable comparison, use one scene, such as the repeated-model room on `studio_test`, and preserve the camera position and settings.
 
@@ -87,7 +85,7 @@ Choose a stationary scene and run:
 r_studio_ab render_compare
 ```
 
-With a map loaded, the command saves two consecutive frames in the game directory. The stock renderer draws `render_compare_off.tga` and NextClient draws `render_compare_on.tga`. The client disables custom materials for both frames and restores `r_studio_materials` afterward. The comparison leaves the features reported to the server unchanged. A second capture can start after the first finishes.
+With a map loaded, the command saves two consecutive frames in the game directory. The stock renderer draws `render_compare_off.tga` and NextClient draws `render_compare_on.tga`. The client temporarily disables custom materials for the two captured frames. The comparison leaves the features reported to the server unchanged. A second capture can start after the first finishes.
 
 The images come from different frames, so motion and animation can cause differences. Also account for fullbright behavior and the absence of stock planar shadows on NextClient models. See the [Studio checks](testing/studio-rendering.md#image-interpretation) for image analysis.
 

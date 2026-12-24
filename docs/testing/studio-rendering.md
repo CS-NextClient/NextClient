@@ -17,8 +17,8 @@ Use `studio_test` for the flag, shell, remap, lighting, and repeated-model cases
 | Entity and scene light | Models in the dark alcove respond to available lighting. Use `r_studio_dump <name> lit` to wait for an entity-light sample. |
 | Carried weapons | First-person weapons and weapons held by other players retain their appearance, pose, and attachment points. |
 | Remap skin | Engine and shader paths select the same remapped base texture for the chosen `colormap`. |
-| Opaque ordering | Studio/brush/Studio order remains correct with `r_studio_queue 0` and `1`. |
-| Transparent ordering | Compare overlapping transparent and additive Studio models with `r_studio_queue 0` and `1`, including sprites and other model types. Object order, colors, and animation must remain correct. Replay the same demo segment three times per build with matching settings and Tracy disconnected. |
+| Opaque ordering | The renderer preserves Studio/brush/Studio order. |
+| Transparent ordering | Compare overlapping transparent and additive Studio models, including sprites and other model types. Object order, colors, and animation must remain correct. Replay the same demo segment three times per build with matching settings and Tracy disconnected. |
 | Transparency | Transparent objects, masked/additive meshes, and first-person weapons retain their appearance and do not affect the colors or visibility of neighboring objects. |
 | Materials | With the editor closed, the client selects a server binding, then a model document, then a built-in material. An active edit session temporarily overrides the selected material for its target. Values for different entities remain independent. |
 | Fog | Compare engine and shader paths with the camera submerged in water. Fog must affect the models and the surrounding map consistently. Record a mismatch separately from lighting and fullbright differences. |

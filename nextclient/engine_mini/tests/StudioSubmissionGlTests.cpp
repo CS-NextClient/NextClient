@@ -287,7 +287,7 @@ TEST(StudioSubmissionGlTest, SameProgramUsesIndependentPosesAndUniformsAndRestor
         PreparePacketImages(runtime, second);
         {
             StudioGlObservers observers(trace);
-            queue.BeginOpaquePass(true);
+            queue.BeginOpaquePass();
             queue.Submit(std::move(first));
             queue.Submit(std::move(second));
             queue.EndOpaquePass();

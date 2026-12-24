@@ -107,13 +107,12 @@ namespace render
         callbacks_(callbacks)
     {}
 
-    void StudioDrawQueue::BeginOpaquePass(bool enabled)
+    void StudioDrawQueue::BeginOpaquePass()
     {
         assert(packets_.empty());
         stats_ = StudioQueueStats{};
-        deferred_ = enabled;
+        deferred_ = true;
         pass_active_ = true;
-        queue_enabled_ = enabled;
     }
 
     void StudioDrawQueue::EndOpaquePass()
@@ -123,12 +122,11 @@ namespace render
         pass_active_ = false;
     }
 
-    void StudioDrawQueue::BeginTransparentPass(bool enabled)
+    void StudioDrawQueue::BeginTransparentPass()
     {
         assert(packets_.empty());
-        deferred_ = enabled;
+        deferred_ = true;
         pass_active_ = true;
-        queue_enabled_ = enabled;
     }
 
     void StudioDrawQueue::EndTransparentPass()
@@ -183,10 +181,6 @@ namespace render
                 {
                     reason = StudioImmediateReason::OutsideOpaque;
                 }
-                else if (!queue_enabled_)
-                {
-                    reason = StudioImmediateReason::QueueDisabled;
-                }
 
                 callbacks_.note_immediate(callbacks_.user, reason);
             }
@@ -229,7 +223,6 @@ namespace render
         mesh_storage_.Clear();
         deferred_ = false;
         pass_active_ = false;
-        queue_enabled_ = false;
     }
 
     bool StudioDrawQueue::Pause()

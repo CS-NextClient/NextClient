@@ -23,7 +23,7 @@ TEST(StudioRendererOwner, IndependentRendererInputsAndPreviewStacksUseTheirInjec
 {
     renderer_test::Owners first;
     renderer_test::Owners second;
-    first.state.capture.Begin("first", nullptr);
+    first.state.capture.Begin("first");
     uint32_t serial = 1;
     render::StudioModelInputs inputs{nullptr, nullptr, nullptr, nullptr, nullptr, {}, serial, serial};
     EXPECT_FALSE(first.state.studio.TryDraw(inputs));

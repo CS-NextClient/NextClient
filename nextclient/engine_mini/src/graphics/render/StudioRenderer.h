@@ -123,9 +123,9 @@ namespace render
         StudioRenderer(const StudioRenderer&) = delete;
         StudioRenderer& operator=(const StudioRenderer&) = delete;
         bool TryDraw(const StudioModelInputs& inputs);
-        void BeginOpaquePass(bool enabled);
+        void BeginOpaquePass();
         void EndOpaquePass();
-        void BeginTransparentPass(bool enabled);
+        void BeginTransparentPass();
         void EndTransparentPass();
         void EndModel();
         void Flush(StudioFlushReason reason);

@@ -43,7 +43,6 @@
 #include "graphics/gl_local.h"
 #include "graphics/preview/PreviewInteraction.h"
 #include "graphics/preview/PreviewSceneTarget.h"
-#include "graphics/render/RenderConfig.h"
 #include "graphics/render/RendererLifecycle.h"
 #include "graphics/render/RendererState.h"
 #include "graphics/render/ScopedGlState.h"
@@ -1021,7 +1020,6 @@ namespace
         goldsrc::refdef_t refdef_{};
         goldsrc::cl_enginefunc_dst_t destination_{};
         goldsrc::cvar_t* cvars_{};
-        goldsrc::cvar_t enabled_{};
         goldsrc::cvar_t disabled_{};
         int current_texture_ = -1;
         GLuint framebuffer_{};
@@ -1052,7 +1050,6 @@ namespace
             studio_test::g_MaterialImages.clear();
             client_ = std::make_unique<goldsrc::client_state_t>();
             cl = client_.get();
-            enabled_.value = 1;
             developer = &disabled_;
             g_NitroApi = &engine_;
             p_currenttexture = &current_texture_;
@@ -1061,9 +1058,6 @@ namespace
             p_g_engdstAddrs = &destination_;
             r_refdef = &refdef_;
             p_cl_elights = nullptr;
-            render::g_RenderCfg = {};
-            render::g_RenderCfg.studio_queue = &enabled_;
-            render::g_RenderCfg.studio_materials = &disabled_;
             for (int index = 0; index < 1024; index++)
             {
                 lightgammatable[index] = index;
@@ -1141,7 +1135,6 @@ namespace
             glDeleteTextures(1, &image_);
             glDeleteTextures(2, g_Capture.textures);
             render::Device_OnContextDestroyed();
-            render::g_RenderCfg = {};
             developer = nullptr;
             g_NitroApi = nullptr;
             p_currenttexture = nullptr;
@@ -1192,7 +1185,6 @@ namespace
         {
             studio_test::g_Files[material_path] =
                 R"({"version":1,"materials":{"red":{"program":"studio","params":{"uOccludedAmount":1,"uOccludedColor":[0,1,0,1]}}}})";
-            render::g_RenderCfg.studio_materials = nullptr;
             GLuint depth = 0;
             glGenRenderbuffers(1, &depth);
             glBindRenderbuffer(GL_RENDERBUFFER, depth);
@@ -1538,7 +1530,6 @@ TEST_F(StudioCaptureGlTest, MaterialImageLoadingRebindsCapturedRemappedSkinAndEn
             "uPattern": {"texture": "fixtures/runtime-color.png"}
         }}}
     })";
-    render::g_RenderCfg.studio_materials = nullptr;
     goldsrc::cl_entity_t entity{};
     entity.index = 1;
     render::Studio_BeginOpaquePass();
@@ -1614,7 +1605,6 @@ TEST_F(StudioCaptureGlTest, FogMatchesFixedFunctionModesDepthAndTextureAlphaAcro
     CaptureModel model("models/capture_fog.mdl", {1});
     goldsrc::cl_entity_t entity{};
     entity.index = 1;
-    render::g_RenderCfg.studio_materials = nullptr;
     const uint8_t skin[] = {255, 0, 0, 128};
     glBindTexture(GL_TEXTURE_2D, g_Capture.textures[0]);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, skin);
@@ -1768,7 +1758,6 @@ TEST_F(StudioCaptureGlTest, FogPreservesAlphaBlendingAdditiveAndMaskedMeshesAcro
     CaptureModel model("models/capture_blended_fog.mdl", {1});
     goldsrc::cl_entity_t entity{};
     entity.index = 1;
-    render::g_RenderCfg.studio_materials = nullptr;
     glEnable(GL_TEXTURE_2D);
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
     glColor4f(1, 1, 1, 1);
@@ -2236,7 +2225,7 @@ TEST_F(StudioCaptureGlTest, TextureClearMaterializesEffectsWithAnEmptyGeometryQu
     glDeleteRenderbuffers(1, &depth);
 }
 
-TEST_F(StudioCaptureGlTest, QueueDisabledAndPauseMaterializeEffectsBeforeUnsafeWork)
+TEST_F(StudioCaptureGlTest, PauseMaterializesEffectsBeforeUnsafeWork)
 {
     const GLuint depth = PrepareEffectScene("models/capture_effect_immediate.mat");
     CaptureModel model("models/capture_effect_immediate.mdl", {1});
@@ -2262,20 +2251,12 @@ TEST_F(StudioCaptureGlTest, QueueDisabledAndPauseMaterializeEffectsBeforeUnsafeW
         EXPECT_EQ(effects.draws, 4u);
     }
 
-    render::Studio_EndOpaquePass();
-    render::Studio_BeginOpaquePass();
-    goldsrc::cvar_t disabled_queue{};
-    goldsrc::cvar_t* previous_queue = render::g_RenderCfg.studio_queue;
-    render::g_RenderCfg.studio_queue = &disabled_queue;
-    render::Studio_EndOpaquePass();
-    render::Studio_BeginOpaquePass();
     BeginModel(model, entity, 0);
     DrawPart(0);
     EndModel();
 
-    EXPECT_EQ(effects.draws, 6u);
+    EXPECT_EQ(effects.draws, 4u);
 
-    render::g_RenderCfg.studio_queue = previous_queue;
     render::Studio_EndOpaquePass();
     render::StudioEffects_EndView();
 
@@ -2607,7 +2588,7 @@ TEST_F(StudioCaptureGlTest, AuthoringScopeUsesPreviewCameraDuringStockComparison
     CaptureModel model("models/capture_authoring.mdl", {1});
     goldsrc::cl_entity_t entity{};
     goldsrc::cl_entity_t** saved_current = p_currententity;
-    render::GetRendererState().capture.Begin("authoring", nullptr);
+    render::GetRendererState().capture.Begin("authoring");
     p_currententity = &g_Capture.entity;
     PreviewDrawParams params{};
     params.mode = PreviewRenderMode::MaterialAuthoring;
@@ -2701,7 +2682,6 @@ TEST_F(StudioCaptureGlTest, LocalAttachmentEffectCapturesItsOrdinaryParentBefore
     studio_test::g_Files["models/p_capture_effect.mat"] =
         R"({"version":1,"materials":{"red":{"program":"studio","params":{"uOccludedAmount":1,"uOccludedColor":[0,1,0,1]}}}})";
     g_Capture.attachment = &weapon;
-    render::g_RenderCfg.studio_materials = nullptr;
     goldsrc::cl_entity_t entity{};
     entity.index = 1;
     entity.player = 1;
@@ -2839,7 +2819,6 @@ TEST_F(StudioCaptureGlTest, EffectMaskUsesTheMainPassFaceCulling)
     CaptureModel model("models/capture_cull.mdl", {1});
     goldsrc::cl_entity_t entity{};
     entity.index = 1;
-    render::g_RenderCfg.studio_materials = nullptr;
     studio_test::g_Files["models/capture_cull.mat"] =
         R"({"version":1,"materials":{"red":{"program":"studio","params":{"uOccludedAmount":1,"uOccludedColor":[0,1,0,1],"uOutlineWidth":2,"uOutlineColor":[0,0,1,1]}}}})";
     GLuint depth = 0;
@@ -2868,7 +2847,6 @@ TEST_F(StudioCaptureGlTest, VisibleObliqueModelNeverReceivesItsOwnFillOrOutline)
     CaptureModel model("models/capture_oblique.mdl", {1});
     goldsrc::cl_entity_t entity{};
     entity.index = 1;
-    render::g_RenderCfg.studio_materials = nullptr;
     GLint image = 0;
     glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &image);
     glBindTexture(GL_TEXTURE_2D, image);
@@ -3274,7 +3252,6 @@ TEST_F(StudioCaptureGlTest, RotatingSubdividedModelKeepsExactDepthWithCroppedEff
     model.SetSubdividedBoxGeometry();
     goldsrc::cl_entity_t entity{};
     entity.index = 1;
-    render::g_RenderCfg.studio_materials = nullptr;
     GLint image = 0;
     glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &image);
     glBindTexture(GL_TEXTURE_2D, image);
@@ -3346,7 +3323,6 @@ TEST_F(StudioCaptureGlTest, AuthoringTargetAvoidsWindowDepthInterpolationArtifac
     model.SetTriangle({-8.75f, -1.96f, 25.17f, -8.75f, 1.81f, 25.17f, -3.67f, -4.72f, 26.73f});
     goldsrc::cl_entity_t entity{};
     entity.index = 1;
-    render::g_RenderCfg.studio_materials = nullptr;
     const PreviewRect view{0, 169, 2100, 1246};
     render::preview::PreviewSceneTarget target(render::GetRendererState().resources.device);
     render::ScopedGlState saved;
@@ -3463,7 +3439,6 @@ void StudioCaptureGlTest::CheckMultisampleVisibility(bool window)
     model.SetSubdividedBoxGeometry();
     goldsrc::cl_entity_t entity{};
     entity.index = 1;
-    render::g_RenderCfg.studio_materials = nullptr;
     std::vector<uint8_t> before(wide * tall * 4);
     std::vector<uint8_t> after(before.size());
     GLint render_output = output;
@@ -3701,7 +3676,6 @@ TEST_F(StudioCaptureGlTest, LifecycleLiveReleaseRetiresQueuedGeometryAndRecreate
 
 TEST_F(StudioCaptureGlTest, LivePendingBuilderReusesMaterialCapacitiesAndClearsAbsentMaterials)
 {
-    render::g_RenderCfg.studio_materials = nullptr;
     CaptureModel model("models/live_pending_reuse.mdl", {1, 0});
     ncl_material::Material material;
     material.program = "weapon_finish";
@@ -3744,13 +3718,18 @@ TEST_F(StudioCaptureGlTest, LivePendingBuilderReusesMaterialCapacitiesAndClearsA
     EXPECT_NE(Access::PendingMeshes(renderer)[0].program, nullptr);
     EXPECT_NE(Access::PendingMeshes(renderer)[0].material_bindings, nullptr);
     EndModel();
-    goldsrc::cvar_t disabled{};
-    render::g_RenderCfg.studio_materials = &disabled;
-    BeginModel(model, entity, 0);
-    DrawPart(0);
-    ASSERT_EQ(Access::PendingCount(renderer), 1u);
-    EXPECT_FALSE(Access::PendingMeshes(renderer)[0].material);
-    EndModel();
+    PreviewDrawParams params{};
+    params.mode = PreviewRenderMode::MaterialAuthoring;
+    params.materials_enabled = false;
+    PreviewModel request{};
+    {
+        render::StudioPreviewContext preview(renderer, &entity, params, request);
+        BeginModel(model, entity, 0);
+        DrawPart(0);
+        ASSERT_EQ(Access::PendingCount(renderer), 1u);
+        EXPECT_FALSE(Access::PendingMeshes(renderer)[0].material);
+        EndModel();
+    }
     EXPECT_EQ(g_Capture.stock_calls, 0) << render::Studio_LastRejection();
     EXPECT_EQ(glGetError(), GLenum(GL_NO_ERROR));
 }
@@ -3807,7 +3786,6 @@ TEST_F(StudioCaptureGlTest, CompanionLoadingInvalidationRejectsTheCapturedEpoch)
 
 TEST_F(StudioCaptureGlTest, MaterialDocumentLoadingInvalidationRejectsTheCapturedEpoch)
 {
-    render::g_RenderCfg.studio_materials = nullptr;
     CaptureModel model("models/invalidated_metadata.mdl", {1});
     studio_test::g_Files["models/invalidated_metadata.mat"] = R"({"version":1,"materials":{"red":{"program":"studio"}}})";
     studio_test::FileReadProbe probe;
@@ -3835,7 +3813,6 @@ TEST_F(StudioCaptureGlTest, MaterialDocumentLoadingInvalidationRejectsTheCapture
 TEST_F(StudioCaptureGlTest, ImagePreparationCancellationKeepsPayloadOwnedAndPublishesNothing)
 {
     const uint64_t packets_before = render::Studio_QueueStats().packets;
-    render::g_RenderCfg.studio_materials = nullptr;
     CaptureModel model("models/cancel_image.mdl", {1});
     studio_test::g_Files["models/cancel_image.mat"] =
         R"({"version":1,"materials":{"red":{"program":"weapon_finish","params":{"uBaseTexture":{"texture":"fixtures/runtime-color.png"}}}}})";
@@ -3896,7 +3873,6 @@ namespace
 
 TEST_F(StudioCaptureGlTest, WarmImagePreparationAddsNoBackendLoadOrGlSnapshot)
 {
-    render::g_RenderCfg.studio_materials = nullptr;
     CaptureModel model("models/warm_images.mdl", {1});
     studio_test::g_Files["models/warm_images.mat"] =
         R"({"version":1,"materials":{"red":{"program":"weapon_finish","params":{"uPattern":{"texture":"fixtures/runtime-color.png"}}}}})";
@@ -3925,7 +3901,6 @@ TEST_F(StudioCaptureGlTest, WarmImagePreparationAddsNoBackendLoadOrGlSnapshot)
 
 TEST_F(StudioCaptureGlTest, MapResetFromImagePreparationPreservesExternalBindingsAndRetiresOnlyOwnedNames)
 {
-    render::g_RenderCfg.studio_materials = nullptr;
     CaptureModel model("models/map_reset_images.mdl", {1, 0});
     studio_test::g_Files["models/map_reset_images.mat"] =
         R"({"version":1,"materials":{"red":{"program":"weapon_finish","params":{"uPattern":{"texture":"fixtures/runtime-color.png"}}}}})";
@@ -4801,10 +4776,6 @@ TEST(StudioRigidPanelTest, InstancePlanningAndUploadRemainVisibleWithoutAddingNe
 
 TEST_F(StudioCaptureGlTest, RigidImplicitLegacyMaterialKeepsInstancesEnabledWithMaterialsOn)
 {
-    goldsrc::cvar_t materials{};
-    materials.value = 1;
-
-    render::g_RenderCfg.studio_materials = &materials;
     CaptureModel model("models/rigid_implicit.mdl", {1, 1, 1});
     model.SetBodyVariants();
 
@@ -4841,10 +4812,6 @@ TEST_F(StudioCaptureGlTest, RigidImplicitLegacyMaterialKeepsInstancesEnabledWith
 
 TEST_F(StudioCaptureGlTest, RigidAuthoredLegacyAndCustomMaterialsKeepOrdinarySubmission)
 {
-    goldsrc::cvar_t materials{};
-    materials.value = 1;
-
-    render::g_RenderCfg.studio_materials = &materials;
 
     for (const char* program : {"studio_legacy", "studio"})
     {
@@ -4933,10 +4900,6 @@ TEST_F(StudioCaptureGlTest, RigidPerInstanceBlendPreservesTransparentBodyOrder)
         reinterpret_cast<goldsrc::mstudiotexture_t*>(reinterpret_cast<uint8_t*>(model.get_header()) + model.get_header()->textureindex);
     textures[0].flags = 0;
 
-    goldsrc::cvar_t materials{};
-    materials.value = 1;
-
-    render::g_RenderCfg.studio_materials = &materials;
     float blend = 1;
     float* previous = p_r_blend;
     p_r_blend = &blend;
@@ -5128,7 +5091,6 @@ TEST_F(StudioCaptureGlTest, RigidPerInstanceBlendPreservesInterruptedRunsAndExpl
 
 TEST_F(StudioCaptureGlTest, ScaledAuthoredSnapshotPreservesFullTailAndEnginePalette)
 {
-    render::g_RenderCfg.studio_materials = nullptr;
     CaptureModel model("models/pose_scaled_tail.mdl", {1});
     studio_test::g_Files["models/pose_scaled_tail.mat"] = R"({"version":1,"materials":{"red":{"program":"studio"}}})";
     goldsrc::cl_entity_t entity{};
@@ -5218,7 +5180,6 @@ TEST_F(StudioCaptureGlTest, PickingSnapshotSurvivesQueueCapacityGrowthAndRendere
 
 TEST_F(StudioCaptureGlTest, BaseTextureReplacesSkinForBothMaterials)
 {
-    render::g_RenderCfg.studio_materials = nullptr;
     for (const char* program : {"studio", "weapon_finish"})
     {
         SCOPED_TRACE(program);
@@ -5257,7 +5218,6 @@ TEST_F(StudioCaptureGlTest, BaseTextureUvModeUsesModelOrOriginalImageDimensions)
         {512, 1024, 1, false, {255, 0, 0, 255}},
         {4, 512, 1, true, {255, 0, 0, 255}}
     };
-    render::g_RenderCfg.studio_materials = nullptr;
     int index = 0;
     for (const char* program : {"studio", "weapon_finish"})
     {
@@ -5372,7 +5332,6 @@ TEST_F(StudioCaptureGlTest, PatternStillMixesOverTheReplacedBase)
             "uBaseTexture":{"texture":"fixtures/base.png"},
             "uPattern":{"texture":"fixtures/runtime-color.png"},"uLayerMix":0.5
         }}}})";
-    render::g_RenderCfg.studio_materials = nullptr;
     goldsrc::cl_entity_t entity{};
     render::Studio_BeginOpaquePass();
     BeginModel(model, entity, 0);
@@ -5388,7 +5347,6 @@ TEST_F(StudioCaptureGlTest, ForcedGlowShellKeepsItsEngineTextureBeforeAReplacedO
     studio_test::g_Files["models/base_shell.mat"] = R"({"version":1,"materials":{"red":{
         "program":"studio","params":{"uBaseTexture":{"texture":"fixtures/runtime-color.png"},"uBaseUvMode":1}
     }}})";
-    render::g_RenderCfg.studio_materials = nullptr;
     goldsrc::cl_entity_t entity{};
     entity.curstate.renderfx = goldsrc::kRenderFxGlowShell;
     entity.curstate.renderamt = 20;
@@ -5480,7 +5438,6 @@ TEST_F(StudioCaptureGlTest, OccludedEffectsUseTheCapturedBaseTextureBlend)
                 R"(","params":{"uBaseTexture":{"texture":")" + image + R"("},"uOccludedAmount":1,"uOccludedColor":[0,1,0,1]}}}})";
             studio_test::g_MaterialImages[image] = {1, 1, {255, 0, 0, test.texture_alpha}};
             studio_test::g_Files[material_path] = material;
-            render::g_RenderCfg.studio_materials = nullptr;
 
             CaptureModel model((name + ".mdl").c_str(), {1});
             goldsrc::mstudiotexture_t* texture = reinterpret_cast<goldsrc::mstudiotexture_t*>(

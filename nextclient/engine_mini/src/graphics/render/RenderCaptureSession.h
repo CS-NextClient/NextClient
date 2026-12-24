@@ -2,9 +2,6 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <string>
-
-#include <goldsrc/cvar.h>
 
 namespace render
 {
@@ -12,7 +9,6 @@ namespace render
     {
     public:
         virtual ~RenderCaptureBackend() = default;
-        virtual void SetCvar(goldsrc::cvar_t* cvar, const char* value) = 0;
         virtual bool Capture(const char* name, const char* suffix, std::filesystem::path& path) = 0;
         virtual void ReportCompleted(const char* name, const std::filesystem::path& path) = 0;
     };
@@ -28,11 +24,8 @@ namespace render
         };
         RenderCaptureBackend& backend_;
         State state_ = State::Idle;
-        bool restoring_{};
         uint64_t revision_{};
         char name_[64]{};
-        goldsrc::cvar_t* studio_materials_{};
-        std::string saved_studio_materials_;
 
     public:
         explicit RenderCaptureSession(RenderCaptureBackend& backend) :
@@ -42,10 +35,10 @@ namespace render
         RenderCaptureSession& operator=(const RenderCaptureSession&) = delete;
         bool is_pending() const
         {
-            return state_ != State::Idle || restoring_;
+            return state_ != State::Idle;
         }
         bool is_stock_frame() const;
-        void Begin(const char* name, goldsrc::cvar_t* materials);
+        void Begin(const char* name);
         void Cancel();
         void OnSceneEnd();
     };
