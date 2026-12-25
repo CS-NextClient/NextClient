@@ -72,6 +72,9 @@ namespace
         "cl_bob_camera",
         "viewmodel_lag_style",
         "hud_deathnotice_max",
+        // since v2.6.0
+        "hud_color_blend",
+        "hud_color",
     });
 
     enum class CvarStatus
