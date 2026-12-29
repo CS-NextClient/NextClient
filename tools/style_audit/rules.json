@@ -1,0 +1,120 @@
+{
+  "headers": [
+    ".h",
+    ".hh",
+    ".hpp",
+    ".hxx"
+  ],
+  "sources": [
+    ".cc",
+    ".cpp",
+    ".cxx",
+    ".inl",
+    ".tpp"
+  ],
+  "member_order": [
+    "public_types",
+    "private_types",
+    "private_fields",
+    "private_static_fields",
+    "public_fields",
+    "public_methods",
+    "private_methods",
+    "private_static_methods",
+    "public_static_methods"
+  ],
+  "manual": [
+    "Read the applicable AGENTS*.md files and review all changes, including deletions.",
+    "Check file and symbol names, the meaning of Is, Check and Ensure, accessor names and subsystem conventions.",
+    "Review const and auto usage, declarations, includes, comments, logical grouping and line breaks.",
+    "Check whether new functions duplicate existing behavior. Review state ownership and API boundaries.",
+    "For changes to classes and interfaces, check member order, ABI compatibility, dependencies and callers."
+  ],
+  "rules": {
+    "func-alias": {
+      "level": "review",
+      "description": "Use CamelCase names ending in Func for function pointer aliases.",
+      "required_pattern": "[A-Z][A-Za-z0-9]*Func"
+    },
+    "local-name": {
+      "level": "review",
+      "description": "Check the local variable name. Local variables usually use snake_case.",
+      "flag_pattern": ".*[A-Z].*"
+    },
+    "auto-literal": {
+      "level": "review",
+      "description": "Consider an explicit type for a variable initialized with a simple literal."
+    },
+    "format": {
+      "level": "format",
+      "description": "Compare the layout with the root .clang-format settings. Check the boundaries of changed ranges."
+    },
+    "pragma": {
+      "level": "violation",
+      "description": "Add #pragma once to the new header."
+    },
+    "parent-include": {
+      "level": "violation",
+      "description": "Use an include path relative to the module's source root without ../."
+    },
+    "braces": {
+      "level": "violation",
+      "description": "Enclose the body of the control statement in braces."
+    },
+    "one-line": {
+      "level": "violation",
+      "description": "Split nonempty function bodies and control-flow blocks across multiple lines."
+    },
+    "field-zero": {
+      "level": "violation",
+      "description": "Use {} to initialize a field to its zero value."
+    },
+    "empty-assignment": {
+      "level": "review",
+      "description": "Specify the value type explicitly when resetting with = {}. Check overload resolution."
+    },
+    "constant": {
+      "level": "violation",
+      "description": "Use kCamelCase for constexpr constants.",
+      "required_pattern": "k[A-Z][A-Za-z0-9]*"
+    },
+    "setter": {
+      "level": "review",
+      "description": "Check whether the method is a setter. Name setters SetX().",
+      "flag_pattern": "set_[a-z]\\w*"
+    },
+    "predicate": {
+      "level": "review",
+      "description": "Check whether the method is a simple predicate that should use is_x(). Respect the interface contract.",
+      "flag_pattern": "Is[A-Z].*"
+    },
+    "pointer-cast": {
+      "level": "review",
+      "description": "Review the C-style cast to a pointer and choose an appropriate C++ conversion."
+    },
+    "raw-assert": {
+      "level": "violation",
+      "description": "Store the raw string literal containing a backslash in a variable before the GoogleTest macro."
+    },
+    "header-body": {
+      "level": "review",
+      "description": "Consider moving the definition to a .cpp file. Account for templates, linkage and the ABI."
+    },
+    "member-order": {
+      "level": "review",
+      "description": "Check member group order and constant dependencies. Preserve field and virtual method order."
+    },
+    "type-order": {
+      "level": "review",
+      "description": "Check whether this type should precede the function definition in the same scope."
+    },
+    "parse": {
+      "level": "gap",
+      "description": "The C++ syntax tree is incomplete. Review the changed code manually, considering macros and build flags."
+    },
+    "format-incomplete": {
+      "level": "gap",
+      "description": "clang-format could not parse the entire input."
+    }
+  }
+}

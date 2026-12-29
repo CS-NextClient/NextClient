@@ -77,7 +77,7 @@ Do not launch the game to check a change. The loop is a build plus the unit test
 
 ## Code review
 
-Read the applicable directory rules and establish the comparison base before reviewing a branch. Trace affected callers, owners and consumers outside the diff. Historical sessions explain why a constraint exists, but an unmerged feature or a superseded implementation is not a fact about the current checkout.
+Read the applicable directory rules and establish the comparison base before editing or reviewing. For a single commit, use its parent. For a branch, include all feature commits and exclude changes brought in from upstream. Keep the same base through the final check. Trace affected callers, owners and consumers outside the diff. Historical sessions explain why a constraint exists, but an unmerged feature or a superseded implementation is not a fact about the current checkout.
 
 Cover these areas where the change touches them:
 
@@ -91,18 +91,38 @@ Cover these areas where the change touches them:
   order across the stock and replacement renderers.
 - **Behavior:** actual recipients and timing of engine messages, observer modes, stale state,
   failure paths and preservation of stock callback contracts.
-- **Project conventions:** the root and local naming, API shape, dependencies, comments and
-  formatting rules on the changed code. Do not turn the review into unrelated style cleanup.
+- **Project conventions:** apply the root and local conventions to the changed code. For C++,
+  use the [style audit](#required-style-audit) to track this part of the review. Avoid unrelated style cleanup.
 - **Verification:** tests that exercise the failure scenario, affected consumers, a current CMake
   graph and the distinction between compilation, installation and runtime observation.
 
-After applying review fixes, make a separate pass over the final diff against the parent of the commit under review. Check the changed code against the root and applicable directory conventions. For a convention violation, cite the line and the rule it violates. For each new helper method or class, check existing implementations and identify the behavior that requires separate code.
+After applying review fixes, make a separate pass over the final diff against the original base. For a convention violation, cite the line and the rule it violates. For each new helper method or class, check existing implementations and identify the behavior that requires separate code.
 
 A behavioral finding identifies the trigger, the incorrect result and a precise code location, backed by the actual call path or a reproducing test. Separate confirmed defects from open questions; discard a candidate when the code proves its precondition cannot occur. Do not report a hypothetical guard or a preference as a demonstrated bug. State the checks performed and relevant coverage limits.
 
 ## Conventions
 
 Read the [conventions reference](AGENTS.conventions.md) for documentation structure and language, naming, comments, declarations, code layout, and API design before editing or reviewing the relevant material.
+
+### Required style audit
+
+Review every file in the requested diff. Read new files in full and limit edits in existing files to the changed code. Check deletions, shaders, scripts, resources, documentation and other files outside the C++ checks separately.
+
+For changes involving C++ sources or headers, run these commands from the repository root with Python 3.10 or later in a virtual environment. Set `BASE` to the comparison commit from [Code review](#code-review). For a committed snapshot, replace `--worktree` with `--head HEAD` in both runs.
+
+```sh
+python -m pip install -r tools/style_audit/requirements.txt
+python tools/style_audit/audit.py --base "$BASE" --worktree
+python tools/style_audit/audit.py --base "$BASE" --worktree --require-review
+```
+
+The audit reads [rules.json](tools/style_audit/rules.json) from the worktree or the selected commit. It defines file extensions, member group order, the manual checklist, rule descriptions and levels. Naming patterns match the entire name. A `required_pattern` flags a mismatch and a `flag_pattern` flags a match. Keep these settings consistent with the conventions reference. Any change to the file invalidates all review keys for that comparison.
+
+Between runs, use `build/style-audit/report.json` to locate changed ranges, applicable instructions and findings. Work through `queue.jsonl` during the code review, including files without findings. Inspect parser gaps manually and resolve formatter suggestions against the readability rules. Preserve ABI and line endings. Append each reviewed file's queue record to `reviews.jsonl` in the same directory with a specific `note` describing the checks, fixes and any justified exceptions. Do not blanket-approve the queue.
+
+Repeat the audit after edits. A changed file or rule invalidates the corresponding review. Before reporting completion, verify the expected file count and a successful `--require-review` run. Report the comparison commits, outstanding findings, exceptions and any checks that could not run. A passing audit only verifies the automated rules and the presence of review records.
+
+### Project-wide rules
 
 **Documentation.** Keep maintained guides, references, and test procedures under `docs/`, in English (`.md`) with Russian translations in matching `.ru.md` files. Root README files remain project entry points, and directory-specific `AGENTS.md` files stay beside their code. Use `.superpowers/` for design drafts, implementation plans, and session reports; that directory is ignored by Git. Keep procedures, references, and test cases separate, and link each translation to its counterpart. In human-facing Markdown documentation, keep each prose paragraph on one source line. Do not insert hard wraps at a fixed column width. Preserve structural and intentional line breaks in lists, tables, code, and diagrams.
 
