@@ -12,11 +12,15 @@
 #include "HudRadar.h"
 #include "HudRadarAdvanced.h"
 #include "HudDeathNotice.h"
+#include "ScoreboardVisibility.h"
 #include "hud_sprite/hud_sprite_store.h"
+
+class HudScoreboardAvatars;
 
 class GameHud
 {
     HudAppearance appearance_;
+    hud::ScoreboardVisibility scoreboard_visibility_;
     std::shared_ptr<HudHealth> health_;
     std::shared_ptr<HudCrosshair> crosshair_;
     std::shared_ptr<HudSpriteStore> sprite_store_;
@@ -26,6 +30,7 @@ class GameHud
     std::shared_ptr<HudRadarAdvanced> radar_advanced_;
     std::shared_ptr<HudDeathNotice> death_notice_;
     std::shared_ptr<HudAmmo> ammo_;
+    std::shared_ptr<HudScoreboardAvatars> scoreboard_avatars_;
 
     std::vector<std::shared_ptr<HudBase>> all_hud_;
 

@@ -97,11 +97,13 @@ namespace
 HudRadarAdvanced::HudRadarAdvanced(
     nitroapi::NitroApiInterface* nitro_api,
     radar::integration::Performance& performance,
-    taskcoro::TaskCoroImplInterface& scheduler
+    taskcoro::TaskCoroImplInterface& scheduler,
+    hud::ScoreboardVisibility& scoreboard_visibility
 ) :
     HudBaseHelper(nitro_api),
     performance_(performance),
     draw_(performance),
+    scoreboard_visibility_(scoreboard_visibility),
     layer_analysis_(scheduler, performance),
     visibility_(smoke_, performance),
     text_(draw_, performance),
@@ -275,12 +277,12 @@ RadarBox HudRadarAdvanced::ComputeBox(bool spectating)
     GetScreenResolution(screen_w, screen_h);
 
     float scale = std::clamp(g_RadarCfg.scale->value, kScaleCvar.min_value, kScaleCvar.max_value);
-    bool fullmap = g_RadarCfg.fullmap->value != 0.0f && RadarHooks_IsScoreboardVisible();
+    bool fullmap = scoreboard_visibility_.CheckVisible(g_RadarCfg.fullmap->value != 0.0f);
 
     return RadarView_ComputeBox(static_cast<float>(screen_w), static_cast<float>(screen_h), scale, spectating, fullmap);
 }
 
-RadarTransform HudRadarAdvanced::ComputeTransform(const RadarBox& box, const RadarShape& shape, bool scoreboard)
+RadarTransform HudRadarAdvanced::ComputeTransform(const RadarBox& box, const RadarShape& shape) const
 {
     const RadarOverview& overview = backdrop_.get_overview();
     const overview_t& ov = overview.get_data();
@@ -295,7 +297,7 @@ RadarTransform HudRadarAdvanced::ComputeTransform(const RadarBox& box, const Rad
     p.map_shift = g_RadarCfg.map_shift->value != 0.0f;
     p.rotate = g_RadarCfg.rotate->value != 0.0f;
     p.fullmap_enabled = g_RadarCfg.fullmap->value != 0.0f;
-    p.scoreboard_visible = scoreboard;
+    p.scoreboard_visible = scoreboard_visibility_.CheckVisible(p.fullmap_enabled);
     p.round = shape.round;
     p.view_origin = {g_MainViewOrigin[0], g_MainViewOrigin[1]};
     p.view_yaw = g_MainViewAngles[1];
@@ -852,8 +854,7 @@ void HudRadarAdvanced::Draw(float flTime)
     draw_.ResetStats();
 
     bool spectating = g_iUser1 != 0 || cl_enginefunc()->IsSpectateOnly();
-    bool scoreboard = RadarHooks_IsScoreboardVisible();
-    bool fullmap = scoreboard && g_RadarCfg.fullmap->value != 0.0f;
+    bool fullmap = scoreboard_visibility_.CheckVisible(g_RadarCfg.fullmap->value != 0.0f);
     RadarBox box = ComputeBox(spectating);
     RadarShape shape = RadarView_ComputeShape(box, !fullmap && g_RadarCfg.round->value != 0.0f);
     const radar::control::State& server = control_.get_state();
@@ -927,7 +928,7 @@ void HudRadarAdvanced::Draw(float flTime)
     }
 
     HudTextZone_SetZone(box.x, box.y, box.size);
-    frame.t = ComputeTransform(box, shape, scoreboard);
+    frame.t = ComputeTransform(box, shape);
 
     {
         performance::PerformanceCpuScope policy_scope(performance_.get_monitor(), performance::PerfStage::RadarPolicy);

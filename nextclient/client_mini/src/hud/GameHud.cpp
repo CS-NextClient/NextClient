@@ -3,8 +3,10 @@
 #include <goldsrc/client_api.h>
 
 #include "HudArmor.h"
+#include "HudScoreboardAvatars.h"
 #include "hud/radar/integration/RadarConfig.h"
 #include "hud/radar/integration/RadarDebug.h"
+#include "hud/radar/integration/RadarHooks.h"
 
 extern goldsrc::cl_enginefunc_t gEngfuncs;
 
@@ -13,7 +15,8 @@ GameHud::GameHud(
     radar::integration::Performance& performance,
     taskcoro::TaskCoroImplInterface& scheduler
 ) :
-    appearance_(nitro_api)
+    appearance_(nitro_api),
+    scoreboard_visibility_(RadarHooks_IsScoreboardVisible)
 {
     health_ = std::make_shared<HudHealth>(nitro_api, appearance_);
     all_hud_.push_back(health_);
@@ -31,7 +34,7 @@ GameHud::GameHud(
     damage_direction_ = std::make_shared<HudDamageDirection>(nitro_api);
     all_hud_.push_back(damage_direction_);
 
-    radar_advanced_ = std::make_shared<HudRadarAdvanced>(nitro_api, performance, scheduler);
+    radar_advanced_ = std::make_shared<HudRadarAdvanced>(nitro_api, performance, scheduler, scoreboard_visibility_);
     radar_ = std::make_shared<HudRadar>(nitro_api);
     all_hud_.push_back(radar_);
     all_hud_.push_back(radar_advanced_);
@@ -41,6 +44,9 @@ GameHud::GameHud(
 
     ammo_ = std::make_shared<HudAmmo>(nitro_api, appearance_);
     all_hud_.push_back(ammo_);
+
+    scoreboard_avatars_ = std::make_shared<HudScoreboardAvatars>(nitro_api);
+    all_hud_.push_back(scoreboard_avatars_);
 }
 
 void GameHud::Init()
@@ -62,6 +68,9 @@ void GameHud::VidInit()
 void GameHud::BeginFrame()
 {
     appearance_.BeginFrame();
+
+    scoreboard_visibility_.BeginFrame();
+    scoreboard_avatars_->Update(scoreboard_visibility_);
 }
 
 void GameHud::Draw(float time)

@@ -4,6 +4,7 @@
 
 #include "HudBase.h"
 #include "HudBaseHelper.h"
+#include "ScoreboardVisibility.h"
 #include "hud/radar/control/Control.h"
 #include "hud/radar/markers/RadarBroadcast.h"
 #include "hud/radar/render/text/RadarText.h"
@@ -35,6 +36,7 @@ private:
     bool signal_lost_{};
     bool map_unavailable_{};
     RadarScoreboard scoreboard_;
+    hud::ScoreboardVisibility& scoreboard_visibility_;
 
     // Declared before the members that hold references to them (visibility_, backdrop_,
     // objectives_).
@@ -73,7 +75,8 @@ public:
     HudRadarAdvanced(
         nitroapi::NitroApiInterface* nitro_api,
         radar::integration::Performance& performance,
-        taskcoro::TaskCoroImplInterface& scheduler
+        taskcoro::TaskCoroImplInterface& scheduler,
+        hud::ScoreboardVisibility& scoreboard_visibility
     );
     void Shutdown();
     void ResetGraphics();
@@ -97,7 +100,7 @@ private:
     void* CurrentContext() const;
     void* CurrentWindow() const;
     RadarBox ComputeBox(bool spectating);
-    RadarTransform ComputeTransform(const RadarBox& box, const RadarShape& shape, bool scoreboard);
+    RadarTransform ComputeTransform(const RadarBox& box, const RadarShape& shape) const;
     bool ShouldDraw();
     void UpdateFrameContext(bool spectating);
     bool PrepareMap(radar::MapMode mode, bool spectating, float time);

@@ -8,6 +8,10 @@ add_executable(${TARGET_NAME}
 
         ExtendedAmmoTests.cpp
         HudArmorTests.cpp
+        AvatarRequestsTests.cpp
+        ../src/hud/AvatarRequests.cpp
+        ScoreboardVisibilityTests.cpp
+        ../src/hud/ScoreboardVisibility.cpp
         ../src/hud/ExtendedAmmo.cpp
         ../src/hud/ammo_layout.cpp
         ../src/hud/account_layout.cpp

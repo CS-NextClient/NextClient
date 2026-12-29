@@ -186,6 +186,13 @@ add_library(${PROJECT_NAME} SHARED
         src/hud/HudBaseHelper.h
         src/hud/GameHud.h
         src/hud/GameHud.cpp
+        src/hud/ScoreboardVisibility.h
+        src/hud/ScoreboardVisibility.cpp
+        src/hud/HudScoreboardAvatars.h
+        src/hud/HudScoreboardAvatars.cpp
+        src/hud/AvatarRequests.h
+        src/hud/AvatarRequests.tpp
+        src/hud/AvatarRequests.cpp
         src/hud/HudAppearance.cpp
         src/hud/HudSpriteBlend.cpp
         src/hud/shader_source.cpp
@@ -232,6 +239,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
         hud::hud
+        steam_api
         nitro_api::nitro_api
         NextClient::gameui
         NextClient::engine_mini
