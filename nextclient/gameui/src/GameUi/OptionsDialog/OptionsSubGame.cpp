@@ -293,7 +293,7 @@ void COptionsSubGame::BuildHudTab()
     tab_table_.push_back({hud_page_, {}, PreviewMove::kIdle, PreviewDemo::kNone, [this] {
                               SetHudBlendMode(hud::BlendMode::Additive);
                               SetHudColor(hud::DefaultColor());
-                              hud_defaults_requested_ = true;
+                              hud_write_requested_ = true;
                           }});
 }
 
@@ -640,10 +640,10 @@ void COptionsSubGame::OnResetData()
 
     saved_hud_blend_ = hud::BlendModeFromValue(engine->pfnGetCvarFloat(cvars::kHudColorBlend.name));
     SetHudBlendMode(saved_hud_blend_);
-    const char* hud_color = engine->pfnGetCvarString(cvars::kHudColor.name);
-    SetHudColor(hud::ColorFromValue(hud_color ? hud_color : ""));
+    SetHudColor(settings_share::ReadHudColor());
     saved_hud_color_ = hud_color_;
-    hud_defaults_requested_ = false;
+    hud_write_requested_ = false;
+    radar_settings_.Reset();
 
     int style = std::clamp(static_cast<int>(engine->pfnGetCvarFloat(cvars::kBobStyle.name)), view_bob::kStyleClassic, view_bob::kStyleModern);
     style_combo_->ActivateItemByRow(style);
@@ -688,24 +688,23 @@ void COptionsSubGame::OnApplyChanges()
         saved_crosshair_color_ = crosshair_color_;
     }
 
-    if (hud_defaults_requested_ || hud_color_ != saved_hud_color_)
+    if (hud_write_requested_ || hud_color_ != saved_hud_color_)
     {
-        char rgba[16];
-        V_snprintf(rgba, sizeof(rgba), "%d %d %d %d", hud_color_.r, hud_color_.g, hud_color_.b, hud_color_.a);
-        engine->Cvar_Set(cvars::kHudColor.name, rgba);
+        settings_share::WriteHudColor(hud_color_);
         saved_hud_color_ = hud_color_;
     }
 
     char value[8];
 
     hud::BlendMode hud_blend = GetHudBlendMode();
-    if (hud_defaults_requested_ || hud_blend != saved_hud_blend_)
+    if (hud_write_requested_ || hud_blend != saved_hud_blend_)
     {
         V_snprintf(value, sizeof(value), "%d", static_cast<int>(hud_blend));
         engine->Cvar_Set(cvars::kHudColorBlend.name, value);
         saved_hud_blend_ = hud_blend;
     }
-    hud_defaults_requested_ = false;
+    hud_write_requested_ = false;
+    radar_settings_.Apply();
 
     if (GetSelectedStyle() != saved_style_)
     {
@@ -1013,7 +1012,8 @@ int COptionsSubGame::GetSelectedLagStyle() const
 
 settings_code::Values COptionsSubGame::GetShareValues() const
 {
-    settings_code::Values values{};
+    settings_code::Values values = radar_settings_.Read();
+    settings_share::StoreHud(values, hud_color_, GetHudBlendMode());
 
     for (const SliderRow& row : rows_)
     {
@@ -1058,6 +1058,18 @@ void COptionsSubGame::SetShareValues(const settings_code::Decoded& decoded)
                                           static_cast<int>(values[settings_code::kCrosshairColorB])});
         crosshair_translucent_check_->SetSelected(values[settings_code::kCrosshairTranslucent] != 0.0f);
         crosshair_dynamic_check_->SetSelected(values[settings_code::kDynamicCrosshair] != 0.0f);
+    }
+
+    if (carries(settings_code::kHud))
+    {
+        SetHudBlendMode(hud::BlendModeFromValue(values[settings_code::kHudColorBlend]));
+        SetHudColor(settings_share::GetHudColor(values));
+        hud_write_requested_ = true;
+    }
+
+    if (carries(settings_code::kRadar))
+    {
+        radar_settings_.Import(values);
     }
 
     if (carries(settings_code::kBobbing))

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vgui_controls/PHandle.h>
+
 #include "vgui_controls/PropertyDialog.h"
 #include "vgui_controls/KeyRepeat.h"
 #include "utldict.h"
@@ -23,6 +25,7 @@ private:
     class COptionsSubVideo *m_pOptionsSubVideo;
     class COptionsSubVoice *m_pOptionsSubVoice;
     class OptionsSubMiscellaneous *m_pOptionsSubMiscellaneous;
+    vgui2::PHandle active_subdialog_;
 
 public:
     explicit COptionsDialog(vgui2::Panel* parent);
@@ -32,6 +35,10 @@ public:
     void OnKeyCodeTyped(vgui2::KeyCode code) override;
     void OpenTab(const char* tabName);
     void OpenCrosshairSettings();
+    void PositionSubDialog(vgui2::Panel &dialog);
     void Activate(void);
     void OnClose(void);
+
+protected:
+    void PostChildPaint() override;
 };

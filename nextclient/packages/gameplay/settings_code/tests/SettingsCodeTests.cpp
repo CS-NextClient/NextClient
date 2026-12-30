@@ -38,6 +38,32 @@ namespace
         values[kCameraMovementScale] = 1.5f;
         values[kCameraMovementInterp] = 0.1f;
         values[kBobCamera] = 1;
+
+        values[kRadarMode] = 1;
+        values[kRadarScale] = 1.15f;
+        values[kRadarMapScale] = 0.8f;
+        values[kRadarMapShift] = 1;
+        values[kRadarOpacity] = 68.01f;
+        values[kRadarRound] = 1;
+        values[kRadarFullMap] = 1;
+        values[kRadarShiftScoreboard] = 1;
+        values[kRadarRotate] = 1;
+        values[kRadarNames] = 1;
+        values[kRadarHealth] = 0;
+        values[kRadarTracks] = 1;
+        values[kRadarMapMode] = 6;
+        values[kRadarMapMask] = 1;
+        values[kRadarMapSmoothing] = 1;
+        values[kRadarBackground] = 1;
+        values[kRadarHealthSize] = 1.13f;
+        values[kRadarNameSize] = 0.81f;
+        values[kRadarAllies] = 1;
+
+        values[kHudColorR] = 21;
+        values[kHudColorG] = 71;
+        values[kHudColorB] = 255;
+        values[kHudColorA] = 89;
+        values[kHudColorBlend] = 1;
         return values;
     }
 
@@ -76,13 +102,60 @@ TEST(SettingsCode, RoundTripsSomeSections)
     ExpectNear(values, decoded->values, sections);
 }
 
+TEST(SettingsCode, PreservesVersionOneCodes)
+{
+    std::string code = "NCL-H_P8AgGlRrRqBCisfgA9dS4lMNLFQP0";
+    std::optional<Decoded> decoded = Decode(code);
+
+    ASSERT_TRUE(decoded);
+    EXPECT_EQ(decoded->sections, 0x1f);
+    ExpectNear(SomeValues(), decoded->values, 0x1f);
+    EXPECT_EQ(Encode(SomeValues(), 0x1f), code);
+
+    decoded = Decode("NCL-GBTDSxWD");
+    ASSERT_TRUE(decoded);
+    EXPECT_EQ(decoded->sections, 1 << kCamera);
+    ExpectNear(SomeValues(), decoded->values, 1 << kCamera);
+}
+
+TEST(SettingsCode, ImportsRadarAndHudFromFullCode)
+{
+    std::optional<Decoded> decoded = Decode("NCL-L_z_AIBpUa0agQorH4APXUuJTDSxWgje1I_bymKxVH_1mA4");
+
+    ASSERT_TRUE(decoded);
+    EXPECT_EQ(decoded->sections, 0x7f);
+    ExpectNear(SomeValues(), decoded->values, kAllSections);
+}
+
+TEST(SettingsCode, SharesRadarAndHudIndependently)
+{
+    Values values = SomeValues();
+    for (Section section : {kRadar, kHud})
+    {
+        uint8_t mask = 1 << section;
+        std::optional<Decoded> decoded = Decode(Encode(values, mask));
+
+        ASSERT_TRUE(decoded);
+        EXPECT_EQ(decoded->sections, mask);
+        ExpectNear(values, decoded->values, mask);
+        for (int i = 0; i < kFieldCount; i++)
+        {
+            if (kFields[i].section != section)
+            {
+                EXPECT_EQ(decoded->values[i], 0) << kFields[i].cvar;
+            }
+        }
+    }
+}
+
 TEST(SettingsCode, IsShortAndStable)
 {
     std::string code = Encode(SomeValues(), kAllSections);
 
     EXPECT_TRUE(code.starts_with("NCL-"));
     EXPECT_EQ(code.find_first_of("+/="), std::string::npos);
-    EXPECT_LE(code.size(), 40u);
+    EXPECT_LE(Encode(SomeValues(), 0x1f).size(), 40u);
+    EXPECT_LE(code.size(), 52u);
     EXPECT_EQ(code, Encode(SomeValues(), kAllSections));
 }
 
@@ -132,7 +205,7 @@ TEST(SettingsCode, RejectsDamagedCodes)
 
 TEST(SettingsCode, RejectsOtherVersions)
 {
-    // version 2, no sections, then the CRC-8 of that byte pair: 0x20 0x00 0xAE
-    EXPECT_FALSE(Decode("NCL-IACu"));
+    // Version 3, no sections, valid CRC-8.
+    EXPECT_FALSE(Decode("NCL-MAD5"));
     EXPECT_TRUE(Decode(Encode(SomeValues(), 0)));
 }

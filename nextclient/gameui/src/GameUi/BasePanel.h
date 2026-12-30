@@ -163,6 +163,7 @@ public:
     void RunAnimationWithCallback(vgui2::Panel *parent, const char *animName, KeyValues *msgFunc);
     void PositionDialog(vgui2::PHandle dlg);
     void PositionDialog(Panel *pdlg);
+    void PositionOptionsSubDialog(vgui2::Panel &dialog);
     void CloseBaseDialogs(void);
     bool IsMenuFading(void);
     bool IsInitialLoading(void);

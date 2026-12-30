@@ -7,7 +7,7 @@
 #include <data_encoding/base64.h>
 
 // Layout, bit by bit, most significant bit first:
-//   version (4) | section mask (5) | fields of the sections in the mask | zero padding to a byte
+//   version (4) | section mask (5 bits in v1, 7 in v2) | fields of the sections in the mask | zero padding to a byte
 // followed by one CRC-8 byte over everything before it. The bytes go out as "NCL-" and
 // URL-safe base64 without the '=' padding, so a code is only letters, digits, '-' and '_'.
 namespace settings_code
@@ -15,7 +15,9 @@ namespace settings_code
     namespace
     {
         constexpr std::string_view kPrefix = "NCL-";
-        constexpr uint32_t kVersion = 1;
+        constexpr uint32_t kVersion = 2;
+        constexpr int kVersionOneSections = 5;
+        constexpr uint8_t kVersionOneMask = (1 << kVersionOneSections) - 1;
         constexpr int kVersionBits = 4;
 
         class BitWriter
@@ -143,9 +145,11 @@ namespace settings_code
     {
         sections &= kAllSections;
 
+        // Keep codes for the original sections readable by older clients.
+        bool version_one = (sections & ~kVersionOneMask) == 0;
         BitWriter writer;
-        writer.Put(kVersion, kVersionBits);
-        writer.Put(sections, kSectionCount);
+        writer.Put(version_one ? 1 : kVersion, kVersionBits);
+        writer.Put(sections, version_one ? kVersionOneSections : kSectionCount);
 
         for (int i = 0; i < kFieldCount; i++)
         {
@@ -221,11 +225,12 @@ namespace settings_code
         BitReader reader(bytes.data(), payload_size);
 
         uint32_t version, sections;
-        if (!reader.Get(kVersionBits, version) || version != kVersion)
+        if (!reader.Get(kVersionBits, version) || (version != 1 && version != kVersion))
         {
             return std::nullopt;
         }
-        if (!reader.Get(kSectionCount, sections))
+
+        if (!reader.Get(version == 1 ? kVersionOneSections : kSectionCount, sections))
         {
             return std::nullopt;
         }

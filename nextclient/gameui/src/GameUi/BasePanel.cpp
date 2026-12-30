@@ -1185,6 +1185,18 @@ void CBasePanel::PositionDialog(vgui2::Panel *pdlg)
     pdlg->SetPos(x + ((ww - wide) / 2), y + ((wt - tall) / 2));
 }
 
+void CBasePanel::PositionOptionsSubDialog(vgui2::Panel &dialog)
+{
+    COptionsDialog *options = m_hOptionsDialog.Get();
+    if (m_Host.IsInLevel() || !options || !options->IsVisible())
+    {
+        PositionDialog(&dialog);
+        return;
+    }
+
+    options->PositionSubDialog(dialog);
+}
+
 void CBasePanel::OnGameUIHidden(void)
 {
     if (COptionsDialog* options = m_hOptionsDialog.Get())

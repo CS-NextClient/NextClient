@@ -35,6 +35,8 @@ add_executable(${TARGET_NAME}
         ../src/GameUi/Controls/ImageFileCache.cpp
         ImageFileLayoutTests.cpp
         ../src/GameUi/Controls/ImageFileLayout.cpp
+        SettingsShareTests.cpp
+        ../src/GameUi/SettingsShare.cpp
         HudNumberSpritesTests.cpp
         ../src/GameUi/Controls/hud_number_sprites.cpp
         ServerBrowserTextTests.cpp
@@ -42,6 +44,10 @@ add_executable(${TARGET_NAME}
         ServerGameModeNamesTests.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/../src/ServerBrowser/ServerBrowserText.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/../src/ServerBrowser/ServerFilterCounts.cpp
+)
+
+set_source_files_properties(../src/GameUi/SettingsShare.cpp
+        PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/../src/GameUi"
 )
 
 set_source_files_properties(VideoOptionsControlTests.cpp ../src/GameUi/OptionsDialog/OptionsDialogCommand.cpp
@@ -77,6 +83,8 @@ target_link_libraries(${TARGET_NAME} PRIVATE
         nitro_utils::nitro_utils
         NextClient::engine_mini
         NextClient::next_launcher
+        NextClient::gameui
+        settings_code::settings_code
         ncl_material::ncl_material
         ncl_math::ncl_math
         ncl_studio::ncl_studio

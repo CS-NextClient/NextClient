@@ -16,6 +16,7 @@
 #include <settings_code/settings_code.h>
 #include <view/view_bob.h>
 
+#include "GameUi/SettingsShare.h"
 #include "CvarToggleCheckButton.h"
 #include "CvarSlider.h"
 #include "LabeledCommandComboBox.h"
@@ -25,8 +26,7 @@
 
 class CPixelPanel;
 
-// Gameplay options: a live first-person preview on top and a tab per category
-// (crosshair, bobbing, weapon model, inertia, camera) underneath.
+// Gameplay options with a first-person preview above the category tabs.
 class COptionsSubGame : public vgui2::PropertyPage, public CColorPickerDialog::IListener
 {
     DECLARE_CLASS_SIMPLE(COptionsSubGame, vgui2::PropertyPage);
@@ -89,8 +89,9 @@ private:
     ncl_math::Color hud_color_ = hud::DefaultColor();
     ncl_math::Color saved_hud_color_{};
     ncl_math::Color hud_picker_color_;
-    // An explicit reset also replaces edits made in the console after the page opened.
-    bool hud_defaults_requested_{};
+    // Both reset and import replace console edits made after the page opened.
+    bool hud_write_requested_{};
+    settings_share::RadarSettings radar_settings_;
     vgui2::DHANDLE<CColorPickerDialog> color_picker_;
     int saved_style_{};
     int saved_lag_style_{};
@@ -192,7 +193,7 @@ private:
     int GetSelectedLagStyle() const;
     // what the controls show, applied or not
     settings_code::Values GetShareValues() const;
-    // into the controls only, so the dialog's Cancel still undoes it
+    // Stage changes until Apply or OK so Cancel can discard them.
     void SetShareValues(const settings_code::Decoded& decoded);
     void SetPreviewMove(PreviewMove move);
     void UpdateControlStates();

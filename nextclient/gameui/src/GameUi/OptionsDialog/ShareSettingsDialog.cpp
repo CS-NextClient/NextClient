@@ -4,24 +4,29 @@
 #include <string>
 #include <utility>
 
+#include <tier2/tier2.h>
 #include <vgui/IInput.h>
 #include <vgui/IInputInternal.h>
+#include <vgui/ILocalize.h>
 #include <vgui/ISystem.h>
 #include <vgui_controls/Button.h>
 #include <vgui_controls/CheckButton.h>
 #include <vgui_controls/Label.h>
 #include <vgui_controls/TextEntry.h>
 
+#include "GameUi/BasePanel.h"
+
 using namespace vgui2;
 
 namespace
 {
-    constexpr int kWide = 420;
+    constexpr int kWide = 560;
     constexpr int kTall = 330;
     constexpr int kLeft = 12;
     constexpr int kTop = 34;
     constexpr int kRowTall = 24;
     constexpr int kButtonWide = 120;
+    constexpr int kRowsPerColumn = (settings_code::kSectionCount + 1) / 2;
 
     constexpr const char* kSectionCaptions[] = {
         "#GameUI_GameTabCrosshair",
@@ -29,6 +34,8 @@ namespace
         "#GameUI_GameTabModel",
         "#GameUI_GameTabInertia",
         "#GameUI_GameTabCamera",
+        "#GameUI_ShareSettingsRadar",
+        "#GameUI_GameTabHud",
     };
 
     static_assert(std::size(kSectionCaptions) == settings_code::kSectionCount);
@@ -71,8 +78,8 @@ CShareSettingsDialog::CShareSettingsDialog(Panel* parent, std::function<settings
 
 void CShareSettingsDialog::Activate()
 {
-    MoveToCenterOfScreen();
     BaseClass::Activate();
+    BasePanel()->PositionOptionsSubDialog(*this);
 
     ShowOwnCode();
 
@@ -116,17 +123,16 @@ void CShareSettingsDialog::PerformLayout()
     code_field_->SetBounds(kLeft, y, content_wide, kRowTall);
     y += kRowTall + 4;
 
-    // two columns: three checks on the left, two on the right
     int column_wide = content_wide / 2;
 
     for (int i = 0; i < settings_code::kSectionCount; i++)
     {
-        int column = i / 3;
-        int row = i % 3;
+        int column = i / kRowsPerColumn;
+        int row = i % kRowsPerColumn;
         section_checks_[i]->SetBounds(kLeft + column * column_wide, y + row * kRowTall, column_wide, kRowTall);
     }
 
-    y += 3 * kRowTall + 4;
+    y += kRowsPerColumn * kRowTall + 4;
 
     status_->SetBounds(kLeft, y, content_wide, kRowTall);
 
@@ -240,5 +246,8 @@ void CShareSettingsDialog::ApplyCode()
     write_page_(*decoded);
     ShowOwnCode();
 
-    status_->SetText("#GameUI_ShareSettingsApplied");
+    wchar_t message[256];
+    wchar_t* ok_caption = g_pVGuiLocalize->Find("#PropertyDialog_OK");
+    g_pVGuiLocalize->ConstructString(message, sizeof(message), g_pVGuiLocalize->Find("#GameUI_ShareSettingsApplied"), 1, ok_caption);
+    status_->SetText(message);
 }

@@ -1,6 +1,9 @@
 #include "OptionsDialog.h"
 
+#include <algorithm>
 #include <utility>
+
+#include <vgui/IInputInternal.h>
 #include <GameUi.h>
 #include <nitro_utils/config/FileConfigProvider.h>
 
@@ -30,11 +33,17 @@
 
 #undef PostMessage
 
+namespace
+{
+    constexpr int kOptionsDimAlpha = 96;
+} // namespace
+
 COptionsDialog::COptionsDialog(vgui2::Panel* parent) :
     PropertyDialog(parent, "OptionsDialog")
 {
     SetBounds(0, 0, 599, 466);
     SetSizeable(false);
+    SetPostChildPaintEnabled(true);
     SetTitle("#GameUI_Options", true);
 
     m_pOptionsSubMultiplayer = NULL;
@@ -142,6 +151,41 @@ void COptionsDialog::OpenCrosshairSettings()
 
     if (m_pOptionsSubGame)
         m_pOptionsSubGame->ShowCrosshairTab();
+}
+
+void COptionsDialog::PositionSubDialog(vgui2::Panel& dialog)
+{
+    int x, y, wide, tall;
+    GetBounds(x, y, wide, tall);
+
+    int left, top, workspace_wide, workspace_tall;
+    vgui2::surface()->GetWorkspaceBounds(left, top, workspace_wide, workspace_tall);
+
+    int dialog_wide, dialog_tall;
+    dialog.GetSize(dialog_wide, dialog_tall);
+    int target_x = x + (wide - dialog_wide) / 2;
+    int target_y = y + (tall - dialog_tall) / 2;
+
+    dialog.SetPos(
+        std::clamp(target_x, left, left + std::max(0, workspace_wide - dialog_wide)),
+        std::clamp(target_y, top, top + std::max(0, workspace_tall - dialog_tall))
+    );
+    active_subdialog_ = &dialog;
+}
+
+void COptionsDialog::PostChildPaint()
+{
+    BaseClass::PostChildPaint();
+
+    // A closing popup can stay visible during its fade after releasing modal input.
+    vgui2::Panel* dialog = active_subdialog_.Get();
+    if (!dialog || !dialog->IsVisible() || vgui2::input()->GetAppModalSurface() != dialog->GetVPanel() || GameUI().IsInLevel())
+    {
+        return;
+    }
+
+    vgui2::surface()->DrawSetColor(0, 0, 0, kOptionsDimAlpha);
+    vgui2::surface()->DrawFilledRect(0, 0, GetWide(), GetTall());
 }
 
 void COptionsDialog::OnClose(void)
