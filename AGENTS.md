@@ -132,6 +132,15 @@ Repeat the audit after edits. A changed file or rule invalidates the correspondi
 
 **Commits.** Write a short, single-line subject beginning with a lowercase letter. Check the original request and any task report for a GitHub issue before committing. When the commit implements an issue from this repository, append `(#<number>)` to the subject.
 
+## GitHub release notes
+
+- Check recent releases and compare the relevant tags with the intended release revision. Write for players and AMX Mod X plugin authors. Describe visible changes, requirements and fixes. Omit internal protocols, capability negotiation and implementation details.
+- Keep the established title, installation warning and installation link. Use `## EN` followed by `## RU`. In each language, use numbered lists under `### Features and changes` and `### Fixes` or `### Функции и изменения` and `### Исправления`.
+- For a stable release following previews, start each list with changes since the last preview, without a separate label. Continue numbering under `**From <stable> to <preview>**` or `**От <stable> до <preview>**` for earlier changes. Use the actual comparison tags and list each change once.
+- Write each language naturally. In Russian, avoid starting follow-up sentences with «Он» when describing software. Name the feature or combine the sentences. For additions to the cvar sandbox, simply list the new cvars.
+- Link to practical guides in the reader's language. For server APIs, use [NextClientServerApi](https://github.com/CS-NextClient/NextClientServerApi) guides or documented Pawn functions in `next_client_api.inc`. Pin line links to a commit. Avoid links to wire formats and internal architecture.
+- Proofread both versions independently, then check that the items, conditions, numbers, commands, contributor credits and issue or PR references match. Verify link destinations and the saved draft on GitHub.
+
 ## Traps
 
 - Line endings are mixed across the tree. Preserve whatever a file already uses; never normalize a whole
