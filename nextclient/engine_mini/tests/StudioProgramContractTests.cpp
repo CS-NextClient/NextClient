@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "graphics/render/shader_manager.h"
 #include "graphics/render/material/StudioProgramContract.h"
@@ -41,6 +43,21 @@ namespace
         throw std::runtime_error(std::string("missing semantic parameter: ") + name);
     }
 } // namespace
+
+TEST(StudioProgramContractTest, ListsOnlyMaterialPrograms)
+{
+    const std::vector<std::string> programs = render::Shaders_ListPrograms();
+
+    for (const char* name : {"studio", "weapon_finish"})
+    {
+        EXPECT_NE(std::ranges::find(programs, name), programs.end()) << name;
+    }
+
+    for (const char* name : {"preview_outline", "preview_pick", "test_quad"})
+    {
+        EXPECT_EQ(std::ranges::find(programs, name), programs.end()) << name;
+    }
+}
 
 TEST(StudioProgramContractTest, AcceptsThirdProgramWithSharedSemantics)
 {

@@ -28,8 +28,8 @@ namespace render
     namespace
     {
         constexpr const char* kEmbeddedRoot = "assets/shaders/";
-        constexpr std::string_view kVertexSuffix = ".vert";
-        constexpr std::string_view kFragmentSuffix = ".frag";
+        constexpr std::string_view kManifestSuffix = ".json";
+
         bool LoadSourceInternal(const char* name, std::string& out)
         {
             cmrc::embedded_filesystem fs = cmrc::engine_mini_rc::get_filesystem();
@@ -227,14 +227,15 @@ namespace render
                 {
                     const std::string& filename = file.filename();
 
-                    if (!file.is_file() || !filename.ends_with(kVertexSuffix))
+                    if (!file.is_file() || !filename.ends_with(kManifestSuffix))
                     {
                         continue;
                     }
 
-                    std::string name = filename.substr(0, filename.size() - kVertexSuffix.size());
+                    std::string name = filename.substr(0, filename.size() - kManifestSuffix.size());
+                    std::string prefix = root + "/" + name;
 
-                    if (fs.is_file(root + "/" + name + std::string(kFragmentSuffix)))
+                    if (fs.is_file(prefix + ".vert") && fs.is_file(prefix + ".frag"))
                     {
                         names.push_back(std::move(name));
                     }

@@ -28,9 +28,8 @@ namespace render
     // compile.
     void Shaders_WarmUp(const ProgramDesc* descs, int count);
 
-    // Names that have both a <name>.vert and a <name>.frag among the sources the module
-    // ships. What a material may name as its program is any of these, so this is the set
-    // a start-up build has to cover.
+    // Material candidates require an embedded manifest and both shader stages.
+    // The material catalog validates each manifest before use.
     std::vector<std::string> Shaders_ListPrograms();
 
     // Changes whenever a device reset invalidates cached program pointers.
