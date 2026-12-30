@@ -2,6 +2,8 @@
 
 [Russian version](radar-control.ru.md) | [Documentation](README.md) | [Testing with AMX Mod X](testing/radar-control.md)
 
+The [AMX Mod X plugin guide](https://github.com/CS-NextClient/NextClientServerApi/blob/main/docs/radar.md) describes the `ncl_radar_*` functions in `next_client_api.inc` and includes Pawn examples. The NextClientServerApi module builds and sends the `ncl_radar_v1` messages.
+
 The server controls map span, player and name visibility, player colors, sites, sprites, signal and cover per recipient. The advanced radar (`hud_radar_mode 1`) applies these changes without modifying saved settings. Signal loss, covers and individual marker or name visibility rules activate it even when the classic radar is selected. HUD visibility rules still apply.
 
 ## Radar support

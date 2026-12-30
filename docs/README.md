@@ -35,6 +35,7 @@ These guides cover building, configuration, and diagnostics. The [developer pane
 | Generate material images or Studio test scenes | [Material images](tools/material-masks.md) and [Studio content](tools/studio-content.md) |
 | Compare reference and candidate captures | [Image comparison](tools/image-comparison.md) |
 | Apply materials from a server plugin | [Server material workflow](weapon-materials-server-guide.md) |
+| Control the radar from an AMX Mod X plugin | [NextClientServerApi functions and Pawn examples](https://github.com/CS-NextClient/NextClientServerApi/blob/main/docs/radar.md) |
 | Change and verify engine integration | [Using NitroApi](nitro-api.md) |
 | Maintain engine declarations and regenerate headers | [GoldSrc ABI maintenance](goldsrc-abi.md) |
 | Investigate antivirus detections in a release | [False positive reporting](reporting-av-false-positives.md) |

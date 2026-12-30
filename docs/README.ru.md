@@ -35,6 +35,7 @@
 | Сгенерировать изображения материалов или сцены Studio | [Изображения материалов](tools/material-masks.ru.md) и [ресурсы Studio](tools/studio-content.ru.md) |
 | Сравнить эталонный и проверяемый снимки | [Сравнение изображений](tools/image-comparison.ru.md) |
 | Назначить материалы из серверного плагина | [Работа с серверными материалами](weapon-materials-server-guide.ru.md) |
+| Управлять радаром из плагина AMX Mod X | [Функции NextClientServerApi и примеры на Pawn](https://github.com/CS-NextClient/NextClientServerApi/blob/main/docs/radar.ru.md) |
 | Изменить и проверить интеграцию движка | [Использование NitroApi](nitro-api.ru.md) |
 | Сопровождать объявления движка и генерировать заголовки | [Сопровождение ABI GoldSrc](goldsrc-abi.ru.md) |
 | Исследовать срабатывания антивируса на релиз | [Сообщение о ложном срабатывании](reporting-av-false-positives.md) (EN) |

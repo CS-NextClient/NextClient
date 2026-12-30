@@ -50,6 +50,7 @@ If you publish a build of your client based on NextClient, use a distinct name f
 
  - Cvars sandbox, the ability to change cvars for a client (from a limited list) while a client is on the server
  - Killfeed customization
+ - Radar controls for AMX Mod X with Pawn examples
  - Sprite API, control of sprites on the screen
  - Extended FOV message
  - Support for viewmodel effects
