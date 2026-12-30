@@ -17,12 +17,10 @@ namespace
     {
         int handle{};
         bool fetching = true;
-        std::vector<uint64_t> lookups;
         std::vector<uint64_t> requests;
 
-        int GetMediumFriendAvatar(CSteamID user)
+        int GetMediumFriendAvatar(CSteamID) const
         {
-            lookups.push_back(user.ConvertToUint64());
             return handle;
         }
 
@@ -89,7 +87,6 @@ TEST_F(AvatarRequestsTest, SkipsVacantSlotsBotsInvalidInstancesAndNonPlayers)
 
     Update(0s);
 
-    EXPECT_TRUE(friends.lookups.empty());
     EXPECT_TRUE(friends.requests.empty());
 }
 
@@ -154,17 +151,46 @@ TEST_F(AvatarRequestsTest, NewConnectionDropsTheSteamRetryDelay)
     EXPECT_EQ(friends.requests, std::vector<uint64_t>{PlayerId(7)});
 }
 
-TEST_F(AvatarRequestsTest, LeavesCachedAndLoadingAvatarsAlone)
+TEST_F(AvatarRequestsTest, RequestsProfileEvenWhenSteamHasCachedAPlaceholder)
 {
     players[0] = Player(PlayerId(42));
-    friends.handle = -1;
+    friends.handle = 2;
     Update(0s);
 
-    friends.handle = 23;
     avatars.PlayersChanged();
     Update(1s);
 
-    EXPECT_TRUE(friends.requests.empty());
+    EXPECT_EQ(friends.requests, std::vector<uint64_t>{PlayerId(42)});
+}
+
+TEST_F(AvatarRequestsTest, RetriesPendingProfileWhileSteamReturnsAPlaceholder)
+{
+    players[0] = Player(PlayerId(42));
+    Update(0s);
+
+    friends.handle = 2;
+    Update(29s);
+    EXPECT_EQ(friends.requests.size(), 1u);
+
+    friends.fetching = false;
+    Update(30s);
+    Update(60s);
+    EXPECT_EQ(friends.requests, (std::vector<uint64_t>{PlayerId(42), PlayerId(42)}));
+}
+
+TEST_F(AvatarRequestsTest, RetriesInterruptedRequestAfterSteamReconnects)
+{
+    players[0] = Player(PlayerId(42));
+    Update(0s);
+    Update(1s, false);
+
+    available = false;
+    Update(2s);
+    EXPECT_EQ(friends.requests.size(), 1u);
+
+    available = true;
+    Update(3s);
+    EXPECT_EQ(friends.requests.size(), 2u);
 }
 
 TEST_F(AvatarRequestsTest, LimitsBySteamIdAcrossSlotChangesAndHiddenFrames)
@@ -183,10 +209,11 @@ TEST_F(AvatarRequestsTest, LimitsBySteamIdAcrossSlotChangesAndHiddenFrames)
     Update(30s);
     EXPECT_EQ(friends.requests, (std::vector<uint64_t>{PlayerId(1), PlayerId(2), PlayerId(1)}));
 
-    friends.handle = 55;
+    friends.fetching = false;
     Update(31s);
     Update(60s);
-    EXPECT_EQ(friends.requests.size(), 3u);
+    Update(90s);
+    EXPECT_EQ(friends.requests.size(), 5u);
 }
 
 TEST_F(AvatarRequestsTest, DoesNotPollAnAlreadyKnownProfileWithoutAnAvatar)
@@ -247,7 +274,6 @@ TEST_F(AvatarRequestsTest, RechecksKnownProfileOnReturnAfterAnEarlyDeparture)
         SCOPED_TRACE(visible);
         avatars.Reset();
         friends.fetching = false;
-        friends.lookups.clear();
         friends.requests.clear();
 
         players[0] = Player(PlayerId(7));
@@ -256,14 +282,13 @@ TEST_F(AvatarRequestsTest, RechecksKnownProfileOnReturnAfterAnEarlyDeparture)
         players[0] = goldsrc::player_info_t{};
         avatars.PlayersChanged();
         Update(1s, visible);
-        EXPECT_EQ(friends.lookups.size(), 1u);
+        EXPECT_EQ(friends.requests.size(), 1u);
 
         friends.fetching = true;
         players[0] = Player(PlayerId(7));
         avatars.PlayersChanged();
         Update(32s);
 
-        EXPECT_EQ(friends.lookups.size(), 2u);
         EXPECT_EQ(friends.requests.size(), 2u);
     }
 }

@@ -34,6 +34,7 @@ namespace hud
         auto* friends = get_friends();
         if (!friends)
         {
+            requests_.clear();
             friends_retry_at_ = now + std::chrono::seconds(1);
             return;
         }
@@ -52,12 +53,7 @@ namespace hud
             auto entry = requests_.find(player.m_nSteamID);
             if (entry == requests_.end())
             {
-                if (friends->GetMediumFriendAvatar(user) != 0)
-                {
-                    continue;
-                }
-
-                // Steam returns false for a known profile, including a player with no avatar.
+                // Steam can return a valid image handle for the question mark while the profile is still unknown.
                 bool fetching = friends->RequestUserInformation(user, false);
                 Request request = {now + std::chrono::seconds(30), fetching};
                 entry = requests_.emplace(player.m_nSteamID, request).first;

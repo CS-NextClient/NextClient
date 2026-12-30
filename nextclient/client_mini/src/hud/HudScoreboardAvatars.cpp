@@ -22,7 +22,7 @@ HudScoreboardAvatars::~HudScoreboardAvatars()
 
 void HudScoreboardAvatars::Init()
 {
-    show_avatars_ = cl_enginefunc()->pfnGetCvarPointer("cl_scoreboard_showavatars");
+    show_avatars_ = cl_enginefunc()->pfnGetCvarPointer("scoreboard_showavatars");
 }
 
 void HudScoreboardAvatars::InitHUDData()
@@ -39,5 +39,8 @@ void HudScoreboardAvatars::Update(hud::ScoreboardVisibility& scoreboard)
     int count = std::clamp(client.maxclients, 0, static_cast<int>(std::size(client.players)));
     auto players = std::span(client.players).first(static_cast<size_t>(count));
 
-    requests_.Update(visible, players, std::chrono::steady_clock::now(), SteamFriends);
+    requests_.Update(visible, players, std::chrono::steady_clock::now(), [] {
+        ISteamUser* user = SteamUser();
+        return user && user->BLoggedOn() ? SteamFriends() : nullptr;
+    });
 }
