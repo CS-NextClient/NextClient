@@ -1,5 +1,6 @@
 #include "VideoSettings.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -9,8 +10,7 @@ namespace video_options
 {
     SaveResult VideoSettings::SaveChanges(nitro_utils::FileConfigProvider& config, VideoSettings selected, bool sliders_modified)
     {
-        bool borderless = selected.screen_mode == video_settings::ScreenMode::Borderless;
-        if (!borderless && selected.vid_level != 0)
+        if (selected.vid_level != 0)
         {
             selected.msaa_samples = msaa_samples;
         }
@@ -18,11 +18,6 @@ namespace video_options
         std::vector<nitro_utils::FileConfigProvider::ValueChange> values;
         if (selected.screen_mode != screen_mode)
         {
-            if (borderless)
-            {
-                values.emplace_back(video_settings::kBorderlessVideoLevelKey, std::to_string(selected.vid_level));
-            }
-
             values.emplace_back(video_settings::kScreenModeKey, std::to_string(static_cast<int>(selected.screen_mode)));
         }
 
@@ -42,9 +37,16 @@ namespace video_options
         }
 
         bool restart = selected != *this || sliders_modified;
-        if (restart && config.GetValueInt(video_settings::kPendingVideoLevelKey, -1) >= 0)
+        if (restart)
         {
-            values.emplace_back(video_settings::kPendingVideoLevelKey, std::nullopt);
+            // A failed startup migration must not override the new detail level on restart.
+            for (const char* key : {video_settings::kLegacyBorderlessLevelKey, video_settings::kLegacyWindowedLevelKey})
+            {
+                if (config.GetValueInt(key, -1) >= 0)
+                {
+                    values.emplace_back(key, std::nullopt);
+                }
+            }
         }
 
         if (!config.SaveValues("", values))

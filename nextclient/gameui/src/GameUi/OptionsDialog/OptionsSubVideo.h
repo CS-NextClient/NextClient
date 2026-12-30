@@ -81,7 +81,6 @@ public:
     virtual void OnResetData();
     virtual void OnApplyChanges();
     virtual void OnCommand(const char *command);
-    void OnPageShow() override;
     bool SavePendingSettings();
 
 private:

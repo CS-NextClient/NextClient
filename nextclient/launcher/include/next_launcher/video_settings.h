@@ -2,14 +2,20 @@
 
 #include <icommandline.h>
 
+class IRegistry;
+
+namespace nitro_utils
+{
+    class FileConfigProvider;
+}
+
 namespace video_settings
 {
     inline constexpr char kMsaaSamplesKey[] = "msaa_samples";
     inline constexpr int kDefaultMsaaSamples = -1;
     inline constexpr char kScreenModeKey[] = "screen_mode";
-    inline constexpr char kBorderlessVideoLevelKey[] = "borderless_saved_vid_level";
-    // An early video failure can end a launch before GoldSrc can execute _set_vid_level.
-    inline constexpr char kPendingVideoLevelKey[] = "pending_windowed_vid_level";
+    inline constexpr char kLegacyBorderlessLevelKey[] = "borderless_saved_vid_level";
+    inline constexpr char kLegacyWindowedLevelKey[] = "pending_windowed_vid_level";
 
     enum class ScreenMode
     {
@@ -39,6 +45,13 @@ namespace video_settings
         return stored;
     }
 
+    constexpr bool UsesWindowedMode(ScreenMode mode)
+    {
+        return mode == ScreenMode::Windowed || mode == ScreenMode::Borderless;
+    }
+
+    bool RestoreLegacyVideoLevel(nitro_utils::FileConfigProvider& config, IRegistry& registry, ScreenMode mode);
+
     constexpr int NormalizeMsaaMode(int samples)
     {
         return samples == 0 || samples == 4 ? samples : kDefaultMsaaSamples;
@@ -61,17 +74,15 @@ namespace video_settings
                 session.RemoveParm(flag);
             }
 
-            session.AppendParm(mode == ScreenMode::Windowed ? "-windowed" : "-fullscreen", nullptr);
+            session.AppendParm(UsesWindowedMode(mode) ? "-windowed" : "-fullscreen", nullptr);
             if (mode == ScreenMode::Borderless)
             {
-                // GoldSrc uses the desktop mode when it can scale its offscreen framebuffer.
-                session.RemoveParm("-nofbo");
-                session.RemoveParm("-freq");
+                session.AppendParm("-noborder", nullptr);
                 session.AppendParm("-noontop", nullptr);
             }
         }
 
-        if (stretch_aspect || mode == ScreenMode::Borderless)
+        if (stretch_aspect)
         {
             session.AppendParm("-stretchaspect", nullptr);
         }

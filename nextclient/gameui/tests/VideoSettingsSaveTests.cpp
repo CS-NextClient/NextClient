@@ -126,7 +126,7 @@ TEST_F(VideoSettingsSaveTest, RetryingAnEnabledMsaaSelectionSavesItAndRequestsRe
     EXPECT_EQ(config.GetValueInt("msaa_samples", -99), 4);
 }
 
-TEST_F(VideoSettingsSaveTest, BorderlessAllowsMsaaWithLowDetailSavedForWindowedMode)
+TEST_F(VideoSettingsSaveTest, BorderlessKeepsTheSameMsaaPreferenceAsWindowedWithLowDetail)
 {
     std::ofstream(file) << "screen_mode 2\nmsaa_samples -1\n";
     nitro_utils::FileConfigProvider config(file.string());
@@ -139,8 +139,34 @@ TEST_F(VideoSettingsSaveTest, BorderlessAllowsMsaaWithLowDetailSavedForWindowedM
 
     ASSERT_EQ(saved.SaveChanges(config, selected, false), video_options::SaveResult::RestartRequired);
     config.ReloadFromFile();
-    EXPECT_EQ(config.GetValueInt("msaa_samples", -99), 4);
+    EXPECT_EQ(config.GetValueInt("msaa_samples", -99), -1);
+    EXPECT_EQ(config.GetValueInt("borderless_saved_vid_level", -1), -1);
+    EXPECT_EQ(saved.vid_level, 1);
+}
+
+TEST_F(VideoSettingsSaveTest, DetailChangeAfterFailedMigrationRequiresClearingBothLegacyLevels)
+{
+    std::ofstream(file) << "screen_mode 1\nborderless_saved_vid_level 1\npending_windowed_vid_level 1\n";
+    nitro_utils::FileConfigProvider config(file.string());
+    video_options::VideoSettings saved;
+    saved.screen_mode = video_settings::ScreenMode::Borderless;
+    saved.vid_level = 1;
+    video_options::VideoSettings selected = saved;
+    selected.vid_level = 0;
+
+    std::filesystem::permissions(file, std::filesystem::perms::owner_read, std::filesystem::perm_options::replace);
+    EXPECT_EQ(saved.SaveChanges(config, selected, false), video_options::SaveResult::Failed);
+    EXPECT_EQ(saved.vid_level, 1);
     EXPECT_EQ(config.GetValueInt("borderless_saved_vid_level", -1), 1);
+    EXPECT_EQ(config.GetValueInt("pending_windowed_vid_level", -1), 1);
+
+    std::filesystem::permissions(file, std::filesystem::perms::owner_write, std::filesystem::perm_options::add);
+    ASSERT_EQ(saved.SaveChanges(config, selected, false), video_options::SaveResult::RestartRequired);
+    config.ReloadFromFile();
+    EXPECT_EQ(saved.vid_level, 0);
+    EXPECT_EQ(config.GetValueInt("borderless_saved_vid_level", -1), -1);
+    EXPECT_EQ(config.GetValueInt("pending_windowed_vid_level", -1), -1);
+    EXPECT_EQ(config.GetValueInt("screen_mode", -1), 1);
 }
 
 TEST_F(VideoSettingsSaveTest, UpdatesEffectiveRootKeysAndKeepsNamedSections)

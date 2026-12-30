@@ -98,7 +98,7 @@ TEST(VideoSettingsTest, MissingOrInvalidModeUsesTheCurrentEngineMode)
     }
 }
 
-TEST(VideoSettingsTest, BorderlessUsesDesktopAndStretchesTheSelectedRenderResolution)
+TEST(VideoSettingsTest, BorderlessUsesWindowedModeAndKeepsTheSelectedResolution)
 {
     const char* args = "cstrike.exe -sw -startwindowed -windowed -window -noborder -nofbo -freq 75 -w 1024 -h 768 -fulldump";
     CCommandLine source;
@@ -107,14 +107,16 @@ TEST(VideoSettingsTest, BorderlessUsesDesktopAndStretchesTheSelectedRenderResolu
 
     video_settings::PrepareEngineCommandLine(session, source, 0, video_settings::ScreenMode::Borderless);
 
-    EXPECT_NE(session.CheckParm("-fullscreen"), nullptr);
-    EXPECT_NE(session.CheckParm("-stretchaspect"), nullptr);
+    EXPECT_NE(session.CheckParm("-windowed"), nullptr);
+    EXPECT_NE(session.CheckParm("-noborder"), nullptr);
+    EXPECT_NE(session.CheckParm("-nofbo"), nullptr);
     EXPECT_NE(session.CheckParm("-w 1024 -h 768"), nullptr);
     EXPECT_NE(session.CheckParm("-fulldump"), nullptr);
     EXPECT_NE(session.CheckParm("-nomsaa"), nullptr);
-    for (const char* flag : {"-sw", "-startwindowed", "-window", "-noborder", "-nofbo", "-freq", "75"})
+    EXPECT_EQ(session.FindParameterValue("-freq"), "75");
+    for (const char* flag : {"-sw", "-startwindowed", "-window", "-fullscreen", "-stretchaspect"})
     {
-        EXPECT_EQ(session.CheckParm(flag), nullptr) << flag;
+        EXPECT_FALSE(session.FindParameterValue(flag).has_value()) << flag;
     }
     EXPECT_STREQ(source.GetCmdLine(), args);
 }
@@ -189,20 +191,17 @@ TEST(VideoSettingsTest, RelaunchSeparatesSavedStretchFromExternalParameters)
 
 TEST(VideoSettingsTest, BorderlessRemovesConflictingOptionsSeparatedByTabs)
 {
-    const char* args = "cstrike.exe\t-windowed\t-w 800 -h 600\t-freq\t75\t-fulldump\t-nofbo";
+    const char* args = "cstrike.exe\t-windowed\t-fullscreen\t-w 800 -h 600\t-fulldump\t-noborder";
     CCommandLine source;
     CCommandLine session;
 
     source.CreateCmdLine(args);
     video_settings::PrepareEngineCommandLine(session, source, -1, video_settings::ScreenMode::Borderless);
 
-    EXPECT_EQ(session.CheckParm("-windowed"), nullptr);
-    EXPECT_EQ(session.CheckParm("-freq"), nullptr);
-    EXPECT_EQ(session.CheckParm("75"), nullptr);
-    EXPECT_EQ(session.CheckParm("-nofbo"), nullptr);
+    EXPECT_EQ(session.CheckParm("-fullscreen"), nullptr);
     EXPECT_NE(session.CheckParm("-w 800 -h 600"), nullptr);
     EXPECT_NE(session.CheckParm("-fulldump"), nullptr);
-    EXPECT_NE(session.CheckParm("-fullscreen"), nullptr);
+    EXPECT_STREQ(session.GetCmdLine(), "cstrike.exe\t-w 800 -h 600\t-fulldump -windowed -noborder -noontop");
     EXPECT_STREQ(source.GetCmdLine(), args);
 }
 
@@ -216,7 +215,8 @@ TEST(VideoSettingsTest, BorderlessKeepsSwitchNamesInsideQuotedArguments)
     video_settings::PrepareEngineCommandLine(session, source, -1, video_settings::ScreenMode::Borderless);
 
     EXPECT_STREQ(
-        session.GetCmdLine(), "cstrike.exe +name \"Team -windowed Player\t-nofbo Squad\"\t-w 800 -fullscreen -noontop -stretchaspect"
+        session.GetCmdLine(),
+        "cstrike.exe +name \"Team -windowed Player\t-nofbo Squad\"\t-w 800 -windowed -noborder -noontop"
     );
     EXPECT_STREQ(source.GetCmdLine(), args);
 }

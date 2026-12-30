@@ -5,7 +5,6 @@
 
 ClientLauncher::EngineSession::EngineSession(nitro_utils::FileConfigProvider& config, const ICommandLine& source, CSysModule* steam_proxy) :
     get_steam_apps_(reinterpret_cast<decltype(&SteamApps)>(Sys_GetProcAddress(steam_proxy, "SteamApps"))),
-    recovery(config),
     msaa_samples(
         video_settings::NormalizeMsaaMode(config.GetValueInt(video_settings::kMsaaSamplesKey, video_settings::kDefaultMsaaSamples))
     ),
@@ -21,8 +20,7 @@ ClientLauncher::EngineSession::EngineSession(nitro_utils::FileConfigProvider& co
 
 bool ClientLauncher::EngineSession::IsReadyToConnect(nitroapi::IEngine& engine) const
 {
-    return engine.GetQuitting() == nitroapi::IEngine::QUIT_NOTQUITTING && !video_failure_result &&
-           recovery.IsStartupVideoReady(screen_mode, restore_windowed_video_level);
+    return engine.GetQuitting() == nitroapi::IEngine::QUIT_NOTQUITTING;
 }
 
 std::string ClientLauncher::EngineSession::LoadMessage(const next_launcher::LauncherMessage& message) const

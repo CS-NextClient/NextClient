@@ -9,8 +9,6 @@
 #include "KeyToggleCheckButton.h"
 
 #include <utility>
-#include <SDL_video.h>
-#include <vgui_controls/MenuItem.h>
 #include <vgui_controls/Tooltip.h>
 #include <vgui_controls/CheckButton.h>
 #include <vgui_controls/ComboBox.h>
@@ -25,16 +23,6 @@
 #include <tier0/memdbgon.h>
 
 #pragma warning(disable: 4101)
-
-namespace
-{
-    bool CheckBorderlessScalingSupport()
-    {
-        return (SDL_GL_ExtensionSupported("GL_ARB_texture_rectangle") || SDL_GL_ExtensionSupported("GL_NV_texture_rectangle")) &&
-               SDL_GL_GetProcAddress("glGenFramebuffersEXT") && SDL_GL_GetProcAddress("glBindFramebufferEXT") &&
-               SDL_GL_GetProcAddress("glBlitFramebufferEXT");
-    }
-} // namespace
 
 inline bool IsWideScreen ( int width, int height )
 {
@@ -154,46 +142,19 @@ COptionsSubVideo::COptionsSubVideo(vgui2::Panel* parent, std::shared_ptr<nitro_u
     }
 }
 
-void COptionsSubVideo::OnPageShow()
-{
-    BaseClass::OnPageShow();
-    int item = m_pDisplayMode->GetItemIDFromRow(static_cast<int>(video_settings::ScreenMode::Borderless));
-    m_pDisplayMode->SetItemEnabled(item, CheckBorderlessScalingSupport());
-}
-
 void COptionsSubVideo::ReadDisplayModeControls()
 {
-    if (m_CurrentSettings.screen_mode != video_settings::ScreenMode::Borderless)
-    {
-        m_CurrentSettings.stretch_aspect = m_pStretchAspect->IsSelected();
-        m_CurrentSettings.vid_level = m_pLowVideoDetail->IsSelected();
-    }
-
+    m_CurrentSettings.stretch_aspect = m_pStretchAspect->IsSelected();
+    m_CurrentSettings.vid_level = m_pLowVideoDetail->IsSelected();
     int row = m_pDisplayMode->GetRowByItemId(m_pDisplayMode->GetActiveItem());
-    video_settings::ScreenMode mode = static_cast<video_settings::ScreenMode>(row);
-    if (m_CurrentSettings.screen_mode != mode)
-    {
-        m_CurrentSettings.screen_mode = mode;
-        ResetDisplayModeControls();
-    }
+    m_CurrentSettings.screen_mode = static_cast<video_settings::ScreenMode>(row);
 }
 
 void COptionsSubVideo::ResetDisplayModeControls()
 {
-    int item_id = m_pDisplayMode->GetItemIDFromRow(static_cast<int>(m_CurrentSettings.screen_mode));
-    vgui2::MenuItem* item = m_pDisplayMode->GetMenu()->GetMenuItem(item_id);
-    bool enabled = item->IsEnabled();
-
-    // VGUI updates the caption even when a disabled item rejects silent activation.
-    item->SetEnabled(true);
-    m_pDisplayMode->SilentActivateItem(item_id);
-    item->SetEnabled(enabled);
-
-    bool borderless = m_CurrentSettings.screen_mode == video_settings::ScreenMode::Borderless;
-    m_pStretchAspect->SilentSetSelected(borderless || m_CurrentSettings.stretch_aspect != 0);
-    m_pStretchAspect->SetEnabled(!borderless);
-    m_pLowVideoDetail->SilentSetSelected(!borderless && m_CurrentSettings.vid_level != 0);
-    m_pLowVideoDetail->SetEnabled(!borderless);
+    m_pDisplayMode->SilentActivateItemByRow(static_cast<int>(m_CurrentSettings.screen_mode));
+    m_pStretchAspect->SilentSetSelected(m_CurrentSettings.stretch_aspect != 0);
+    m_pLowVideoDetail->SilentSetSelected(m_CurrentSettings.vid_level != 0);
     UpdateMsaaAvailability();
 }
 
@@ -411,11 +372,6 @@ void COptionsSubVideo::GetVidSettings()
     g_pGameUIFuncs->GetCurrentRenderer(p->renderer, sizeof(p->renderer), &windowed, &p->hdmodels, &p->addons_folder, &p->vid_level);
     int stored_mode = m_pUserConfig->GetValueInt(video_settings::kScreenModeKey, static_cast<int>(video_settings::ScreenMode::Automatic));
     p->screen_mode = video_settings::ResolveScreenMode(video_settings::ReadScreenMode(stored_mode), windowed != 0);
-    if (p->screen_mode == video_settings::ScreenMode::Borderless)
-    {
-        p->vid_level = m_pUserConfig->GetValueInt(video_settings::kBorderlessVideoLevelKey, p->vid_level);
-    }
-
     p->disable_multitexture = m_pUserConfig->GetValueInt("disable_multitexture", 0);
     p->stretch_aspect = m_pUserConfig->GetValueInt("stretch_aspect", 0);
     p->msaa_samples =
@@ -509,14 +465,14 @@ void COptionsSubVideo::ApplyVidSettings()
     engine->pfnClientCmd( szCmd );
 
     // Set renderer
-    sprintf(szCmd, "_setrenderer %s %s\n", p->renderer, p->screen_mode == video_settings::ScreenMode::Windowed ? "windowed" : "fullscreen");
+    const char* mode = video_settings::UsesWindowedMode(p->screen_mode) ? "windowed" : "fullscreen";
+    sprintf(szCmd, "_setrenderer %s %s\n", p->renderer, mode);
     engine->pfnClientCmd(szCmd);
     sprintf( szCmd, "_sethdmodels %d\n", p->hdmodels );
     engine->pfnClientCmd(szCmd);
     sprintf( szCmd, "_setaddons_folder %d\n", p->addons_folder );
     engine->pfnClientCmd(szCmd);
-    bool borderless = p->screen_mode == video_settings::ScreenMode::Borderless;
-    sprintf(szCmd, "_set_vid_level %d\n", borderless ? 0 : p->vid_level);
+    sprintf(szCmd, "_set_vid_level %d\n", p->vid_level);
     engine->pfnClientCmd(szCmd);
 
     // Force restart of entire engine

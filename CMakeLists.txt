@@ -180,6 +180,10 @@ endif ()
 # custom build target
 if (NOT NEXTCLIENT_BUILD_TESTS)
     add_custom_target(BUILD_ALL ALL)
+    if (WIN32)
+        include(cmake/NextClientSDL2.cmake)
+        add_dependencies(BUILD_ALL nextclient-sdl2)
+    endif ()
 
     add_dependencies(BUILD_ALL
             next_launcher

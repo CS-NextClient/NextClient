@@ -46,7 +46,6 @@ namespace video_options
             menu->SilentActivateItem(item);
             if (arrow && GetActiveItem() != item)
             {
-                // Only the middle (borderless) mode can be disabled.
                 menu->OnKeyCodeTyped(code);
                 menu->SilentActivateItem(menu->GetCurrentlyHighlightedItem());
             }

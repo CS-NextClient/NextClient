@@ -125,17 +125,15 @@ private:
     void ReportModuleLoadError(const std::string& error);
     void SubscribeEngineHooks(EngineSession& session, nitroapi::NitroApiInterface& api);
     void SubscribeConnectHooks(EngineSession& session, nitroapi::NitroApiInterface& api, EngineMiniInterface& engine_mini);
-    void SubscribeVideoHooks(EngineSession& session, nitroapi::NitroApiInterface& api, CSysModule* engine_module);
-    void SubscribeBorderlessHooks(EngineSession& session, nitroapi::EngineData& engine_data);
+    void SubscribeVideoHooks(EngineSession& session, nitroapi::SDL2Data* sdl, CSysModule* engine_module);
     EngineRunResult RunEngineMainLoop(EngineSession& session, IEngineAPI& engine, CSysModule* filesystem_module);
-    EngineSessionResult FinishEngineSession(EngineSession& session, EngineRunResult result);
+    EngineSessionResult FinishEngineSession(EngineRunResult result);
     NextProcess BuildRestartProcess();
     NextProcess BuildNewGameProcess();
 
     void CreateConsoleWindowAndRedirectOutput();
 
     bool OnVideoModeFailed();
-    void RecoverBorderlessMode(EngineSession& session, goldsrc::cl_enginefunc_t& engine);
     void FixScreenResolution();
 
     void InitializeAnalytics();

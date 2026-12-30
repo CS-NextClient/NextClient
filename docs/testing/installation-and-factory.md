@@ -14,7 +14,9 @@ cmake --build --preset ninja-tests-release --target verify-nitro-api-factory
 ctest --test-dir build/ninja-tests -C Release -R '^(installation-preflight|nitro-api-shipping-factory.*)$' --output-on-failure
 ```
 
-The installation check must reject Git LFS pointers, a missing ReGameDLL library, a missing bot database or a missing radio recording before changing the destination. With complete inputs, it must install the server library for the selected platform, keep existing game settings and install the profiling runtime when enabled. Repeated Linux installation must preserve the original VGUI backup.
+The installation check must reject Git LFS pointers, a missing ReGameDLL library, a missing bot database or a missing radio recording before changing the destination. On Windows it must also reject a missing SDL2 runtime or license. With complete inputs, it must install the server library for the selected platform, keep existing game settings and install the profiling runtime when enabled. Repeated Linux installation must preserve the original VGUI backup.
+
+A Windows shipping build packages SDL2 2.32.10 with a display-mode restoration patch. To verify the patch in the game, start from a desktop mode that differs from the saved Windows mode, enter exclusive fullscreen at a lower resolution, and check that switching away and quitting both restore the starting mode.
 
 The checks use temporary destinations inside the build directory. They do not install the build into the developer's game. A passing preflight verifies those conditions; recovery from an operating-system copy failure requires separate evidence.
 

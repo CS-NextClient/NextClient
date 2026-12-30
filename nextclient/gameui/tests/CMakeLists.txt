@@ -25,10 +25,10 @@ add_executable(${TARGET_NAME}
         ../src/GameUi/OptionsDialog/VideoSettings.cpp
         VideoOptionsControlTests.cpp
         ../src/GameUi/OptionsDialog/OptionsDialogCommand.cpp
-        RecoveryMessageTests.cpp
+        LauncherMessageTests.cpp
         ../../launcher/src/next_launcher/launcher_message.cpp
-        BorderlessRecoveryTests.cpp
-        ../../launcher/src/next_launcher/BorderlessRecovery.cpp
+        VideoLevelMigrationTests.cpp
+        ../../launcher/src/next_launcher/video_settings.cpp
         ../../launcher/src/next_launcher/CommandLine.cpp
         ../src/GameUi/MaterialEditor/MaterialPreviewState.cpp
         ImageFileCacheTests.cpp

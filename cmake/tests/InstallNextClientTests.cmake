@@ -113,6 +113,8 @@ foreach (platform IN LISTS platforms)
                 "set(INSTALL_ASSETS_DIRECTORY [==[${source_directory}/assets]==])\n"
                 "set(INSTALL_REGAMEDLL_DIRECTORY [==[${source_directory}/regamedll]==])\n"
                 "set(INSTALL_LIBRARY_SOURCES [==[${sources}]==])\n"
+                "set(INSTALL_SDL2_SOURCE [==[${source_directory}/SDL2.dll]==])\n"
+                "set(INSTALL_SDL2_LICENSE [==[${source_directory}/SDL2-LICENSE.txt]==])\n"
                 "set(INSTALL_CRASHPAD_SOURCE [==[${source_directory}/crashpad_handler.exe]==])\n"
                 "set(INSTALL_LINUX_LAUNCHER_SOURCE [==[${source_directory}/nextclient.sh]==])\n")
         if (profiling)
@@ -135,6 +137,12 @@ foreach (platform IN LISTS platforms)
         message(STATUS "PASS ${platform}/${profiling}: LFS failure preserved destination names/hashes and created no absent destination")
 
         file(WRITE "${source_directory}/assets/cstrike/materials/nested/material" "hydrated material\n")
+        if (platform STREQUAL Windows)
+            RequirePreflightFailure("Missing SDL2 runtime or license")
+            file(WRITE "${source_directory}/SDL2.dll" "SDL2 x86\n")
+            RequirePreflightFailure("Missing SDL2 runtime or license")
+            file(WRITE "${source_directory}/SDL2-LICENSE.txt" "SDL2 license\n")
+        endif ()
         RequirePreflightFailure("Missing ReGameDLL file")
         file(WRITE "${server_source}/dlls/${server_library}" "ReGameDLL ${platform}\n")
         RequirePreflightFailure("Missing ReGameDLL asset: BotProfile.db")
@@ -171,9 +179,14 @@ foreach (platform IN LISTS platforms)
         RequireContent("${destination}/cstrike/materials/existing" "old resource\n")
         RequireContent("${destination}/unrelated" "preserved\n")
         if (platform STREQUAL Windows)
+            RequireContent("${destination}/SDL2.dll" "SDL2 x86\n")
+            RequireContent("${destination}/SDL2-LICENSE.txt" "SDL2 license\n")
             RequireContent("${destination}/crashpad_handler.exe" "new crashpad\n")
             RequireContent("${destination}/nextclient.sh" "old launcher script\n")
         else ()
+            if (EXISTS "${destination}/SDL2.dll" OR EXISTS "${destination}/SDL2-LICENSE.txt")
+                message(FATAL_ERROR "Installed Windows SDL2 files on Linux")
+            endif ()
             RequireContent("${destination}/nextclient.sh" "new launcher script\n")
             RequireContent("${destination}/crashpad_handler.exe" "old crashpad\n")
             RequireContent("${destination}/vgui2.so.valve" "old vgui2.so\n")

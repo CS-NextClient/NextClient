@@ -17,8 +17,10 @@
 #include <easylogging++.h>
 #include <magic_enum/magic_enum.hpp>
 #include <IGameUIFuncs.h>
-#include <SDL_hints.h>
 #include <SDL_messagebox.h>
+#ifdef _WIN32
+#include <SDL_syswm.h>
+#endif
 #include <SDL_video.h>
 
 #ifdef SENTRY_ENABLE
@@ -56,18 +58,6 @@ static const char* NITRO_API_LOG_TAG = "launcher";
 
 namespace
 {
-    constexpr next_launcher::LauncherMessage kWindowedRestartMessage{
-        "GameUI_BorderlessWindowedRestart",
-        "Borderless fullscreen is unavailable at this resolution on this graphics driver. The game will restart in a window."
-    };
-    constexpr next_launcher::LauncherMessage kWindowedNextLaunchMessage{
-        "GameUI_BorderlessWindowedNextLaunch",
-        "Error initializing Main frame buffer. Borderless fullscreen is unavailable. The next launch will use windowed mode."
-    };
-    constexpr next_launcher::LauncherMessage kRecoverySaveFailedMessage{
-        "GameUI_BorderlessRecoverySaveFailed",
-        "Borderless fullscreen is unavailable. The launcher could not save recovery settings to user_game_config.ini."
-    };
     constexpr next_launcher::LauncherMessage kConnectRejectedMessage{"NextClient_ConnectLinkRejected", ""};
 
     constexpr next_launcher::LauncherMessage kConnectRestartedMessage{
@@ -87,6 +77,37 @@ namespace
         return text;
     }
 
+#ifdef _WIN32
+    void ConfigureBorderlessWindow(const char*, int, int, int, int, uint32_t flags, void* window)
+    {
+        constexpr uint32_t kRequiredFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_BORDERLESS;
+        if (!window || (flags & kRequiredFlags) != kRequiredFlags || (flags & SDL_WINDOW_FULLSCREEN))
+        {
+            return;
+        }
+
+        SDL_SysWMinfo info{};
+        SDL_VERSION(&info.version);
+        if (!SDL_GetWindowWMInfo(static_cast<SDL_Window*>(window), &info))
+        {
+            LOG(WARNING) << "Cannot get the borderless window handle: " << SDL_GetError();
+            return;
+        }
+
+        // NVIDIA can bypass desktop composition for a monitor-sized OpenGL popup, leaving PrintScreen with a stale frame.
+        HWND hwnd = info.info.win.window;
+        LONG style = GetWindowLongW(hwnd, GWL_STYLE);
+        if (style & WS_POPUP)
+        {
+            UINT options = SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+            if (!SetWindowLongW(hwnd, GWL_STYLE, style & ~WS_POPUP) || !SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, options))
+            {
+                LOG(WARNING) << "Cannot update the borderless window style: " << GetLastError();
+            }
+        }
+    }
+#endif
+
     void SetWindowSamples(int samples)
     {
         SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, samples > 0 ? 1 : 0);
@@ -103,7 +124,7 @@ namespace
                 return next->Invoke(title, x, y, width, height, flags);
             }
 
-            // GoldSrc creates a hidden window before applying fullscreen or borderless presentation.
+            // GoldSrc creates a hidden window before applying the selected video mode.
             int windowed = 0;
             int video_level = 0;
             video.GetCurrentRenderer(nullptr, 0, &windowed, nullptr, nullptr, &video_level);
@@ -434,6 +455,11 @@ ClientLauncher::EngineSessionResult ClientLauncher::RunEngine()
     ncl_perf::Profiling_Start();
 
     EngineSession session(*config_provider_, *cmd_line_, steam_proxy);
+    if (!video_settings::RestoreLegacyVideoLevel(*config_provider_, *hl_registry_, session.screen_mode))
+    {
+        LOG(WARNING) << "Could not migrate video detail settings in " << config_provider_->get_file_path();
+    }
+
     nitro_api->Initialize(&session.command_line, filesystem, hl_registry_.get());
     SubscribeEngineHooks(session, *nitro_api);
 
@@ -445,7 +471,7 @@ ClientLauncher::EngineSessionResult ClientLauncher::RunEngine()
         return EngineSessionResult::Failed;
     }
 
-    SubscribeVideoHooks(session, *nitro_api, engine_module);
+    SubscribeVideoHooks(session, nitro_api->GetSDL2Data(), engine_module);
     SubscribeConnectHooks(session, *nitro_api, *engine_mini);
 
     std::string versions = CreateVersionsString(nitro_api, engine_mini, client_mini, gameui_next);
@@ -482,7 +508,7 @@ ClientLauncher::EngineSessionResult ClientLauncher::RunEngine()
     Sys_UnloadModule(filesystem_module);
     Sys_UnloadModule(nitro_api_module);
 
-    EngineSessionResult session_result = FinishEngineSession(session, result);
+    EngineSessionResult session_result = FinishEngineSession(result);
     if (session_result == EngineSessionResult::Restart)
     {
         cmd_line_->ApplyRestartArguments(session.post_restart_cmd_line);
@@ -531,19 +557,6 @@ void ClientLauncher::SubscribeEngineHooks(EngineSession& session, nitroapi::Nitr
     nitroapi::EngineData& engine_data = *api.GetEngineData();
     session.unsubscribers.emplace_back(engine_data.Sys_Error |= [this, &session](const char* error, const auto& next) {
         session.connect_receiver.Stop();
-        if (session.recovery.IsFramebufferError(error))
-        {
-            // Sys_Error terminates the process before the engine can execute recovery commands.
-            bool saved = session.recovery.SaveWindowedModeForNextLaunch();
-            session.recovery_message = session.LoadMessage(saved ? kWindowedNextLaunchMessage : kRecoverySaveFailedMessage);
-            Sys_ErrorHandler(session.recovery_message.c_str());
-
-            // The original variadic Sys_Error treats its argument as a printf format.
-            nitro_utils::replace_all(session.recovery_message, "%", "%%");
-            next->Invoke(session.recovery_message.c_str());
-            return;
-        }
-
         Sys_ErrorHandler(error);
         next->Invoke(error);
     });
@@ -637,88 +650,30 @@ void ClientLauncher::SubscribeConnectHooks(
     });
 }
 
-void ClientLauncher::SubscribeVideoHooks(EngineSession& session, nitroapi::NitroApiInterface& api, CSysModule* engine_module)
+void ClientLauncher::SubscribeVideoHooks(EngineSession& session, nitroapi::SDL2Data* sdl, CSysModule* engine_module)
 {
-    IGameUIFuncs* video = static_cast<IGameUIFuncs*>(Sys_GetFactory(engine_module)(IGAMEUIFUNCS_NAME, nullptr));
-    if (session.msaa_samples != video_settings::kDefaultMsaaSamples)
+    if (!sdl || !sdl->SDL_CreateWindowFunc.GetHook())
     {
-        nitroapi::SDL2Data* sdl = api.GetSDL2Data();
-        if (sdl && sdl->SDL_CreateWindowFunc.GetHook() && video)
-        {
-            session.unsubscribers.emplace_back(SubscribeWindowMsaa(*sdl, *video, session.msaa_samples));
-        }
+        return;
     }
 
-    nitroapi::EngineData& engine_data = *api.GetEngineData();
+#ifdef _WIN32
     if (session.screen_mode == video_settings::ScreenMode::Borderless)
     {
-        SubscribeBorderlessHooks(session, engine_data);
+        session.unsubscribers.emplace_back(sdl->SDL_CreateWindowFunc += ConfigureBorderlessWindow);
     }
-    else if (session.screen_mode == video_settings::ScreenMode::Windowed && video && session.recovery.is_level_pending())
+#endif
+
+    if (session.msaa_samples == video_settings::kDefaultMsaaSamples)
     {
-        session.restore_windowed_video_level = true;
-        session.unsubscribers.emplace_back(engine_data.Host_FrameInternal += [video, &engine_data, &session](float) {
-            if (!session.recovery.is_level_pending())
-            {
-                return;
-            }
-
-            int level = 0;
-            video->GetCurrentRenderer(nullptr, 0, nullptr, nullptr, nullptr, &level);
-            if (const char* command = session.recovery.OnWindowedFrame(level))
-            {
-                engine_data.cl_enginefunc->pfnClientCmd(command);
-            }
-        });
+        return;
     }
-}
 
-void ClientLauncher::SubscribeBorderlessHooks(EngineSession& session, nitroapi::EngineData& engine_data)
-{
-    SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
-    auto* hook = engine_data.GL_SetMode.GetHook();
-    if (hook && hook->GetOriginalFunctionAddress())
+    IGameUIFuncs* video = static_cast<IGameUIFuncs*>(Sys_GetFactory(engine_module)(IGAMEUIFUNCS_NAME, nullptr));
+    if (video)
     {
-        auto set_mode =
-            [&session](void* window, HDC* dc, HGLRC* context, const char* driver, const char* cmd_line, const auto& next) {
-                session.recovery.BeginModeSetup();
-                goldsrc::qboolean result = next->Invoke(window, dc, context, driver, cmd_line);
-
-                // GoldSrc can report success after falling back to an exclusive display mode.
-                uint32_t flags = result ? SDL_GetWindowFlags(static_cast<SDL_Window*>(window)) : 0;
-                session.recovery.FinishModeSetup((flags & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP);
-                return result;
-            };
-        session.unsubscribers.emplace_back(engine_data.GL_SetMode |= set_mode);
+        session.unsubscribers.emplace_back(SubscribeWindowMsaa(*sdl, *video, session.msaa_samples));
     }
-
-    auto after_init = [this, &session, &engine_data](char*, char*, void*, int, bool initialized) {
-        if (!initialized)
-        {
-            if (session.recovery.get_mode_status() == video_settings::BorderlessRecovery::ModeStatus::Unavailable)
-            {
-                bool saved = session.recovery.SaveWindowedModeForNextLaunch();
-                session.recovery_message = session.LoadMessage(saved ? kWindowedRestartMessage : kRecoverySaveFailedMessage);
-                session.video_failure_result = saved ? EngineSessionResult::Restart : EngineSessionResult::Failed;
-            }
-
-            return;
-        }
-
-        if (session.recovery.get_mode_status() == video_settings::BorderlessRecovery::ModeStatus::DesktopFullscreen)
-        {
-            return;
-        }
-
-        // GoldSrc rebuilds the startup command buffer before the first frame.
-        session.unsubscribers.emplace_back(engine_data.Host_FrameInternal += [this, &engine_data, &session](float) {
-            if (session.recovery_message.empty())
-            {
-                RecoverBorderlessMode(session, *engine_data.cl_enginefunc);
-            }
-        });
-    };
-    session.unsubscribers.emplace_back(engine_data.Sys_InitGame += after_init);
 }
 
 EngineRunResult ClientLauncher::RunEngineMainLoop(EngineSession& session, IEngineAPI& engine, CSysModule* filesystem_module)
@@ -746,24 +701,9 @@ EngineRunResult ClientLauncher::RunEngineMainLoop(EngineSession& session, IEngin
     );
 }
 
-ClientLauncher::EngineSessionResult ClientLauncher::FinishEngineSession(EngineSession& session, EngineRunResult result)
+ClientLauncher::EngineSessionResult ClientLauncher::FinishEngineSession(EngineRunResult result)
 {
-    if (!session.recovery_message.empty())
-    {
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, kErrorTitle, session.recovery_message.c_str(), nullptr);
-    }
-
-    if (!session.recovery.ClearAppliedLevel())
-    {
-        LOG(WARNING) << "Could not clear the restored video detail level in " << config_provider_->get_file_path();
-    }
-
     config_provider_->ReloadFromFile();
-
-    if (session.video_failure_result)
-    {
-        return *session.video_failure_result;
-    }
 
     switch (result)
     {
@@ -833,29 +773,6 @@ void ClientLauncher::CreateConsoleWindowAndRedirectOutput()
 #endif
     // No console to allocate outside Windows - a Linux launch already has stdout/
     // stderr attached to whatever terminal (or none) started it.
-}
-
-void ClientLauncher::RecoverBorderlessMode(EngineSession& session, goldsrc::cl_enginefunc_t& engine)
-{
-    bool saved = session.recovery.SaveWindowedMode();
-    session.recovery_message = session.LoadMessage(saved ? kWindowedRestartMessage : kRecoverySaveFailedMessage);
-    LOG(WARNING) << session.recovery_message;
-
-    if (!saved)
-    {
-        session.video_failure_result = EngineSessionResult::Failed;
-        engine.pfnClientCmd("quit\n");
-        return;
-    }
-
-    int detail = config_provider_->GetValueInt(video_settings::kBorderlessVideoLevelKey, -1);
-    if (detail >= 0)
-    {
-        engine.pfnClientCmd(detail ? "_set_vid_level 1\n" : "_set_vid_level 0\n");
-    }
-
-    engine.pfnClientCmd("_setrenderer gl windowed\n");
-    engine.pfnClientCmd("_restart\n");
 }
 
 bool ClientLauncher::OnVideoModeFailed()
