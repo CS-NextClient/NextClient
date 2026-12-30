@@ -71,6 +71,7 @@
 #include "graphics/render/material/ServerMaterials.h"
 #include "binding/jsapi/jsapi.h"
 #include "common/cvar.h"
+#include "service/matchmaking/sourcequery/MultiSourceQuery.h"
 #include "console/ClientCommandBuffer.h"
 #include "console/console.h"
 #include "console/protector.h"
@@ -200,6 +201,7 @@ NclmVerificatorInterface* g_NclmVerificator;
 
 static void EngineMiniStopWorkers()
 {
+    MultiSourceQuery::UpdateLogging(false);
     g_pMatchmakingServers = nullptr;
     taskcoro::TaskCoro::UnInitialize();
     g_pTaskCoroImpl = nullptr;
@@ -790,6 +792,12 @@ static bool OnGameInitialized()
 
     performance::runtime::PresentationInitialized();
     viewmodel_fov = gEngfuncs.pfnRegisterVariable(cvars::kViewmodelFov.name, cvars::kViewmodelFov.value, goldsrc::FCVAR_ARCHIVE);
+
+    const goldsrc::cvar_t* debug_multi_source_query =
+        gEngfuncs.pfnRegisterVariable("ncl_debug_multisourcequery", "0", goldsrc::FCVAR_ARCHIVE);
+    g_Unsubs.emplace_back(eng()->Host_FrameInternal += [debug_multi_source_query](float) {
+        MultiSourceQuery::UpdateLogging(debug_multi_source_query->value != 0.0f);
+    });
 
     Preview_Init();
 

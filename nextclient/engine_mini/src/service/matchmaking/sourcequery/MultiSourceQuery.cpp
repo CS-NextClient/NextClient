@@ -1,10 +1,15 @@
 #include "MultiSourceQuery.h"
 
+#include <algorithm>
+#include <format>
+#include <mutex>
+#include <ranges>
+#include <string>
+#include <utility>
+#include <vector>
+
 #include <easylogging++.h>
 #include <ncl_perf/profiler.h>
-#include <algorithm>
-#include <ranges>
-
 #include <taskcoro/TaskCoro.h>
 #include <taskcoro/exceptions/TaskCoroShutdownException.h>
 
@@ -27,6 +32,44 @@
 using namespace std::chrono;
 using namespace concurrencpp;
 using namespace taskcoro;
+
+namespace
+{
+    std::mutex g_LogMutex;
+    bool g_LoggingEnabled{};
+    std::vector<std::string> g_LogMessages;
+
+    template <class... Args>
+    void LogQuery(std::format_string<Args...> format, Args&&... args)
+    {
+        std::scoped_lock lock(g_LogMutex);
+        if (g_LoggingEnabled)
+        {
+            g_LogMessages.push_back(std::format(format, std::forward<Args>(args)...));
+        }
+    }
+} // namespace
+
+void MultiSourceQuery::UpdateLogging(bool enabled)
+{
+    // Both query workers share the console. Drain their messages on the main thread without holding the lock during output.
+    std::vector<std::string> messages;
+    {
+        std::scoped_lock lock(g_LogMutex);
+        g_LoggingEnabled = enabled;
+        messages.swap(g_LogMessages);
+    }
+
+    if (!enabled)
+    {
+        return;
+    }
+
+    for (const std::string& message : messages)
+    {
+        LOG(INFO) << "[MultiSourceQuery] " << message;
+    }
+}
 
 MultiSourceQuery::MultiSourceQuery(int32_t timeout, uint8_t retries) :
     cancellation_token_(CancellationToken::Create()),
@@ -158,7 +201,7 @@ void MultiSourceQuery::MainLoop()
     }
     catch (const TaskCoroShutdownException& e)
     {
-        LOG(WARNING) << "MultiSourceQuery::MainLoop shutdown: " << e.what();
+        LogQuery("MainLoop shutdown: {}", e.what());
     }
 
     main_loop_done_ = true;
@@ -204,7 +247,7 @@ void MultiSourceQuery::AssembleBuffer(ByteBuffer& buffer, netadr_t from_addr)
 
         if (multi_info.recv_done)
         {
-            LOG(DEBUG) << "[MultiSourceQuery] Multi-packet was done parsed, but new message with same requestid received";
+            LogQuery("Received another packet for a completed request");
             return;
         }
 
@@ -212,8 +255,7 @@ void MultiSourceQuery::AssembleBuffer(ByteBuffer& buffer, netadr_t from_addr)
         {
             multi_info.has_error = true;
             multi_info.recv_done = true;
-            LOG(DEBUG) << "[MultiSourceQuery] Error while parsing multi-packet, next packet has different numpackets then first "
-                          "(first: " <<  multi_info.numpackets << ", current: " << numpackets << ")";
+            LogQuery("Inconsistent packet count (first: {}, current: {})", multi_info.numpackets, numpackets);
             return;
         }
 
@@ -249,14 +291,14 @@ void MultiSourceQuery::ProcessIncomingBuffers(high_resolution_clock::time_point 
         {
             if (it->has_error)
             {
-                LOG(DEBUG) << "[MultiSourceQuery] Dropping a buffer with error. addr: " << address.ToString();
+                LogQuery("Dropping a buffer with error. addr: {}", address.ToString());
                 it = buffers.erase(it);
                 continue;
             }
 
             if (GetElapsedMs(current_time, it->first_packet_time) >= kMaxBufferHoldsTimeMs)
             {
-                LOG(DEBUG) << "[MultiSourceQuery] Dropping a buffer by timeout. addr: " << address.ToString();
+                LogQuery("Dropping a buffer by timeout. addr: {}", address.ToString());
                 it = buffers.erase(it);
                 continue;
             }
@@ -337,7 +379,7 @@ void MultiSourceQuery::ProcessTimeoutQueries(high_resolution_clock::time_point c
             {
                 if (it->retry >= retries_)
                 {
-                    LOG(DEBUG) << "[MultiSourceQuery] Resolving a request by timeout. ms: " << ellapsed << "; addr: " << address.ToString();
+                    LogQuery("Resolving a request by timeout. ms: {}; addr: {}", ellapsed, address.ToString());
                     it->query->Resolve(SQErrorCode::Timeout, address);
                     it = addr_query.erase(it);
                     continue;
@@ -389,7 +431,10 @@ void MultiSourceQuery::ReceiveAndAssembleBuffers()
         if (ready_sockets == 0 || ready_sockets == SOCKET_ERROR)
         {
             if (ready_sockets == SOCKET_ERROR)
-                LOG(DEBUG) << "[MultiSourceQuery] select completed with SOCKET_ERROR: " << WSAGetLastError();
+            {
+                LogQuery("select completed with SOCKET_ERROR: {}", WSAGetLastError());
+            }
+
             return;
         }
 
@@ -428,7 +473,7 @@ void MultiSourceQuery::ReceiveAndAssembleBuffers()
             int bytes_received = recvfrom(socket, (char*)recv_buffer.GetBuffer(), (int)recv_buffer.Size(), 0, &from_addr, &from_len);
             if (bytes_received == SOCKET_ERROR)
             {
-                LOG(DEBUG) << "[MultiSourceQuery] recvfrom completed with error: " << WSAGetLastError();
+                LogQuery("recvfrom completed with error: {}", WSAGetLastError());
                 break;
             }
 

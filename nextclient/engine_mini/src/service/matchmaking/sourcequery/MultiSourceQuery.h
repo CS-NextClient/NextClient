@@ -120,4 +120,7 @@ private:
             close_time(close_time)
         { }
     };
+
+public:
+    static void UpdateLogging(bool enabled);
 };
