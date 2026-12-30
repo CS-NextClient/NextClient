@@ -17,6 +17,8 @@ target_link_libraries(connect-link-launcher-tests PRIVATE
 gtest_discover_tests(connect-link-launcher-tests)
 
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_test(NAME linux-launcher-runtime COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/linux_launcher_test.sh")
+
     target_sources(connect-link-launcher-tests PRIVATE
             ConnectLinkLaunchTests.cpp
             ../src/next_launcher/url_protocol_linux.cpp
