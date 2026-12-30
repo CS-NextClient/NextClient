@@ -107,7 +107,7 @@ void HostageMarkers::DrawBySight(const RadarFrame& frame, const ObjectiveEntitie
 
         for (const ObjectiveEntities::HostageEnt& h : entities.get_hostages())
         {
-            if (!visibility_.CheckPointVisible(h.origin, frame.time))
+            if (!visibility_.CheckPointVisible(h.origin, h.index, frame.time))
             {
                 continue;
             }

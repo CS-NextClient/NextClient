@@ -85,6 +85,8 @@ add_executable(${TARGET_NAME}
         RadarControlTests.cpp
         ../src/hud/radar/control/Control.cpp
         RadarPolicyTests.cpp
+        RadarVisibilityTests.cpp
+        ../src/hud/radar/policy/Visibility.cpp
         RadarBroadcastTests.cpp
         MarkerIdentityTests.cpp
         MarkerFeedTests.cpp

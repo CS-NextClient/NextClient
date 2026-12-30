@@ -30,6 +30,13 @@ private:
         float cos_half;
     };
 
+    enum class TraceMode
+    {
+        Unavailable,
+        Solid,
+        SolidAndNonSolid,
+    };
+
     struct SweepContext
     {
         int self_player_id;
@@ -45,6 +52,7 @@ private:
     float last_update_{};
     bool objective_tests_open_{};
     bool traces_begun_{};
+    TraceMode trace_mode_ = TraceMode::Unavailable;
 
     // Owned by HudRadarAdvanced; outlives this object.
     const SmokeRegistry& smoke_;
@@ -60,7 +68,7 @@ public:
     bool IsEnemyVisible(int player_id, ncl_math::Vector3& out_pos, float& out_yaw) const;
 
     // Reads the viewer set Update builds.
-    bool CheckPointVisible(const ncl_math::Vector3& origin, float time);
+    bool CheckPointVisible(const ncl_math::Vector3& origin, int objective_index, float time);
 
     // Optional: batches the trace context around CheckPointVisible calls, which otherwise
     // self-manage.
@@ -75,12 +83,7 @@ private:
 
     void AddTeamObjectiveViewers(const SweepContext& ctx, const RadarPolicy& policy);
     void SpotEnemies(const SweepContext& ctx, const RadarPolicy& policy, const Viewer& local_viewer, float time);
-    bool CheckViewerSees(
-        const Viewer& viewer,
-        const ncl_math::Vector3 (&target_points)[2],
-        float time,
-        float tolerance
-    ) const;
+    bool CheckViewerSees(const Viewer& viewer, const ncl_math::Vector3 (&points)[2], float time, int objective_index) const;
 
     static Viewer MakeLocalViewer();
 };

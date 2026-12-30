@@ -1,13 +1,19 @@
 #include "Visibility.h"
 
 #include <algorithm>
+#include <bitset>
 #include <cmath>
+#include <cstddef>
+#include <type_traits>
+#include <utility>
 
 #include "main.h"
 
 #include <ncl_math/vec3.h>
+#include <ncl_utils/scope_exit.h>
 #include <goldsrc/client_api.h>
 #include <goldsrc/cstrike/hud.h>
+#include <goldsrc/engine/model.h>
 #include <goldsrc/entity.h>
 #include <goldsrc/event_api.h>
 #include <goldsrc/pmove.h>
@@ -33,12 +39,25 @@ namespace
     constexpr float kLocalFovPadDeg = 10.0f;
     constexpr float kTeamFovDeg = 65.0f; // half-cone; teammate aim is unknown
     constexpr int kBlindAlpha = 150;
-    constexpr float kTraceClearFrac = 0.99f;
-    constexpr float kObjTolerance = 32.0f;
+    constexpr double kMinimumTransmission = 0.9;
 
     // pm_shared's hull table: 0 standing, 1 ducking, 2 point, 3 large.
     constexpr int kDuckHull = 1;
     constexpr int kPointHull = 2;
+
+    constexpr std::size_t kTraceCapacity = std::extent_v<decltype(goldsrc::playermove_t::physents)>;
+    static_assert(std::extent_v<decltype(goldsrc::playermove_t::visents)> == kTraceCapacity);
+
+    struct TraceFilter
+    {
+        const goldsrc::physent_t* entities;
+        int objective_index;
+        bool non_solid_only;
+        std::bitset<kTraceCapacity> passed{};
+    };
+
+    // GoldSrc invokes the filter synchronously without a user data argument.
+    thread_local const TraceFilter* g_TraceFilter{};
 
     bool IsInCone(const ncl_math::Vector3& eye, const ncl_math::Vector3& fwd, const ncl_math::Vector3& target, float cos_half)
     {
@@ -53,74 +72,111 @@ namespace
         return to.Dot(fwd) / len >= cos_half;
     }
 
-    float TraceFraction(
-        radar::integration::Performance& performance,
-        const ncl_math::Vector3& start,
-        const ncl_math::Vector3& end,
-        bool& solid
-    )
+    bool IsNonSolidBrush(const goldsrc::physent_t& entity)
     {
-        // Player hulls are skipped so the viewer's own body and clustered teammates
-        // never break the line; goldsrc::PM_STUDIO_BOX clips props by their bounding box.
-        if (pmove && pmove->PM_PlayerTraceEx)
-        {
-            performance.AddCounter(performance::PerfCounterId::RadarVisibilityTraces, 1);
-            goldsrc::pmtrace_t trace = pmove->PM_PlayerTraceEx(
-                const_cast<float*>(start.data()),
-                const_cast<float*>(end.data()),
-                goldsrc::PM_GLASS_IGNORE | goldsrc::PM_STUDIO_BOX,
-                [](goldsrc::physent_t* pe)
-                {
-                    return pe->player;
-                }
-            );
-
-            solid = trace.startsolid || trace.allsolid;
-
-            return trace.fraction;
-        }
-
-        goldsrc::pmtrace_t trace{};
-        trace.fraction = 1.0f;
-
-        performance.AddCounter(performance::PerfCounterId::RadarVisibilityTraces, 1);
-        gEngfuncs.pEventAPI->EV_PlayerTrace(
-            const_cast<float*>(start.data()),
-            const_cast<float*>(end.data()),
-            goldsrc::PM_WORLD_ONLY,
-            -1,
-            &trace);
-
-        solid = trace.startsolid || trace.allsolid;
-
-        return trace.fraction;
+        return entity.model && entity.model->type == goldsrc::mod_brush &&
+               (entity.solid == goldsrc::SOLID_TRIGGER || (entity.solid == goldsrc::SOLID_NOT && !entity.skin));
     }
 
-    // Tolerates an obstruction within `tolerance` units of the end point: an objective is
-    // not a player hull, so the trace stops on its body. Tolerance 0 demands a clear line.
-    bool IsPathClear(
-        radar::integration::Performance& performance,
-        const ncl_math::Vector3& start,
-        const ncl_math::Vector3& end,
-        float tolerance
-    )
+    int IgnoreEntity(goldsrc::physent_t* entity)
     {
-        bool solid = false;
-        float frac = TraceFraction(performance, start, end, solid);
-
-        if (solid)
-        {
-            return false;
-        }
-
-        if (frac >= kTraceClearFrac)
+        const TraceFilter& filter = *g_TraceFilter;
+        if (entity->player || (filter.objective_index > 0 && entity->info == filter.objective_index))
         {
             return true;
         }
 
-        float dist = (end - start).Length();
+        if (filter.non_solid_only && !IsNonSolidBrush(*entity))
+        {
+            return true;
+        }
 
-        return frac * dist >= dist - tolerance;
+        return filter.passed[entity - filter.entities];
+    }
+
+    double BrushTransmission(const goldsrc::physent_t& hit)
+    {
+        if (hit.info <= 0 || !hit.model || hit.model->type != goldsrc::mod_brush ||
+            (hit.rendermode != goldsrc::kRenderTransTexture && hit.rendermode != goldsrc::kRenderTransColor))
+        {
+            return 0.0;
+        }
+
+        const goldsrc::cl_entity_t* entity = gEngfuncs.GetEntityByIndex(hit.info);
+        if (!entity || entity->model != hit.model || entity->curstate.number != hit.info ||
+            entity->curstate.messagenum != eng()->client_state->parsecount)
+        {
+            return 0.0;
+        }
+
+        const goldsrc::entity_state_t& state = entity->curstate;
+        if (state.solid != hit.solid || state.rendermode != hit.rendermode || state.renderfx != goldsrc::kRenderFxNone ||
+            state.renderamt < 0 || state.renderamt > 255)
+        {
+            return 0.0;
+        }
+
+        return (255 - state.renderamt) / 255.0;
+    }
+
+    bool CheckTransmission(
+        radar::integration::Performance& performance,
+        ncl_math::Vector3 start,
+        ncl_math::Vector3 end,
+        int objective_index,
+        bool non_solid_only,
+        double& transmission
+    )
+    {
+        int count = non_solid_only ? pmove->numvisent : pmove->numphysent;
+        TraceFilter filter{non_solid_only ? pmove->visents : pmove->physents, objective_index, non_solid_only};
+        const TraceFilter* previous = std::exchange(g_TraceFilter, &filter);
+        auto restore = ncl_utils::MakeScopeExit([previous] { g_TraceFilter = previous; });
+
+        // Retrace the entire segment so overlapping brushes cannot hide a second obstruction.
+        while (true)
+        {
+            performance.AddCounter(performance::PerfCounterId::RadarVisibilityTraces, 1);
+            goldsrc::pmtrace_t trace;
+            if (non_solid_only)
+            {
+                const goldsrc::pmtrace_t* result =
+                    pmove->PM_TraceLineEx(start.data(), end.data(), goldsrc::PM_TRACELINE_ANYVISIBLE, kPointHull, IgnoreEntity);
+                if (!result)
+                {
+                    return false;
+                }
+
+                trace = *result;
+            }
+            else
+            {
+                trace = pmove->PM_PlayerTraceEx(start.data(), end.data(), goldsrc::PM_STUDIO_BOX, IgnoreEntity);
+            }
+
+            if (trace.startsolid || trace.allsolid)
+            {
+                return false;
+            }
+
+            if (trace.fraction == 1.0f)
+            {
+                return trace.ent == -1;
+            }
+
+            if (!(trace.fraction >= 0.0f && trace.fraction < 1.0f) || trace.ent <= 0 || trace.ent >= count || filter.passed[trace.ent])
+            {
+                return false;
+            }
+
+            transmission *= BrushTransmission(filter.entities[trace.ent]);
+            if (transmission < kMinimumTransmission)
+            {
+                return false;
+            }
+
+            filter.passed.set(trace.ent);
+        }
     }
 
     bool IsLocalBlind()
@@ -145,32 +201,65 @@ void RadarVisibility::Reset()
     last_update_ = 0.0f;
     objective_tests_open_ = false;
     traces_begun_ = false;
+    trace_mode_ = TraceMode::Unavailable;
 }
 
 void RadarVisibility::BeginTraces()
 {
-    // Without EV_SetUpPlayerPrediction the physent list is not built on a HUD redraw
-    // and every EV_PlayerTrace reports startsolid.
     gEngfuncs.pEventAPI->EV_SetUpPlayerPrediction(FALSE, TRUE);
     gEngfuncs.pEventAPI->EV_PushPMStates();
     gEngfuncs.pEventAPI->EV_SetTraceHull(kPointHull);
+
+    trace_mode_ = TraceMode::Unavailable;
+    if (!pmove || !pmove->PM_PlayerTraceEx)
+    {
+        return;
+    }
+
+    auto valid_count = [](int count) { return count > 0 && count <= (int)kTraceCapacity; };
+    if (!valid_count(pmove->numphysent) || !valid_count(pmove->numvisent))
+    {
+        return;
+    }
+
+    // Non-solid brushes such as func_illusionary only appear in the visible entity list.
+    if (std::any_of(pmove->visents, pmove->visents + pmove->numvisent, IsNonSolidBrush))
+    {
+        trace_mode_ = pmove->PM_TraceLineEx ? TraceMode::SolidAndNonSolid : TraceMode::Unavailable;
+    }
+    else
+    {
+        trace_mode_ = TraceMode::Solid;
+    }
 }
 
-bool RadarVisibility::CheckViewerSees(
-    const Viewer& viewer,
-    const ncl_math::Vector3 (&target_points)[2],
-    float time,
-    float tolerance
-) const
+bool RadarVisibility::CheckViewerSees(const Viewer& viewer, const ncl_math::Vector3 (&points)[2], float time, int objective_index) const
 {
-    if (!IsInCone(viewer.eye, viewer.fwd, target_points[0], viewer.cos_half))
+    if (trace_mode_ == TraceMode::Unavailable)
     {
         return false;
     }
 
-    for (const ncl_math::Vector3& point : target_points)
+    if (!IsInCone(viewer.eye, viewer.fwd, points[0], viewer.cos_half))
     {
-        if (IsPathClear(performance_, viewer.eye, point, tolerance) && !smoke_.Blocks(viewer.eye, point, time))
+        return false;
+    }
+
+    for (const ncl_math::Vector3& point : points)
+    {
+        double transmission = 1.0;
+        if (!CheckTransmission(performance_, viewer.eye, point, objective_index, false, transmission))
+        {
+            continue;
+        }
+
+        if (trace_mode_ == TraceMode::SolidAndNonSolid &&
+            !CheckTransmission(performance_, viewer.eye, point, objective_index, true, transmission))
+        {
+            continue;
+        }
+
+        if (!smoke_.Blocks(viewer.eye, point, time))
         {
             return true;
         }
@@ -276,7 +365,7 @@ void RadarVisibility::SpotEnemies(
         target_points[1] = target_points[0];
         target_points[1].z += ent->curstate.usehull == kDuckHull ? kDuckEyeZ + kHeadEyeOffset : kEnemyHeadZ;
 
-        if (CheckViewerSees(local_viewer, target_points, time, 0.0f))
+        if (CheckViewerSees(local_viewer, target_points, time, 0))
         {
             Spotted& spotted = spotted_[i];
             spotted.pos = target_points[0];
@@ -365,7 +454,7 @@ void RadarVisibility::EndObjectiveTests()
     traces_begun_ = false;
 }
 
-bool RadarVisibility::CheckPointVisible(const ncl_math::Vector3& origin, float time)
+bool RadarVisibility::CheckPointVisible(const ncl_math::Vector3& origin, int objective_index, float time)
 {
     performance::PerformanceCpuScope scope(performance_.get_monitor(), performance::PerfStage::RadarVisibility);
 
@@ -389,14 +478,9 @@ bool RadarVisibility::CheckPointVisible(const ncl_math::Vector3& origin, float t
         traces_begun_ = !own_setup;
     }
 
-    bool visible = std::any_of(
-        objective_viewers_.begin(),
-        objective_viewers_.begin() + objective_viewer_count_,
-        [&](const Viewer& viewer)
-        {
-            return CheckViewerSees(viewer, target_points, time, kObjTolerance);
-        }
-    );
+    bool visible = std::any_of(objective_viewers_.begin(), objective_viewers_.begin() + objective_viewer_count_, [&](const Viewer& viewer) {
+        return CheckViewerSees(viewer, target_points, time, objective_index);
+    });
 
     if (own_setup)
     {

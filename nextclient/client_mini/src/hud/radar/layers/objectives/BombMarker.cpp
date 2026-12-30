@@ -240,7 +240,7 @@ void BombMarker::DrawFromSight(const RadarFrame& frame, const ObjectiveEntities&
         // RadarVisibility defers its physent rebuild to the frame's first test, so untested frames are free.
         if (entities.is_test_due())
         {
-            visible_ = visibility_.CheckPointVisible(ncl_math::Vector3::Ref(live.ent->origin), frame.time);
+            visible_ = visibility_.CheckPointVisible(ncl_math::Vector3::Ref(live.ent->origin), live.ent->index, frame.time);
         }
 
         if (visible_)
