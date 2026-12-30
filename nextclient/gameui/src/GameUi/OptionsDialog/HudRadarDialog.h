@@ -17,7 +17,7 @@ class CHudRadarDialog : public vgui2::Frame
 
 public:
     // Array bounds must precede the fields that use them.
-    static constexpr int kCheckCount = 10;
+    static constexpr int kCheckCount = 9;
     static constexpr int kSnapshotCount = 6 + kCheckCount; // 6 sliders/combos + toggles
 
 private:

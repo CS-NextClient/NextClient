@@ -72,6 +72,34 @@ namespace
         }
 
     private:
+        void OnKeyCodeTyped(KeyCode code) override
+        {
+            if (!IsEnabled())
+            {
+                return;
+            }
+
+            Menu* menu = GetMenu();
+            bool navigation =
+                code == KEY_UP || code == KEY_DOWN || code == KEY_HOME || code == KEY_END || code == KEY_PAGEUP || code == KEY_PAGEDOWN;
+            if (IsDropdownVisible() && navigation && !input()->IsKeyDown(KEY_LALT) && !input()->IsKeyDown(KEY_RALT))
+            {
+                menu->OnKeyCodeTyped(code);
+                return;
+            }
+
+            int previous_item = menu->GetCurrentlyHighlightedItem();
+
+            BaseClass::OnKeyCodeTyped(code);
+
+            int selected_item = menu->GetCurrentlyHighlightedItem();
+            if (!IsDropdownVisible() && selected_item != previous_item)
+            {
+                // ComboBox updates the text on navigation without activating the highlighted item.
+                menu->SilentActivateItem(selected_item);
+            }
+        }
+
         MESSAGE_FUNC(OnResetToDefault, "ResetToDefault")
         {
             ActivateItemByRow(default_row_);
@@ -124,7 +152,6 @@ namespace
         {"FullMap", "hud_radar_fullmap"},
         {"MapSmoothing", "hud_radar_map_smoothing"},
         {"MapShift", "hud_radar_map_shift"},
-        {"ShiftScoreboard", "hud_radar_shift_scoreboard"},
         {"Rotation", "hud_radar_rotate"},
         {"Names", "hud_radar_names"},
         {"Health", "hud_radar_health"},
@@ -185,7 +212,7 @@ CHudRadarDialog::CHudRadarDialog(Panel* parent) :
     BaseClass(parent, "CHudRadarDialog")
 {
     m_bLiveApply = false;
-    SetBounds(0, 0, 380, 496);
+    SetBounds(0, 0, 380, 480);
     SetTitle("#GameUI_HudRadar_Title", true);
     SetSizeable(false);
     SetMoveable(true);
@@ -437,13 +464,33 @@ CCvarToggleCheckButton* CHudRadarDialog::FindCheck(const char* cvar) const
 
 void CHudRadarDialog::UpdateEnabledStates()
 {
-    CCvarToggleCheckButton* names = FindCheck("hud_radar_names");
-    bool named = names && names->IsSelected();
-    m_pNameSize->SetEnabled(named);
-    m_pNameSizeText->SetEnabled(named);
+    bool advanced = m_pMode->GetActiveItem() != 0;
+    bool name_size_enabled = advanced && FindCheck("hud_radar_names")->IsSelected();
+    radar::MapMode map_mode = kRadarMapModeDefs[m_pMapMode->GetActiveItem()].mode;
+    bool sliced_map = map_mode == radar::MapMode::SliceFlat || map_mode == radar::MapMode::SliceTextured;
+    CCvarToggleCheckButton* map_smoothing = FindCheck("hud_radar_map_smoothing");
 
-    radar::MapMode mode = kRadarMapModeDefs[m_pMapMode->GetActiveItem()].mode;
-    FindCheck("hud_radar_map_smoothing")->SetEnabled(mode == radar::MapMode::SliceFlat || mode == radar::MapMode::SliceTextured);
+    m_pMapMode->SetEnabled(advanced);
+    m_pRadarScale->SetEnabled(advanced);
+    m_pRadarScaleText->SetEnabled(advanced);
+    m_pMapScale->SetEnabled(advanced);
+    m_pMapScaleText->SetEnabled(advanced);
+    m_pOpacity->SetEnabled(advanced);
+    m_pOpacityText->SetEnabled(advanced);
+    m_pNameSize->SetEnabled(name_size_enabled);
+    m_pNameSizeText->SetEnabled(name_size_enabled);
+
+    for (CCvarToggleCheckButton* check : m_pChecks)
+    {
+        check->SetEnabled(advanced && (check != map_smoothing || sliced_map));
+    }
+
+    SetControlEnabled("LabelMapMode", advanced);
+    SetControlEnabled("LabelRadarScale", advanced);
+    SetControlEnabled("LabelMapScale", advanced);
+    SetControlEnabled("LabelOpacity", advanced);
+    SetControlEnabled("LabelNameSize", name_size_enabled);
+    SetControlEnabled("Defaults", advanced);
 }
 
 void CHudRadarDialog::TakeSnapshot()
