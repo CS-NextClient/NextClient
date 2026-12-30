@@ -161,6 +161,16 @@ TEST_F(DiscordSessionTest, SendsHandshakeWithAppId)
     EXPECT_EQ(handshake.at("client_id").get_string(), "123");
 }
 
+TEST_F(DiscordSessionTest, LogsReadyAsDebug)
+{
+    Connect(0);
+
+    std::vector<DiscordEvent> events = session.TakeEvents();
+    ASSERT_EQ(events.size(), 1u);
+    EXPECT_EQ(events[0].type, DiscordEvent::Type::DebugLog);
+    EXPECT_EQ(events[0].text, "ready!");
+}
+
 TEST_F(DiscordSessionTest, SendsActivityOnlyAfterReady)
 {
     session.SetActivity(kActivityA, kFallback);
@@ -188,6 +198,10 @@ TEST_F(DiscordSessionTest, ClosesWhenTheFirstFrameIsNotReady)
 
     EXPECT_FALSE(transport.open);
     EXPECT_FALSE(session.is_ready());
+
+    std::vector<DiscordEvent> events = session.TakeEvents();
+    ASSERT_EQ(events.size(), 1u);
+    EXPECT_EQ(events[0].type, DiscordEvent::Type::Log);
 }
 
 TEST_F(DiscordSessionTest, ClosesWhenTheFirstFrameIsNotJson)
@@ -207,6 +221,11 @@ TEST_F(DiscordSessionTest, GivesUpOnReadyAndReconnectsLater)
 
     session.Tick(10.5);
     EXPECT_FALSE(transport.open);
+
+    std::vector<DiscordEvent> events = session.TakeEvents();
+    ASSERT_EQ(events.size(), 1u);
+    EXPECT_EQ(events[0].type, DiscordEvent::Type::Log);
+    EXPECT_EQ(events[0].text, "no READY from Discord");
 
     session.Tick(14);
     EXPECT_EQ(transport.opens, 1);
@@ -342,6 +361,31 @@ TEST_F(DiscordSessionTest, AnswersPingAndHonoursClose)
     session.Tick(2);
     EXPECT_FALSE(transport.open);
     EXPECT_FALSE(session.is_ready());
+}
+
+TEST(DiscordCloseTest, OnlyNormalCloseUsesDebugLog)
+{
+    std::pair<const char*, DiscordEvent::Type> cases[] = {
+        {R"({"code":1000})", DiscordEvent::Type::DebugLog},
+        {R"({"code":0})", DiscordEvent::Type::DebugLog},
+        {R"({"code":4000,"message":"invalid client"})", DiscordEvent::Type::Log},
+        {"{not json", DiscordEvent::Type::Log},
+    };
+
+    for (const auto& [message, expected] : cases)
+    {
+        SCOPED_TRACE(message);
+        FakeTransport transport;
+        DiscordSession session(transport, "123", 42);
+        session.Tick(0);
+        transport.incoming.emplace_back(DiscordOpcode::Close, message);
+        session.Tick(1);
+
+        std::vector<DiscordEvent> events = session.TakeEvents();
+        ASSERT_EQ(events.size(), 1u);
+        EXPECT_EQ(events[0].type, expected);
+        EXPECT_FALSE(transport.open);
+    }
 }
 
 TEST_F(DiscordSessionTest, PassesOnlyCheckedJoinAddresses)

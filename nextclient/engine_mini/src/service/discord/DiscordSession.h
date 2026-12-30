@@ -12,11 +12,12 @@ struct DiscordEvent
     {
         Log,
         Join,
+        DebugLog,
     };
 
     Type type{};
 
-    // The message for Log, a checked ip:port for Join
+    // The message for Log and DebugLog, a checked ip:port for Join
     std::string text{};
 };
 

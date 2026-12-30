@@ -10,6 +10,7 @@
 
 namespace
 {
+    constexpr int kNormalCloseCode = 1000;
     constexpr double kReconnectDelay = 15.0;
     constexpr double kReadyTimeout = 10.0;
     constexpr double kResponseTimeout = 10.0;
@@ -28,6 +29,20 @@ namespace
     {
         const tao::json::value* field = json.find(key);
         return field != nullptr && field->is_string() && field->get_string() == expected;
+    }
+
+    bool IsNormalClose(const std::string& message)
+    {
+        try
+        {
+            tao::json::value json = tao::json::from_string(message);
+            const tao::json::value* code = json.is_object() ? json.find("code") : nullptr;
+            return code != nullptr && (*code == 0 || *code == kNormalCloseCode);
+        }
+        catch (const std::exception&)
+        {
+            return false;
+        }
     }
 } // namespace
 
@@ -148,7 +163,8 @@ void DiscordSession::ProcessIncoming(double now)
                 }
             case DiscordOpcode::Close:
                 {
-                    Log("close " + message);
+                    DiscordEvent::Type type = IsNormalClose(message) ? DiscordEvent::Type::DebugLog : DiscordEvent::Type::Log;
+                    events_.push_back({type, "close " + message});
                     transport_.Close();
                     break;
                 }
@@ -184,7 +200,7 @@ void DiscordSession::HandleFrame(const std::string& message, double now)
         if (JsonFieldIs(json, "cmd", "DISPATCH") && JsonFieldIs(json, "evt", "READY"))
         {
             ready_ = true;
-            Log("ready!");
+            events_.push_back({DiscordEvent::Type::DebugLog, "ready!"});
 
             tao::json::value subscribe = {{"cmd", "SUBSCRIBE"}, {"evt", "ACTIVITY_JOIN"}, {"nonce", std::to_string(++nonce_)}};
             transport_.Write(DiscordOpcode::Frame, tao::json::to_string(subscribe));

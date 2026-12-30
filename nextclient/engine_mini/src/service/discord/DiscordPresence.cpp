@@ -213,9 +213,16 @@ void DiscordPresence_Frame()
         if (event.type == DiscordEvent::Type::Join)
         {
             connect_link::QueueConnect(event.text, gEngfuncs.pfnClientCmd, connect_link::AddressFormat::Ipv4WithPort);
+            Con_DPrintf(ConLogType::Info, "Discord: join %s\n", event.text.c_str());
         }
-
-        Con_Printf("Discord: %s%s\n", event.type == DiscordEvent::Type::Join ? "join " : "", event.text.c_str());
+        else if (event.type == DiscordEvent::Type::DebugLog)
+        {
+            Con_DPrintf(ConLogType::Info, "Discord: %s\n", event.text.c_str());
+        }
+        else
+        {
+            Con_Printf("Discord: %s\n", event.text.c_str());
+        }
     }
 
     if (*realtime < g_NextUpdateTime)
