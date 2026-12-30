@@ -1,0 +1,60 @@
+"Resource/UI/MOTD.res"
+{
+	"ClientMOTD"
+	{
+		"ControlName"		"Frame"
+		"fieldName"		"ClientMOTD"
+		// The stock background rounds down twice at fractional scales. Bias the frame one unit left.
+		"xpos"			"c-273"
+		"ypos"			"8"
+		"wide"			"544"
+		"tall"			"432"
+		"visible"		"1"
+		"enabled"		"1"
+		"setTitleBarVisible"	"0"
+	}
+	"Message"
+	{
+		"ControlName"		"HTML"
+		"fieldName"		"Message"
+		"xpos"			"0"
+		"ypos"			"84"
+		"wide"			"544"
+		"tall"			"304"
+		"autoResize"		"3"
+		"pinCorner"		"0"
+		"visible"		"1"
+		"enabled"		"1"
+	}
+	"ok"
+	{
+		"ControlName"		"Button"
+		"fieldName"		"ok"
+		"xpos"			"416"
+		"ypos"			"400"
+		"wide"			"128"
+		"tall"			"20"
+		"pinCorner"		"3"
+		"visible"		"1"
+		"enabled"		"1"
+		"labelText"		"#Cstrike_OK"
+		"textAlignment"		"center"
+		"Command"		"okay"
+		"Default"		"1"
+	}
+	"serverName"
+	{
+		"ControlName"		"Label"
+		"fieldName"		"serverName"
+		"xpos"			"40"
+		"ypos"			"14"
+		"wide"			"504"
+		"tall"			"48"
+		"visible"		"1"
+		"enabled"		"1"
+		"labelText"		""
+		"textAlignment"		"west"
+		"font"			"Title"
+		"wrap"			"0"
+	}
+}
