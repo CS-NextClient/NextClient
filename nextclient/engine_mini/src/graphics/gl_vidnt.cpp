@@ -16,7 +16,6 @@
 #include "common/common.h"
 #include "common/sys_dll.h"
 #include "console/console.h"
-#include "graphics/detailtexture.h"
 #include "graphics/gl_local.h"
 #include "graphics/gl_draw.h"
 #include "graphics/render/render_debug.h"
@@ -120,7 +119,6 @@ static void CheckMultiTextureExtensions()
             {
                 Con_DPrintf(ConLogType::Info, "%d texture units.  Detail texture supported.\n", num);
                 gl_mtexable = num;
-                DT_Initialize();
             }
         }
     }
@@ -279,10 +277,9 @@ void GL_Config()
     }
 }
 
-// The original engine's GL_Init runs before this one. Both execute
-// CheckMultiTextureExtensions(), which searches gl_extensions for
-// "GL_ARB_multitexture ". Patching data_arb_multitexture with a fake string
-// is the way to prevent the engine's own copy from enabling multitexture.
+// The stock GL_Init runs next. Its extension check calls the DT_Initialize hook
+// for both detail texture setup and cvar registration. When multitexture is
+// disabled, patch the extension name so the stock check skips it too.
 // On Linux the string lives in .rodata, hence the SetProtect.
 void GL_Init()
 {
