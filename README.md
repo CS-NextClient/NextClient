@@ -139,6 +139,10 @@ bindlist
 
 ## Installation
 
+> **Do not install NextClient in the game folder managed by Steam.** Use a separate copy of the game outside all Steam libraries. Modifying the original game files puts you at risk of a VAC ban.
+
+Start Steam before launching NextClient and keep it running while you play.
+
 ### Windows
 
 #### Automatic installation
@@ -185,8 +189,6 @@ chmod +x nextclient.sh cstrike.exe
 ```
 
 `nextclient.sh` runs the native Linux client through the Steam Runtime. It finds the runtime in regular and Snap Steam installations. Arguments are passed to the game, for example `./nextclient.sh -windowed`.
-
-**Use a separate game copy outside the Steam folder. Installing NextClient in Steam's managed game folder risks a VAC ban.**
 
 ## Connect to a server by link
 
