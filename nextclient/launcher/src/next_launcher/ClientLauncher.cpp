@@ -291,10 +291,8 @@ bool ClientLauncher::Run()
     }
 #endif
 
-    if (!is_relaunch_)
-    {
-        PrepareEngineCommandLine();
-    }
+    // Older launchers set NEXTCLIENT_RELAUNCH during self-update without adding engine defaults.
+    PrepareEngineCommandLine();
 
     UpdaterDoneStatus updater_done = RunStartupUpdater();
     EngineSessionResult run_result = EngineSessionResult::Exit;
