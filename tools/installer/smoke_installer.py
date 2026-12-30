@@ -55,8 +55,7 @@ def Main(arguments=None):
     root.mkdir(parents=True, exist_ok=False)
     source = root / "source with spaces"
     stock = {"hw.dll": b"synthetic legacy engine", "cstrike/cl_dlls/client.dll": b"synthetic legacy client",
-             "valve/resource.wad": b"stock resources", "cstrike/config.cfg": b'volume "0.8"\r\n',
-             "setting_guard.ini": b"custom guard"}
+             "valve/resource.wad": b"stock resources", "cstrike/config.cfg": b'volume "0.8"\r\n'}
     for name, data in stock.items():
         Write(source / name, data)
     baseline = root / "baseline.json"
@@ -104,6 +103,8 @@ def Main(arguments=None):
             raise AssertionError("Installer left an uncommitted transaction")
         if not (destination / "unins000.exe").is_file():
             raise AssertionError("Uninstaller is missing from the game root")
+        if (destination / "setting_guard.ini").read_bytes() != (payload / "setting_guard.ini").read_bytes():
+            raise AssertionError(f"{label}: setting_guard.ini does not match the package")
     previous_shortcuts = StartMenuShortcuts()
     Install(executable, destination, "new", "new")
     first_shortcuts = StartMenuShortcuts() - previous_shortcuts
@@ -114,7 +115,9 @@ def Main(arguments=None):
     if len(second_shortcuts) != 1 or not first_shortcuts.issubset(StartMenuShortcuts()):
         raise AssertionError("Independent installations share a Start menu shortcut")
     Write(destination / "custom.map", b"user map")
+    Write(destination / "setting_guard.ini", b"edited guard")
     Write(payload / "cstrike.exe", bytes(image) + b"version 2")
+    Write(payload / "setting_guard.ini", b"shipped guard 2")
     Write(payload / "cstrike/resource/ui.txt", b"UI 2")
     second_bundle = root / "bundle-2"
     builder.CreateBundle(second_bundle, payload, "0.0.2-smoke", "synthetic", assets, baseline)
@@ -132,6 +135,7 @@ def Main(arguments=None):
     zip_destination = root / "zip-installed"
     shutil.copytree(source, zip_destination)
     shutil.copytree(payload, zip_destination, dirs_exist_ok=True)
+    Write(zip_destination / "setting_guard.ini", resources["setting_guard.ini"])
     Write(zip_destination / "custom.dem", b"user demo")
     Install(second_executable, zip_destination, "update", "zip-update")
     def Uninstall(destination, mode, label):

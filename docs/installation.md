@@ -23,7 +23,7 @@ The space estimate includes the copied Steam files, the NextClient package, and 
 3. Select the existing game folder. Installations from a ZIP and from this installer are supported. Browse uses the exact selected directory without appending a folder name. A Steam source is not required for this mode.
 4. Complete setup. The installer checks space for replacement files and backups before updating.
 
-Updates preserve existing `*.cfg`, `setting_guard.ini`, and files outside the release package. Files under `platform/defaults` are updated. An obsolete package file is removed only when the installer can confirm that it belongs to the previous installation and has not been modified. Unknown files in a ZIP installation are retained. Update mode does not offer the desktop shortcut checkbox.
+Updates preserve existing `*.cfg` and files outside the release package. Files under `platform/defaults` are updated. An obsolete package file is removed only when the installer can confirm that it belongs to the previous installation and has not been modified. Unknown files in a ZIP installation are retained. Update mode does not offer the desktop shortcut checkbox.
 
 ## Cancel or recover an operation
 

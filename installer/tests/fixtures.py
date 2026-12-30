@@ -18,7 +18,6 @@ class InstallerFixture(unittest.TestCase):
             "cstrike/cl_dlls/client.dll": b"legacy client",
             "valve/a.wad": b"original resource",
             "cstrike/config.cfg": b'volume "0.8"\r\n',
-            "setting_guard.ini": b"user setting",
             "cstrike/custom.dem": b"user demo",
         }
         self.overlay = {
@@ -47,9 +46,8 @@ class InstallerFixture(unittest.TestCase):
                 path.unlink()
         for name, data in self.overlay.items():
             self.Write(overlay_root / name, data)
-        policy = {"schema_version": 1, "include": ["*"], "exclude": [],
-                  "preserve_existing": ["*.cfg", "setting_guard.ini"], "hooks": []}
-        self.Write(self.bundle / "policy.json", json.dumps(policy).encode())
+        policy = Path(__file__).resolve().parents[1] / "policy.json"
+        self.Write(self.bundle / "policy.json", policy.read_bytes())
         package = {
             "schema_version": 1, "configuration": "Release", "version": version,
             "source_revision": "synthetic", "baseline": {

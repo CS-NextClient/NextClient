@@ -18,23 +18,34 @@ class UpdateTests(InstallerFixture):
 
     def UpgradeBundle(self):
         self.overlay["cstrike.exe"] = b"launcher 2"
+        self.overlay["setting_guard.ini"] = b"package guard 2"
         self.overlay["new-resource.txt"] = b"new resource"
         self.Bundle("2.0.0")
 
     def test_zip_update_adopts_without_removing_unknown_files(self):
         shutil.copytree(self.source, self.destination)
         for name, data in self.overlay.items():
-            if not name.endswith(".cfg") and name != "setting_guard.ini":
+            if not name.endswith(".cfg"):
                 self.Write(self.destination / name, data)
         self.Write(self.destination / "old-unknown.dll", b"unknown")
         self.UpgradeBundle()
         core.Update(self.bundle, self.destination)
         self.assertEqual((self.destination / "cstrike.exe").read_bytes(), b"launcher 2")
         self.assertEqual((self.destination / "old-unknown.dll").read_bytes(), b"unknown")
+        self.assertEqual((self.destination / "setting_guard.ini").read_bytes(), self.overlay["setting_guard.ini"])
         self.assertEqual((self.destination / "cstrike/config.cfg").read_bytes(), b'volume "0.8"\r\n')
         core.Uninstall(self.destination, removal_mode="full")
         self.assertFalse(self.destination.exists())
         self.assertTrue((self.source / "hw.dll").exists())
+
+    def test_update_replaces_edited_guard_and_preserves_cfg_on_each_run(self):
+        self.Installed()
+        self.UpgradeBundle()
+        for edit in (b"custom guard", b"edited again"):
+            self.Write(self.destination / "setting_guard.ini", edit)
+            core.Update(self.bundle, self.destination)
+            self.assertEqual((self.destination / "setting_guard.ini").read_bytes(), self.overlay["setting_guard.ini"])
+            self.assertEqual((self.destination / "cstrike/config.cfg").read_bytes(), self.source_files["cstrike/config.cfg"])
 
     def test_update_removes_only_unchanged_obsolete_package_files(self):
         self.overlay["obsolete.bin"] = b"old package"
@@ -53,10 +64,12 @@ class UpdateTests(InstallerFixture):
 
     def test_deferred_update_rolls_back_and_requires_matching_identifier(self):
         self.Installed()
+        self.Write(self.destination / "setting_guard.ini", b"custom guard")
         before = self.Inventory(self.destination)
         self.UpgradeBundle()
         result = core.Update(self.bundle, self.destination, defer_commit=True)
         self.assertEqual(result["state"], "pending")
+        self.assertEqual((self.destination / "setting_guard.ini").read_bytes(), self.overlay["setting_guard.ini"])
         with self.assertRaises(ValueError):
             core.Complete(self.destination, "wrong", commit=True)
         core.Complete(self.destination, result["operation_id"], commit=False)

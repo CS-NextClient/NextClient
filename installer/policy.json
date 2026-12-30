@@ -2,6 +2,6 @@
   "schema_version": 1,
   "include": ["*"],
   "exclude": [],
-  "preserve_existing": ["*.cfg", "setting_guard.ini"],
+  "preserve_existing": ["*.cfg"],
   "hooks": []
 }

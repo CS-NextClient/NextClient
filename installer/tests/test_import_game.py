@@ -7,13 +7,13 @@ from installer.tests.fixtures import InstallerFixture
 
 
 class InstallTests(InstallerFixture):
-    def test_new_install_copies_and_preserves_source_and_settings(self):
+    def test_new_install_uses_packaged_guard_and_preserves_source_and_cfg(self):
         before = self.Inventory(self.source)
         core.InstallNew(self.bundle, self.source, self.destination)
         self.assertEqual(before, self.Inventory(self.source))
         self.assertEqual((self.destination / "cstrike.exe").read_bytes(), b"launcher 1")
         self.assertEqual((self.destination / "cstrike/config.cfg").read_bytes(), b'volume "0.8"\r\n')
-        self.assertEqual((self.destination / "setting_guard.ini").read_bytes(), b"user setting")
+        self.assertEqual((self.destination / "setting_guard.ini").read_bytes(), self.overlay["setting_guard.ini"])
         self.assertTrue((self.destination / "empty").is_dir())
         self.assertTrue((self.destination / ".nextclient/receipt.json").is_file())
 
@@ -80,6 +80,7 @@ class InstallTests(InstallerFixture):
         self.Write(self.destination / "cstrike/resource/ui.txt", b"modified")
         core.Uninstall(self.destination)
         self.assertFalse((self.destination / "cstrike.exe").exists())
+        self.assertFalse((self.destination / "setting_guard.ini").exists())
         self.assertEqual((self.destination / "cstrike/resource/ui.txt").read_bytes(), b"modified")
         self.assertEqual((self.destination / "cstrike/config.cfg").read_bytes(), b'volume "0.8"\r\n')
         self.assertEqual((self.destination / "cstrike/custom.map").read_bytes(), b"new map")
