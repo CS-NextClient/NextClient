@@ -2,7 +2,7 @@
 
 [Russian version](installation-and-factory.ru.md) | [Testing index](README.md)
 
-Use these checks before installing a changed set of modules. They verify installation behavior in temporary destinations and check the interface exposed by the prepared NitroApi library. They run without the game or a server.
+Before installation, run the automated checks in temporary directories to verify the package and the prepared NitroApi library. After installation, use the manual check to test the listen server in the game.
 
 ## Installation preflight
 
@@ -14,7 +14,7 @@ cmake --build --preset ninja-tests-release --target verify-nitro-api-factory
 ctest --test-dir build/ninja-tests -C Release -R '^(installation-preflight|nitro-api-shipping-factory.*)$' --output-on-failure
 ```
 
-The installation check must reject missing material content represented by Git LFS pointers before changing the destination. With complete inputs, it must install the expected platform files and profiling runtime when enabled. Repeated Linux installation must preserve the original VGUI backup.
+The installation check must reject Git LFS pointers, a missing ReGameDLL library, a missing bot database or a missing radio recording before changing the destination. With complete inputs, it must install the server library for the selected platform, keep existing game settings and install the profiling runtime when enabled. Repeated Linux installation must preserve the original VGUI backup.
 
 The checks use temporary destinations inside the build directory. They do not install the build into the developer's game. A passing preflight verifies those conditions; recovery from an operating-system copy failure requires separate evidence.
 
@@ -59,3 +59,12 @@ The positive CTest case is `nitro-api-shipping-factory`; `nitro-api-shipping-fac
 Build the changed libraries and the modules that use their interfaces from one revision. Use the same platform, preset, configuration, and profiling setting for the entire set. Record the prepared set with absolute paths, byte lengths, and SHA-256 values. Complete checks before installation, then compare every installed file against that manifest.
 
 Compilation, prepared-library checks, installation, and game observations are separate results. Reuse valid checks for an unchanged source/build snapshot. Continue with the relevant [monitor](performance-monitor.md), [material scene](material-editor-scene.md), or [Studio](studio-rendering.md) procedure.
+
+## Manual listen server check
+
+Use a [separate game copy](../../README.md#installation) with the complete package. ReGameDLL enables bot support on listen servers automatically.
+
+1. In **New Game**, select `de_dust2`, allow at least four players, enable two bots and select Hard difficulty. Join a team. On a map without a navigation file, let the bots finish analyzing the map and rejoin after the map reloads.
+2. Run `game version`, `bot_difficulty`, `bot_quota` and `status` in the console. Expect ReGameDLL `5.30.0.814` (possibly with the `-dev` suffix), difficulty `2`, quota `2` and two bots alongside the host. Check that the bots move after freeze time.
+3. Run `bot_kick` and check that the host remains alone. Run `bot_add_t` and `bot_add_ct` and confirm that each team gets one bot.
+4. Disconnect, start another game with bots unchecked and join a team. Expect `bot_quota 0` and no bots.

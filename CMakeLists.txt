@@ -193,6 +193,7 @@ if (NOT NEXTCLIENT_BUILD_TESTS)
     )
 
     if (NEXTCLIENT_INSTALL_DIR AND (WIN32 OR UNIX))
+        include(cmake/PrepareReGameDLL.cmake)
         if (WIN32)
             set(NEXTCLIENT_INSTALL_PLATFORM Windows)
         else ()

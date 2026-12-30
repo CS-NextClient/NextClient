@@ -1,6 +1,7 @@
 set(INSTALL_PLATFORM @NEXTCLIENT_INSTALL_PLATFORM@)
 set(INSTALL_DIRECTORY [==[@NEXTCLIENT_INSTALL_DIR@]==])
 set(INSTALL_ASSETS_DIRECTORY [==[@NEXTCLIENT_ROOT@/assets]==])
+set(INSTALL_REGAMEDLL_DIRECTORY [==[@regamedll_directory@/bin]==])
 set(INSTALL_LIBRARY_SOURCES
     [==[$<TARGET_FILE:next_launcher>]==]
     [==[$<TARGET_FILE:engine_mini>]==]

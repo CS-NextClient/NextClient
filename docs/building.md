@@ -143,6 +143,8 @@ cmake --build --preset linux-release --target BUILD_ALL
 
 To run the client, prepare a separate game copy outside Steam in the destination directory using the [installation instructions](../README.md#installation). On Linux, use the native Linux game files. `BUILD_ALL` copies libraries, assets, and the `nextclient.sh` launcher script for Linux. With profiling enabled, the package also includes the Tracy runtime library.
 
+When you configure an installation, CMake downloads [ReGameDLL_CS 5.30.0.814](https://github.com/rehlds/ReGameDLL_CS/releases/tag/5.30.0.814) and verifies the archive's SHA-256. For an offline build, place `regamedll-bin-5.30.0.814.zip` in `<binaryDir>/regamedll/` before configuring. `BUILD_ALL` replaces the listen server library in the game copy (`cstrike/dlls/mp.dll` on Windows or `cstrike/dlls/cs.so` on Linux) and installs `cstrike/delta.lst`. It keeps existing `cstrike/game.cfg` and `cstrike/game_init.cfg` files. Use an empty destination to package the upstream defaults.
+
 To prepare a Windows distribution package, select a separate package directory and follow the [installer build guide](tools/installer.md).
 
 ### Local preset

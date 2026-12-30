@@ -20,14 +20,29 @@ class BuilderTests(InstallerFixture):
         struct.pack_into("<H", image, 68, 0x14c)
         struct.pack_into("<H", image, 88, 0x10b)
         for name in ("cstrike.exe", "next_engine_mini.dll", "FileSystem_Proxy.dll",
-                     "cstrike/cl_dlls/client_mini.dll", "cstrike/cl_dlls/GameUI.dll",
+                     "cstrike/cl_dlls/client_mini.dll", "cstrike/cl_dlls/GameUI.dll", "cstrike/dlls/mp.dll",
                      "steam_api.dll", "nitro_api2.dll", "vgui2.dll", "crashpad_handler.exe"):
             self.Write(self.payload / name, image)
+        for name in ("cstrike/delta.lst", "cstrike/game.cfg", "cstrike/game_init.cfg"):
+            self.Write(self.payload / name, b"server data")
 
     def test_complete_payload_has_independently_checked_hashes(self):
         files = builder.ValidatePayload(self.payload, self.assets)
-        self.assertEqual(len(files), 10)
+        self.assertEqual(len(files), 14)
         self.assertEqual(files["cstrike/resource/ui.txt"], hashlib.sha256(b"UI").hexdigest())
+
+    def test_regamedll_requires_windows_library_and_server_data(self):
+        for name in ("cstrike/dlls/mp.dll", "cstrike/delta.lst", "cstrike/game.cfg", "cstrike/game_init.cfg"):
+            with self.subTest(name=name):
+                path = self.payload / name
+                content = path.read_bytes()
+                path.unlink()
+                with self.assertRaisesRegex(ValueError, "missing="):
+                    builder.ValidatePayload(self.payload, self.assets)
+                path.write_bytes(content)
+        self.Write(self.payload / "cstrike/dlls/mp.dll", b"not a PE image")
+        with self.assertRaisesRegex(ValueError, "Invalid Windows image"):
+            builder.ValidatePayload(self.payload, self.assets)
 
     def test_missing_binary_and_unexpected_original_are_rejected(self):
         (self.payload / "vgui2.dll").unlink()

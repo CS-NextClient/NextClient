@@ -143,6 +143,8 @@ cmake --build --preset linux-release --target BUILD_ALL
 
 Для запуска клиента подготовьте в папке назначения отдельную копию игры вне Steam по [инструкции установки](../README.ru.md#установка). В Linux используйте файлы нативной Linux-версии игры. `BUILD_ALL` копирует библиотеки, ресурсы и скрипт запуска `nextclient.sh` для Linux. Если включено профилирование, в комплект также входит библиотека Tracy.
 
+Если задана папка установки, при конфигурации CMake скачивает [ReGameDLL_CS 5.30.0.814](https://github.com/rehlds/ReGameDLL_CS/releases/tag/5.30.0.814) и проверяет SHA-256 архива. Для сборки без доступа к GitHub заранее положите `regamedll-bin-5.30.0.814.zip` в `<binaryDir>/regamedll/`. Цель `BUILD_ALL` заменяет библиотеку локального сервера в копии игры (`cstrike/dlls/mp.dll` в Windows или `cstrike/dlls/cs.so` в Linux) и устанавливает `cstrike/delta.lst`. Существующие файлы `cstrike/game.cfg` и `cstrike/game_init.cfg` сохраняются. Чтобы в пакет попали исходные настройки ReGameDLL, укажите пустую папку назначения.
+
 Для подготовки пакета Windows к распространению укажите отдельную папку пакета и следуйте [руководству по сборке установщика](tools/installer.ru.md).
 
 ### Локальный пресет
