@@ -29,7 +29,6 @@ namespace render
     void Shaders_WarmUp(const ProgramDesc* descs, int count);
 
     // Material candidates require an embedded manifest and both shader stages.
-    // The material catalog validates each manifest before use.
     std::vector<std::string> Shaders_ListPrograms();
 
     // Changes whenever a device reset invalidates cached program pointers.

@@ -1,10 +1,10 @@
-#include <gtest/gtest.h>
-
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+#include <gtest/gtest.h>
 
 #include "graphics/render/shader_manager.h"
 #include "graphics/render/material/StudioProgramContract.h"
@@ -46,7 +46,7 @@ namespace
 
 TEST(StudioProgramContractTest, ListsOnlyMaterialPrograms)
 {
-    const std::vector<std::string> programs = render::Shaders_ListPrograms();
+    std::vector<std::string> programs = render::Shaders_ListPrograms();
 
     for (const char* name : {"studio", "weapon_finish"})
     {
