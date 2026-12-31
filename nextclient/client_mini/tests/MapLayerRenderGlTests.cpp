@@ -156,6 +156,17 @@ namespace
 
     TEST_P(MapLayerRenderGlTest, LongMapResolvesAGapSmallerThanOneSquareTexturePixel)
     {
+        GLint texture_limit = 0;
+        GLint depth_limit = 0;
+        GLint viewport[2]{};
+        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &texture_limit);
+        glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &depth_limit);
+        glGetIntegerv(GL_MAX_VIEWPORT_DIMS, viewport);
+        if (texture_limit < 4096 || depth_limit < 4096 || viewport[0] < 4096 || viewport[1] < 256)
+        {
+            GTEST_SKIP() << "The subpixel gap requires a 4096 x 256 render target";
+        }
+
         RadarMapLayerFixture fixture;
         fixture.AddFloor(0.0f, {{0, 0}, {1022, 512}});
         fixture.AddFloor(0.0f, {{1026, 0}, {8192, 512}});

@@ -57,6 +57,8 @@ float FloorEdge(vec2 uv)
         texture2D(uLayerMask, uv - vec2(0.0, pixel.y)).r
     );
 
+    // A clamped sample outside the map repeats the last texel of the floor.
+    neighbors *= step(pixel.xxyy, vec4(1.0 - uv.x, uv.x, 1.0 - uv.y, uv.y));
     vec4 missing = 1.0 - neighbors;
     float peak = max(max(missing.x, missing.y), max(missing.z, missing.w));
     return clamp(dot(missing, vec4(0.55)) + 0.35 * peak, 0.0, 1.0);

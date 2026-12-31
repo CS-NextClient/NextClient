@@ -5,15 +5,14 @@
 
 #include "main.h"
 
-#include "hud/radar/integration/Performance.h"
-#include "hud/radar/map/MapRender.h"
-
 #include <glad/glad.h>
 #include <ncl_gl/loader.h>
 #include <ncl_math/aabb.h>
 #include <ncl_math/vec3.h>
 
-#include "hud/radar/render/RadarDrawInternal.h"
+#include "RadarDrawInternal.h"
+#include "hud/radar/integration/Performance.h"
+#include "hud/radar/map/MapRender.h"
 
 namespace
 {

@@ -60,25 +60,6 @@ namespace
         return color;
     }
 
-    RuntimeMap CreateLayerMap(const std::array<unsigned char, 2>& mask)
-    {
-        RuntimeMap map;
-        glActiveTexture(GL_TEXTURE0);
-        glGenTextures(1, &map.texture);
-        glBindTexture(GL_TEXTURE_2D, map.texture);
-        const std::array<unsigned char, 4> color{96, 48, 32, 255};
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, color.data());
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-
-        glGenTextures(1, &map.layer_mask);
-        glBindTexture(GL_TEXTURE_2D, map.layer_mask);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 2, 1, 0, GL_RED, GL_UNSIGNED_BYTE, mask.data());
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-
-        return map;
-    }
-
     void ShaderFailure(const char* format, ...)
     {
         ADD_FAILURE() << format;
@@ -266,6 +247,28 @@ namespace
             return count;
         }
     };
+
+    RuntimeMap CreateLayerMap(const std::array<unsigned char, 2>& mask)
+    {
+        RuntimeMap map;
+        glActiveTexture(GL_TEXTURE0);
+        glGenTextures(1, &map.texture);
+        glBindTexture(GL_TEXTURE_2D, map.texture);
+        std::array<unsigned char, 4> color{96, 48, 32, 255};
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, color.data());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+
+        glGenTextures(1, &map.layer_mask);
+        glBindTexture(GL_TEXTURE_2D, map.layer_mask);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 2, 1, 0, GL_RED, GL_UNSIGNED_BYTE, mask.data());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+        return map;
+    }
 } // namespace
 
 TEST_F(RadarDrawGlTest, LayerMaskRotatesWithMapAndRestoresTextureUnits)
@@ -324,6 +327,27 @@ TEST_F(RadarDrawGlTest, LayerMaskRotatesWithMapAndRestoresTextureUnits)
     glActiveTexture(GL_TEXTURE0);
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
     EXPECT_EQ((GLuint)texture, map.layer_mask);
+    MapRender_Free(map);
+    EXPECT_EQ(glGetError(), GL_NO_ERROR);
+}
+
+TEST_F(RadarDrawGlTest, OutlinesAllOuterEdgesOfAFloorThatFillsTheMap)
+{
+    RuntimeMap map = CreateLayerMap({255, 255});
+    ncl_math::Vector2 corners[] = {{16, 16}, {112, 16}, {112, 112}, {16, 112}};
+    glClearColor(0, 0, 0, 0);
+    glClear(GL_COLOR_BUFFER_BIT);
+    draw_.DrawMapTexture(map, corners, {1, 1, 1, 1}, {64, 64}, 60, false, true);
+
+    ncl_math::Color center = ReadPixel(64, 64);
+    for (ncl_math::Color edge : {ReadPixel(16, 64), ReadPixel(111, 64), ReadPixel(64, 16), ReadPixel(64, 111)})
+    {
+        EXPECT_GT(edge.b, center.b);
+        EXPECT_EQ(edge.a, center.a);
+    }
+    EXPECT_EQ(ReadPixel(17, 64), center);
+    EXPECT_EQ(ReadPixel(15, 64).a, 0);
+
     MapRender_Free(map);
     EXPECT_EQ(glGetError(), GL_NO_ERROR);
 }
