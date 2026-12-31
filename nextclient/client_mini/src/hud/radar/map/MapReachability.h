@@ -16,7 +16,7 @@ struct RadarPlatformModel
 {
     int model{};
     float lip{};
-    int touch_trigger{};
+    std::vector<int> touch_triggers;
 };
 
 struct RadarMapEntities
@@ -36,5 +36,5 @@ struct RadarMapReachability
     std::string reason;
 };
 
-bool MapReachability_ReadEntities(std::string_view entities, float crouch_min_z, RadarMapEntities& out);
+RadarMapEntities MapReachability_ReadEntities(std::string_view entities, float crouch_min_z);
 RadarMapReachability MapReachability_Analyze(const RadarMapGeometry& geometry, const taskcoro::CancellationToken* token = nullptr);

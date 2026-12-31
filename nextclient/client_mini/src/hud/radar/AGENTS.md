@@ -103,8 +103,8 @@ Includes, member defaults, naming forms, comments, casts and braces are project-
   aliases.
 - The `Check` half of the predicate rule lands here as `RadarDrawContext::CheckPrimsAvailable` (one-time
   shader init), `RadarText::CheckAvailable` (creates the font) and
-  `RadarVisibility::CheckPointVisible` (runs engine traces); `get_map_objectives` is the accessor
-  that is not plain, since it parses the entity lump.
+  `RadarVisibility::CheckPointVisible` (runs engine traces). `EnsureMapObjectives` parses the
+  entity lump when the map or site letters change.
 
 ## Building and checking
 

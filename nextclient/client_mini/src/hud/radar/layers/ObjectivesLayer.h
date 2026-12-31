@@ -62,7 +62,7 @@ public:
     void OnVidInit();
     void ResetLayerCache();
 
-    // Refresh before collecting or drawing objectives for this frame.
+    // Reparse the entity lump when the map or the requested site letters change.
     const RadarMapObjectives& EnsureMapObjectives(std::string_view letters);
 
 private:

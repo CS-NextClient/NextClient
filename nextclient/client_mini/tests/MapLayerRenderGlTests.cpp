@@ -95,17 +95,22 @@ namespace
         }
     };
 
-    TEST_P(MapLayerRenderGlTest, DropPlatformFillsOnlyItsFootprintOverAVoidWithoutAMaterial)
+    void AddPlatform(RadarMapLayerFixture& fixture, float height)
     {
-        RadarMapLayerFixture fixture;
-        fixture.AddFloor(0, {{0, 0}, {256, 1024}});
-        fixture.AddFloor(0, {{768, 0}, {1024, 1024}});
-        fixture.AddFloor(64, {{448, 448}, {576, 576}});
+        fixture.AddFloor(height, {{448, 448}, {576, 576}});
         RadarMapSurface& platform = fixture.geometry.surfaces.back();
         platform.platform = true;
         platform.surface_id = 100;
         fixture.geometry.platforms.push_back(std::move(platform));
         fixture.geometry.surfaces.pop_back();
+    }
+
+    TEST_P(MapLayerRenderGlTest, DropPlatformFillsOnlyItsFootprintOverAVoidWithoutAMaterial)
+    {
+        RadarMapLayerFixture fixture;
+        fixture.AddFloor(0, {{0, 0}, {256, 1024}});
+        fixture.AddFloor(0, {{768, 0}, {1024, 1024}});
+        AddPlatform(fixture, 64);
 
         RadarMapLayers map;
         ASSERT_EQ(map.Build(std::move(fixture.geometry)), RadarMapStatus::Ready);
@@ -130,14 +135,13 @@ namespace
         RadarMapLayerFixture fixture;
         fixture.AddFloor(0, {{0, 0}, {1024, 1024}});
         fixture.AddFloor(256, {{0, 0}, {256, 1024}});
-        fixture.AddFloor(192, {{448, 448}, {576, 576}});
-        fixture.geometry.platforms.push_back(std::move(fixture.geometry.surfaces.back()));
-        fixture.geometry.surfaces.pop_back();
-        fixture.geometry.platforms.back().platform = true;
+        AddPlatform(fixture, 192);
 
         RadarMapLayers map;
         ASSERT_EQ(map.Build(std::move(fixture.geometry)), RadarMapStatus::Ready);
-        RadarLayerOverrides overrides{{{"lower", -128, 128}, {"upper", 128, 384}}, {}, {{{512, 400, 180}, {600, 600, 200}}}};
+        RadarLayerOverrides overrides;
+        overrides.layers = {{"Lower", -128, 128}, {"Upper", 128, 384}};
+        overrides.hides.push_back({{512, 400, 180}, {600, 600, 200}});
         std::string error;
         ASSERT_TRUE(map.ApplyOverrides(overrides, error)) << error;
         ASSERT_EQ(map.get_layers().size(), 2u);
@@ -152,6 +156,36 @@ namespace
         std::array<unsigned char, 4> color = Pixel(upper, 480, 512);
         EXPECT_GT(color[0], color[1]);
         EXPECT_GT(color[1], color[2]);
+    }
+
+    TEST_P(MapLayerRenderGlTest, PlatformCrossingARegionIsSplitBetweenLayers)
+    {
+        RadarMapLayerFixture fixture;
+        fixture.AddFloor(0, {{0, 0}, {1024, 1024}});
+        fixture.AddFloor(256, {{0, 0}, {256, 1024}});
+        AddPlatform(fixture, 64);
+
+        RadarMapLayers map;
+        ASSERT_EQ(map.Build(std::move(fixture.geometry)), RadarMapStatus::Ready);
+        RadarLayerOverrides overrides;
+        overrides.layers = {{"Lower", -128, 128}, {"Upper", 128, 384}};
+        overrides.regions.push_back({"Upper", {{512, 400, 60}, {600, 600, 80}}});
+        std::string error;
+        ASSERT_TRUE(map.ApplyOverrides(overrides, error)) << error;
+        ASSERT_EQ(map.get_layers().size(), 2u);
+        EXPECT_EQ(map.Locate({544, 512, 64}, RadarLayerQuery::Below).layer, 0);
+
+        MapLayerRenderer renderer{performance_};
+        LiveMapRelease renderer_release{renderer};
+        ASSERT_EQ(renderer.Ensure(map, materials_, 1, GetParam(), 1), RadarMapStatus::Ready);
+        const RuntimeMap& upper = *renderer.get_map(1);
+        EXPECT_EQ(Pixel(upper.layer_mask, 480, 512)[0], 0);
+        EXPECT_EQ(Pixel(upper.layer_mask, 544, 512)[0], 255);
+
+        ASSERT_EQ(renderer.Ensure(map, materials_, 0, GetParam(), 2), RadarMapStatus::Ready);
+        std::array<unsigned char, 4> left = Pixel(*renderer.get_map(0), 480, 512);
+        EXPECT_GT(left[1], left[2]);
+        EXPECT_GT(left[0], left[1]);
     }
 
     TEST_P(MapLayerRenderGlTest, LongMapResolvesAGapSmallerThanOneSquareTexturePixel)

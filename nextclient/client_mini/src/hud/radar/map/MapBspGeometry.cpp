@@ -245,9 +245,9 @@ namespace
         return true;
     }
 
-    bool CoversPoint(const goldsrc::dmodel_t& model, ncl_math::Vector3 point)
+    ncl_math::Aabb2 ModelFootprint(const goldsrc::dmodel_t& model)
     {
-        return point.x >= model.mins[0] && point.x <= model.maxs[0] && point.y >= model.mins[1] && point.y <= model.maxs[1];
+        return {ncl_math::Vector2::Ref(model.mins), ncl_math::Vector2::Ref(model.maxs)};
     }
 
     void CopyPlatforms(const goldsrc::model_t& world, const RadarMapEntities& entities, RadarMapGeometry& geometry)
@@ -259,12 +259,13 @@ namespace
 
         for (const RadarPlatformModel& platform : entities.platforms)
         {
-            if (platform.model >= world.numsubmodels || platform.touch_trigger >= world.numsubmodels)
+            if (platform.model >= world.numsubmodels)
             {
                 continue;
             }
 
             const goldsrc::dmodel_t& model = world.submodels[platform.model];
+
             // GoldSrc expands each submodel bound by one unit on load.
             float top = model.maxs[2] - 1.0f;
             if (top - (model.mins[2] + 1.0f) <= platform.lip || model.numfaces <= 0 ||
@@ -273,21 +274,22 @@ namespace
                 continue;
             }
 
-            ncl_math::Vector3 center = (ncl_math::Vector3::Ref(model.mins) + ncl_math::Vector3::Ref(model.maxs)) * 0.5f;
-            center.z = top;
-            if (platform.touch_trigger)
+            ncl_math::Vector2 center = ModelFootprint(model).Center();
+            auto on_top = [&](int index) {
+                return index < world.numsubmodels && world.submodels[index].mins[2] + 1.0f == top &&
+                       ModelFootprint(world.submodels[index]).Contains(center);
+            };
+
+            if (!platform.touch_triggers.empty() && std::none_of(platform.touch_triggers.begin(), platform.touch_triggers.end(), on_top))
             {
-                const goldsrc::dmodel_t& trigger = world.submodels[platform.touch_trigger];
-                if (trigger.mins[2] + 1.0f != top || !CoversPoint(trigger, center))
-                {
-                    continue;
-                }
+                continue;
             }
 
             bool over_teleport = std::any_of(entities.teleports.begin(), entities.teleports.end(), [&](int index) {
                 return index < world.numsubmodels && world.submodels[index].mins[2] + 1.0f < top &&
-                       CoversPoint(world.submodels[index], center);
+                       ModelFootprint(world.submodels[index]).Contains(center);
             });
+
             if (!over_teleport)
             {
                 continue;
@@ -402,9 +404,9 @@ bool MapBspGeometry_Collect(
         geometry.surfaces.push_back(std::move(surface));
     }
 
-    RadarMapEntities entities;
-    if (world.entities && MapReachability_ReadEntities(world.entities, crouch_bounds.min.z, entities))
+    if (world.entities)
     {
+        RadarMapEntities entities = MapReachability_ReadEntities(world.entities, crouch_bounds.min.z);
         geometry.entry_points = std::move(entities.entry_points);
         CopyPlatforms(world, entities, geometry);
     }

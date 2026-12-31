@@ -509,15 +509,9 @@ void HudRadarAdvanced::LoadMapOverrides()
     char token[kComParseTokenSize];
     char* cursor = file;
 
-    while (cursor)
+    while ((cursor = gEngfuncs.COM_ParseFile(cursor, token)) != nullptr)
     {
-        token[0] = 0;
-        cursor = gEngfuncs.COM_ParseFile(cursor, token);
-
-        if (token[0])
-        {
-            tokens.emplace_back(token);
-        }
+        tokens.emplace_back(token);
     }
 
     gEngfuncs.COM_FreeFile(file);

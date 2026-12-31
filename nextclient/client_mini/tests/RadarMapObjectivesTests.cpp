@@ -35,17 +35,17 @@ TEST(MapOverrides, OptionalSectionsDoNotCarryOverBetweenMaps)
 {
     RadarMapOverrides parsed;
     std::string error;
-    const std::vector<std::string> legacy{"radar_layers", "{", "hide", "{", "mins", "0 0 0", "maxs", "1 1 1", "}", "}"};
+    std::vector<std::string> legacy{"radar_layers", "{", "hide", "{", "mins", "0 0 0", "maxs", "1 1 1", "}", "}"};
     ASSERT_TRUE(MapOverrides_Parse(legacy, parsed, error)) << error;
     ASSERT_TRUE(parsed.layers);
     EXPECT_EQ(parsed.layers->hides.size(), 1u);
 
-    const std::vector<std::string> labels{"radar", "{", "bomb_sites", "BA", "}"};
+    std::vector<std::string> labels{"radar", "{", "bomb_sites", "BA", "}"};
     ASSERT_TRUE(MapOverrides_Parse(labels, parsed, error)) << error;
     EXPECT_FALSE(parsed.layers);
     EXPECT_EQ(parsed.bomb_sites, "BA");
 
-    const std::vector<std::string> layers{"radar", "{", "layers", "{", "hide", "{", "mins", "0 0 0", "maxs", "1 1 1", "}", "}", "}"};
+    std::vector<std::string> layers{"radar", "{", "layers", "{", "hide", "{", "mins", "0 0 0", "maxs", "1 1 1", "}", "}", "}"};
     ASSERT_TRUE(MapOverrides_Parse(layers, parsed, error)) << error;
     ASSERT_TRUE(parsed.layers);
     EXPECT_EQ(parsed.layers->hides.size(), 1u);
@@ -54,10 +54,11 @@ TEST(MapOverrides, OptionalSectionsDoNotCarryOverBetweenMaps)
 
 TEST(MapOverrides, MalformedFileCannotApplyPartialOverrides)
 {
-    const std::vector<std::vector<std::string>> invalid{
+    std::vector<std::vector<std::string>> invalid{
         {},
         {"radar", "{", "bomb_sites", "}"},
         {"radar", "{", "bomb_sites", "", "}"},
+        {"radar", "{", "bomb_sites", "", "BA", "}"},
         {"radar", "{", "bomb_sites", "ABCDA", "}"},
         {"radar", "{", "bomb_sites", "b1", "}"},
         {"radar", "{", "bomb_sites", "AB", "bomb_sites", "BA", "}"},
@@ -72,7 +73,7 @@ TEST(MapOverrides, MalformedFileCannotApplyPartialOverrides)
     RadarMapOverrides parsed;
     parsed.bomb_sites = "BA";
 
-    for (const auto& tokens : invalid)
+    for (const std::vector<std::string>& tokens : invalid)
     {
         std::string error;
         EXPECT_FALSE(MapOverrides_Parse(tokens, parsed, error));

@@ -220,8 +220,7 @@ TEST(MapReachability, ConnectedFaceKeepsItsCompleteSourceContour)
 
 TEST(MapReachability, EntryPointsIncludeSpawnsAndTeleportDestinations)
 {
-    RadarMapEntities parsed;
-    ASSERT_TRUE(MapReachability_ReadEntities(
+    RadarMapEntities parsed = MapReachability_ReadEntities(
         R"(
         { "classname" "worldspawn" }
         { "origin" "+1 -2 3.5" "classname" "info_player_start" }
@@ -230,9 +229,8 @@ TEST(MapReachability, EntryPointsIncludeSpawnsAndTeleportDestinations)
         { "classname" "info_teleport_destination" "origin" "10 11 12" }
         { "classname" "light" "origin" "13 14 15" }
     )",
-        -18.0f,
-        parsed
-    ));
+        -18.0f
+    );
     ASSERT_EQ(parsed.entry_points.size(), 4u);
     EXPECT_EQ(parsed.entry_points[0], (ncl_math::Vector3{1.0f, -2.0f, 3.5f}));
     EXPECT_EQ(parsed.entry_points[3], (ncl_math::Vector3{10.0f, 11.0f, 31.0f}));
@@ -248,24 +246,36 @@ TEST(MapReachability, InvalidEntryDataClearsAllSeeds)
          })
     {
         SCOPED_TRACE(entities);
-        RadarMapEntities parsed;
-        EXPECT_FALSE(MapReachability_ReadEntities(entities, -18.0f, parsed));
+        RadarMapEntities parsed = MapReachability_ReadEntities(entities, -18.0f);
         EXPECT_TRUE(parsed.entry_points.empty());
     }
 }
 
+TEST(MapReachability, TruncatedEntityLumpDiscardsPartialBrushes)
+{
+    RadarMapEntities parsed = MapReachability_ReadEntities(
+        R"(
+        { "classname" "func_door" "model" "*1" "angle" "-2" }
+        { "classname" "trigger_teleport" "model" "*2" "target" "exit" }
+        { "classname" "info_player_start"
+    )",
+        -18.0f
+    );
+    EXPECT_TRUE(parsed.platforms.empty());
+    EXPECT_TRUE(parsed.teleports.empty());
+    EXPECT_TRUE(parsed.entry_points.empty());
+}
+
 TEST(MapReachability, TeleportTargetsSeedTheirPlayerContactPosition)
 {
-    RadarMapEntities parsed;
-    ASSERT_TRUE(MapReachability_ReadEntities(
+    RadarMapEntities parsed = MapReachability_ReadEntities(
         R"(
         { "classname" "info_target" "targetname" "exit" "origin" "32 32 96" }
         { "classname" "trigger_teleport" "target" "exit" }
         { "classname" "info_target" "targetname" "decoration" "origin" "32 32 200" }
     )",
-        -18.0f,
-        parsed
-    ));
+        -18.0f
+    );
     ASSERT_EQ(parsed.entry_points.size(), 1u);
     EXPECT_EQ(parsed.entry_points[0], (ncl_math::Vector3{32.0f, 32.0f, 115.0f}));
 

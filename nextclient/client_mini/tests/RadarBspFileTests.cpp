@@ -431,7 +431,7 @@ TEST(RadarBspFile, LocalMapAnalysis)
             ncl_math::Vector3 lower{group.bounds.min.x, group.bounds.min.y, group.min_height};
             ncl_math::Vector3 upper{group.bounds.max.x, group.bounds.max.y, group.max_height};
             ASSERT_TRUE(overrides.layers);
-            const auto& hides = overrides.layers->hides;
+            const std::vector<ncl_math::Aabb3>& hides = overrides.layers->hides;
             bool hidden = std::any_of(hides.begin(), hides.end(), [lower, upper](const ncl_math::Aabb3& hide) {
                 return hide.ContainsHalfOpen(lower) && hide.Contains(upper);
             });

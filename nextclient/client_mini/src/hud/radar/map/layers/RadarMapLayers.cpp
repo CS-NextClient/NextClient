@@ -3185,25 +3185,28 @@ void RadarMapLayers::FinishMeshes(const taskcoro::CancellationToken* token)
             return;
         }
 
-        ncl_math::Vector3 center = Centroid(platform.vertices);
-        if (!MapGeometry_CheckClearance(automatic_->geometry, center))
+        if (!MapGeometry_CheckClearance(automatic_->geometry, Centroid(platform.vertices)))
         {
             continue;
         }
 
-        int layer = OverrideLayer(center, overrides_, override_ids_);
-        if (layer == -1)
+        for (RadarMapSurface& piece : SplitOverrides(platform, overrides_))
         {
-            layer = Locate(center, RadarLayerQuery::Below).layer;
-            if (layer < 0)
+            ncl_math::Vector3 center = Centroid(piece.vertices);
+            int layer = OverrideLayer(center, overrides_, override_ids_);
+            if (layer == -1)
             {
-                layer = Locate(center, RadarLayerQuery::Nearest).layer;
+                layer = Locate(center, RadarLayerQuery::Below).layer;
+                if (layer < 0)
+                {
+                    layer = Locate(center, RadarLayerQuery::Nearest).layer;
+                }
             }
-        }
 
-        if (layer >= 0)
-        {
-            meshes_[layer].push_back(platform);
+            if (layer >= 0)
+            {
+                meshes_[layer].push_back(std::move(piece));
+            }
         }
     }
 
