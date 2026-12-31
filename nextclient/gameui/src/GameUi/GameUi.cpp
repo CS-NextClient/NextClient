@@ -303,11 +303,15 @@ void CGameUI::Initialize(CreateInterfaceFn *factories, int count)
     }
 
     g_pServerBrowser = (IServerBrowserEx*)CreateInterface(SERVERBROWSEREX_INTERFACE_VERSION, NULL);
+#ifdef _WIN32
     CreateInterfaceFn factory = Sys_GetFactory("next_engine_mini.dll");
+#else
+    CreateInterfaceFn factory = Sys_GetFactory("./next_engine_mini.dll");
+#endif
     g_pEngineMini = factory ? static_cast<EngineMiniInterface*>(factory(ENGINE_MINI_INTERFACE_VERSION, nullptr)) : nullptr;
     if (!g_pEngineMini)
     {
-        Error("next_engine_mini.dll is missing required interface " ENGINE_MINI_INTERFACE_VERSION);
+        Error(_T("next_engine_mini.dll is missing required interface " ENGINE_MINI_INTERFACE_VERSION));
         return;
     }
 
