@@ -234,7 +234,6 @@ void HudCrosshair::DrawCrosshair(float flTime, int weaponid)
     int iBarSize = crosshair::BarSize(m_flCrosshairDistance, iDistance);
 
     CalculateCrosshairColor();
-    CalculateCrosshairDrawMode();
     CalculateCrosshairSize();
 
     float flCrosshairDistance = m_flCrosshairDistance;
@@ -247,7 +246,7 @@ void HudCrosshair::DrawCrosshair(float flTime, int weaponid)
     if (cl()->gHUD->m_NightVision->m_fOn)
         DrawCrosshairEx(iBarSize, flCrosshairDistance, false, {250, 50, 50, 255});
     else
-        DrawCrosshairEx(iBarSize, flCrosshairDistance, m_bAdditive, m_color.WithAlpha(255));
+        DrawCrosshairEx(iBarSize, flCrosshairDistance, cl_crosshair_translucent_->value > 0.0f, m_color.WithAlpha(255));
 }
 
 int HudCrosshair::GetWeaponAccuracyFlags(int iWeaponID)
@@ -369,16 +368,6 @@ void HudCrosshair::CalculateCrosshairColor()
             }
         }
     }
-}
-
-void HudCrosshair::CalculateCrosshairDrawMode()
-{
-    float value = cl_crosshair_translucent_->value;
-
-    if (value == 0)
-        m_bAdditive = false;
-    else if (value == 1)
-        m_bAdditive = true;
 }
 
 void HudCrosshair::DrawCrosshairEx(int iBarSize, float flCrosshairDistance, bool bAdditive, ncl_math::Color color)

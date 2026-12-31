@@ -23,7 +23,6 @@ class HudCrosshair : public HudBase, public nitroapi::NitroApiHelper
     // Raw (unclamped) parsed cvar channels, kept as the change-detection key: a
     // Color would truncate out-of-range channels mod 256 and miss real changes.
     int m_cvarR{}, m_cvarG{}, m_cvarB{};
-    int m_bAdditive{};
     char m_szLastCrosshairColor[16]{};
     char m_szLastCrosshairSize[16]{};
     int m_iAmmoLastCheck{};
@@ -45,7 +44,6 @@ private:
 
     void CalculateCrosshairSize();
     void CalculateCrosshairColor();
-    void CalculateCrosshairDrawMode();
 
     void DrawCrosshairEx(int iBarSize, float flCrosshairDistance, bool bAdditive, ncl_math::Color color);
 };
