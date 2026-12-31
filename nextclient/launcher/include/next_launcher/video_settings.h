@@ -2,20 +2,11 @@
 
 #include <icommandline.h>
 
-class IRegistry;
-
-namespace nitro_utils
-{
-    class FileConfigProvider;
-}
-
 namespace video_settings
 {
     inline constexpr char kMsaaSamplesKey[] = "msaa_samples";
     inline constexpr int kDefaultMsaaSamples = -1;
     inline constexpr char kScreenModeKey[] = "screen_mode";
-    inline constexpr char kLegacyBorderlessLevelKey[] = "borderless_saved_vid_level";
-    inline constexpr char kLegacyWindowedLevelKey[] = "pending_windowed_vid_level";
 
     enum class ScreenMode
     {
@@ -49,8 +40,6 @@ namespace video_settings
     {
         return mode == ScreenMode::Windowed || mode == ScreenMode::Borderless;
     }
-
-    bool RestoreLegacyVideoLevel(nitro_utils::FileConfigProvider& config, IRegistry& registry, ScreenMode mode);
 
     constexpr int NormalizeMsaaMode(int samples)
     {

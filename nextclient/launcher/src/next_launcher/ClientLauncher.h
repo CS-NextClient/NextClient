@@ -125,7 +125,7 @@ private:
     void ReportModuleLoadError(const std::string& error);
     void SubscribeEngineHooks(EngineSession& session, nitroapi::NitroApiInterface& api);
     void SubscribeConnectHooks(EngineSession& session, nitroapi::NitroApiInterface& api, EngineMiniInterface& engine_mini);
-    void SubscribeVideoHooks(EngineSession& session, nitroapi::SDL2Data* sdl, CSysModule* engine_module);
+    bool SubscribeVideoHooks(EngineSession& session, nitroapi::SDL2Data* sdl, CSysModule* engine_module);
     EngineRunResult RunEngineMainLoop(EngineSession& session, IEngineAPI& engine, CSysModule* filesystem_module);
     EngineSessionResult FinishEngineSession(EngineRunResult result);
     NextProcess BuildRestartProcess();

@@ -1,6 +1,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -10,7 +11,6 @@
 #ifdef _WIN32
 #include <Windows.h>
 #endif
-
 
 #include <nitro_utils/config/FileConfigProvider.h>
 
@@ -50,32 +50,32 @@ namespace
         return config.SaveValues(
             "",
             {
-                {"borderless_saved_vid_level", "1"},
+                {"stretch_aspect", "1"},
                 {"screen_mode", "1"},
             }
         );
     }
 } // namespace
 
-TEST_F(VideoSettingsSaveTest, FailedWritePreservesSavedModeAndDetailAndCanBeRetried)
+TEST_F(VideoSettingsSaveTest, FailedWritePreservesModeAndStretchAndCanBeRetried)
 {
-    std::ofstream(file) << "screen_mode 2\nborderless_saved_vid_level 0\n";
+    std::ofstream(file) << "screen_mode 2\nstretch_aspect 0\n";
     nitro_utils::FileConfigProvider config(file.string());
     std::filesystem::permissions(file, std::filesystem::perms::owner_read, std::filesystem::perm_options::replace);
 
     EXPECT_FALSE(SaveBorderless(config));
     EXPECT_EQ(config.GetValueInt("screen_mode", -1), 2);
-    EXPECT_EQ(config.GetValueInt("borderless_saved_vid_level", -1), 0);
+    EXPECT_EQ(config.GetValueInt("stretch_aspect", -1), 0);
 
     nitro_utils::FileConfigProvider disk(file.string());
     EXPECT_EQ(disk.GetValueInt("screen_mode", -1), 2);
-    EXPECT_EQ(disk.GetValueInt("borderless_saved_vid_level", -1), 0);
+    EXPECT_EQ(disk.GetValueInt("stretch_aspect", -1), 0);
 
     std::filesystem::permissions(file, std::filesystem::perms::owner_write, std::filesystem::perm_options::add);
     ASSERT_TRUE(SaveBorderless(config));
     disk.ReloadFromFile();
     EXPECT_EQ(disk.GetValueInt("screen_mode", -1), 1);
-    EXPECT_EQ(disk.GetValueInt("borderless_saved_vid_level", -1), 1);
+    EXPECT_EQ(disk.GetValueInt("stretch_aspect", -1), 1);
 }
 
 TEST_F(VideoSettingsSaveTest, LowDetailAfterFailedMsaaChangeKeepsTheSavedSelection)
@@ -140,32 +140,23 @@ TEST_F(VideoSettingsSaveTest, BorderlessKeepsTheSameMsaaPreferenceAsWindowedWith
     ASSERT_EQ(saved.SaveChanges(config, selected, false), video_options::SaveResult::RestartRequired);
     config.ReloadFromFile();
     EXPECT_EQ(config.GetValueInt("msaa_samples", -99), -1);
-    EXPECT_EQ(config.GetValueInt("borderless_saved_vid_level", -1), -1);
     EXPECT_EQ(saved.vid_level, 1);
 }
 
-TEST_F(VideoSettingsSaveTest, DetailChangeAfterFailedMigrationRequiresClearingBothLegacyLevels)
+TEST_F(VideoSettingsSaveTest, DetailOnlyChangeDoesNotRequireWritingLauncherSettings)
 {
-    std::ofstream(file) << "screen_mode 1\nborderless_saved_vid_level 1\npending_windowed_vid_level 1\n";
+    std::ofstream(file) << "screen_mode 1\n";
     nitro_utils::FileConfigProvider config(file.string());
-    video_options::VideoSettings saved;
+    video_options::VideoSettings saved{};
     saved.screen_mode = video_settings::ScreenMode::Borderless;
     saved.vid_level = 1;
     video_options::VideoSettings selected = saved;
     selected.vid_level = 0;
 
     std::filesystem::permissions(file, std::filesystem::perms::owner_read, std::filesystem::perm_options::replace);
-    EXPECT_EQ(saved.SaveChanges(config, selected, false), video_options::SaveResult::Failed);
-    EXPECT_EQ(saved.vid_level, 1);
-    EXPECT_EQ(config.GetValueInt("borderless_saved_vid_level", -1), 1);
-    EXPECT_EQ(config.GetValueInt("pending_windowed_vid_level", -1), 1);
-
-    std::filesystem::permissions(file, std::filesystem::perms::owner_write, std::filesystem::perm_options::add);
     ASSERT_EQ(saved.SaveChanges(config, selected, false), video_options::SaveResult::RestartRequired);
-    config.ReloadFromFile();
     EXPECT_EQ(saved.vid_level, 0);
-    EXPECT_EQ(config.GetValueInt("borderless_saved_vid_level", -1), -1);
-    EXPECT_EQ(config.GetValueInt("pending_windowed_vid_level", -1), -1);
+    config.ReloadFromFile();
     EXPECT_EQ(config.GetValueInt("screen_mode", -1), 1);
 }
 
@@ -178,7 +169,7 @@ TEST_F(VideoSettingsSaveTest, UpdatesEffectiveRootKeysAndKeepsNamedSections)
     config.ReloadFromFile();
 
     EXPECT_EQ(config.GetValueInt("screen_mode", -1), 1);
-    EXPECT_EQ(config.GetValueInt("borderless_saved_vid_level", -1), 1);
+    EXPECT_EQ(config.GetValueInt("stretch_aspect", -1), 1);
     EXPECT_EQ(config.GetValueInt("other", "screen_mode", -1), 0);
 
     std::ifstream input(file, std::ios::binary);
@@ -263,21 +254,21 @@ TEST_F(VideoSettingsSaveTest, KeepsCommentMarkersInQuotedValues)
 #ifdef _WIN32
 TEST_F(VideoSettingsSaveTest, FailedReplacementLeavesFileAndMemoryUnchanged)
 {
-    std::ofstream(file) << "screen_mode 2\nborderless_saved_vid_level 0\n";
+    std::ofstream(file) << "screen_mode 2\nstretch_aspect 0\n";
     nitro_utils::FileConfigProvider config(file.string());
     HANDLE reader = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
     ASSERT_NE(reader, INVALID_HANDLE_VALUE);
 
     EXPECT_FALSE(SaveBorderless(config));
     EXPECT_FALSE(config.SetValue("", "screen_mode", "1", true));
-    EXPECT_FALSE(config.RemoveValue("", "borderless_saved_vid_level", true));
+    EXPECT_FALSE(config.RemoveValue("", "stretch_aspect", true));
     CloseHandle(reader);
     EXPECT_EQ(config.GetValueInt("screen_mode", -1), 2);
-    EXPECT_EQ(config.GetValueInt("borderless_saved_vid_level", -1), 0);
+    EXPECT_EQ(config.GetValueInt("stretch_aspect", -1), 0);
 
     config.ReloadFromFile();
     EXPECT_EQ(config.GetValueInt("screen_mode", -1), 2);
-    EXPECT_EQ(config.GetValueInt("borderless_saved_vid_level", -1), 0);
+    EXPECT_EQ(config.GetValueInt("stretch_aspect", -1), 0);
     EXPECT_TRUE(SaveBorderless(config));
 }
 #else
@@ -300,7 +291,7 @@ TEST_F(VideoSettingsSaveTest, CreatesMissingConfiguration)
     ASSERT_TRUE(SaveBorderless(config));
     config.ReloadFromFile();
     EXPECT_EQ(config.GetValueInt("screen_mode", -1), 1);
-    EXPECT_EQ(config.GetValueInt("borderless_saved_vid_level", -1), 1);
+    EXPECT_EQ(config.GetValueInt("stretch_aspect", -1), 1);
 }
 
 TEST_F(VideoSettingsSaveTest, SingleValueChangesUpdateAllNamedDuplicatesAndPreserveOtherSections)

@@ -2,6 +2,9 @@
 
 #include <algorithm>
 
+#ifndef _WIN32
+#include <IGameUIFuncs.h>
+#endif
 #include <SDL_video.h>
 #include <glad/glad.h>
 #include <ncl_perf/profiler.h>
@@ -1244,7 +1247,20 @@ void Draw_Init()
     Cvar_RegisterVariable(&gl_ansio);
     Cvar_HookVariable(gl_texturemode.name, &gl_texturemode_hook);
 
-    if (registry->ReadInt("vid_level", 0) > 0)
+#ifdef _WIN32
+    int video_level = registry->ReadInt("vid_level", 0);
+#else
+    CreateInterfaceFn engine_factory = Sys_GetFactory("./hw.so");
+    auto* video = static_cast<IGameUIFuncs*>(InitializeInterface(IGAMEUIFUNCS_NAME, &engine_factory, 1));
+    if (!video)
+    {
+        Sys_Error("hw.so is missing required interface " IGAMEUIFUNCS_NAME "\n");
+    }
+
+    int video_level = 0;
+    video->GetCurrentRenderer(nullptr, 0, nullptr, nullptr, nullptr, &video_level);
+#endif
+    if (video_level > 0)
     {
         qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, gl_ansio.value);
     }

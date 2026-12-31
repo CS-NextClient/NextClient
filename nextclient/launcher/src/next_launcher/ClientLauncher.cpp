@@ -455,23 +455,18 @@ ClientLauncher::EngineSessionResult ClientLauncher::RunEngine()
     ncl_perf::Profiling_Start();
 
     EngineSession session(*config_provider_, *cmd_line_, steam_proxy);
-    if (!video_settings::RestoreLegacyVideoLevel(*config_provider_, *hl_registry_, session.screen_mode))
-    {
-        LOG(WARNING) << "Could not migrate video detail settings in " << config_provider_->get_file_path();
-    }
 
     nitro_api->Initialize(&session.command_line, filesystem, hl_registry_.get());
     SubscribeEngineHooks(session, *nitro_api);
 
     auto [engine, engine_module] = LoadModule<IEngineAPI>(kEngineDll, VENGINE_LAUNCHER_API_VERSION);
-    if (engine == nullptr)
+    if (!engine || !SubscribeVideoHooks(session, nitro_api->GetSDL2Data(), engine_module))
     {
         session.Unsubscribe();
         ncl_perf::Profiling_Stop();
         return EngineSessionResult::Failed;
     }
 
-    SubscribeVideoHooks(session, nitro_api->GetSDL2Data(), engine_module);
     SubscribeConnectHooks(session, *nitro_api, *engine_mini);
 
     std::string versions = CreateVersionsString(nitro_api, engine_mini, client_mini, gameui_next);
@@ -650,11 +645,18 @@ void ClientLauncher::SubscribeConnectHooks(
     });
 }
 
-void ClientLauncher::SubscribeVideoHooks(EngineSession& session, nitroapi::SDL2Data* sdl, CSysModule* engine_module)
+bool ClientLauncher::SubscribeVideoHooks(EngineSession& session, nitroapi::SDL2Data* sdl, CSysModule* engine_module)
 {
+    IGameUIFuncs* video = static_cast<IGameUIFuncs*>(Sys_GetFactory(engine_module)(IGAMEUIFUNCS_NAME, nullptr));
+    if (!video)
+    {
+        ReportModuleLoadError(std::format("Incompatible module {}: required interface {} is missing", kEngineDll, IGAMEUIFUNCS_NAME));
+        return false;
+    }
+
     if (!sdl || !sdl->SDL_CreateWindowFunc.GetHook())
     {
-        return;
+        return true;
     }
 
 #ifdef _WIN32
@@ -664,16 +666,12 @@ void ClientLauncher::SubscribeVideoHooks(EngineSession& session, nitroapi::SDL2D
     }
 #endif
 
-    if (session.msaa_samples == video_settings::kDefaultMsaaSamples)
-    {
-        return;
-    }
-
-    IGameUIFuncs* video = static_cast<IGameUIFuncs*>(Sys_GetFactory(engine_module)(IGAMEUIFUNCS_NAME, nullptr));
-    if (video)
+    if (session.msaa_samples != video_settings::kDefaultMsaaSamples)
     {
         session.unsubscribers.emplace_back(SubscribeWindowMsaa(*sdl, *video, session.msaa_samples));
     }
+
+    return true;
 }
 
 EngineRunResult ClientLauncher::RunEngineMainLoop(EngineSession& session, IEngineAPI& engine, CSysModule* filesystem_module)

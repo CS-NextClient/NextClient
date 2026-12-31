@@ -1,6 +1,5 @@
 #include "VideoSettings.h"
 
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -36,24 +35,12 @@ namespace video_options
             values.emplace_back(video_settings::kMsaaSamplesKey, std::to_string(selected.msaa_samples));
         }
 
-        bool restart = selected != *this || sliders_modified;
-        if (restart)
-        {
-            // A failed startup migration must not override the new detail level on restart.
-            for (const char* key : {video_settings::kLegacyBorderlessLevelKey, video_settings::kLegacyWindowedLevelKey})
-            {
-                if (config.GetValueInt(key, -1) >= 0)
-                {
-                    values.emplace_back(key, std::nullopt);
-                }
-            }
-        }
-
         if (!config.SaveValues("", values))
         {
             return SaveResult::Failed;
         }
 
+        bool restart = selected != *this || sliders_modified;
         *this = selected;
         return restart ? SaveResult::RestartRequired : SaveResult::Applied;
     }

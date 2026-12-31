@@ -27,8 +27,6 @@ add_executable(${TARGET_NAME}
         ../src/GameUi/OptionsDialog/OptionsDialogCommand.cpp
         LauncherMessageTests.cpp
         ../../launcher/src/next_launcher/launcher_message.cpp
-        VideoLevelMigrationTests.cpp
-        ../../launcher/src/next_launcher/video_settings.cpp
         ../../launcher/src/next_launcher/CommandLine.cpp
         ../src/GameUi/MaterialEditor/MaterialPreviewState.cpp
         ImageFileCacheTests.cpp
