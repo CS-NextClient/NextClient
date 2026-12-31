@@ -34,6 +34,8 @@ public:
     void Lose();
     void Reset();
 
+    bool is_initialized() const;
+
 private:
     Visible CollectVisible(float time) const;
 };

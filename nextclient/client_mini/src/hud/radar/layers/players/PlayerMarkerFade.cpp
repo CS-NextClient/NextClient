@@ -61,3 +61,8 @@ void PlayerMarkerFade::Reset()
 {
     *this = PlayerMarkerFade{};
 }
+
+bool PlayerMarkerFade::is_initialized() const
+{
+    return initialized_;
+}

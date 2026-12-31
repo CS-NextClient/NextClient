@@ -846,7 +846,8 @@ std::span<const PlayersLayer::PlayerJob> PlayersLayer::CollectPlayerJobs(
         const goldsrc::cl_entity_t* ent = gEngfuncs.GetEntityByIndex(i);
         PlayerSpot spot;
 
-        if (!is_revealed_ally)
+        // Only revealed allies use the fade. Discard their history once when local sight becomes required.
+        if (!is_revealed_ally && marker_fade_[i].is_initialized())
         {
             last_seen_.Forget(i);
             marker_fade_[i].Reset();
@@ -876,6 +877,10 @@ std::span<const PlayersLayer::PlayerJob> PlayersLayer::CollectPlayerJobs(
         {
             marker = marker_fade_[i].Update(spot.pos, frame.time, !spot.from_broadcast, broadcast_.get_player(i).seq, move_tolerance);
             spot.pos = marker.pos;
+        }
+
+        if (!is_self)
+        {
             visible[visible_count++] = {i, spot.pos, team, spot.yaw, spot.has_dir, team == RadarTeam::Terrorist && ext.has_c4};
         }
 
