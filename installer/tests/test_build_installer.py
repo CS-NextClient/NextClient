@@ -21,18 +21,21 @@ class BuilderTests(InstallerFixture):
         struct.pack_into("<H", image, 88, 0x10b)
         for name in ("cstrike.exe", "next_engine_mini.dll", "FileSystem_Proxy.dll",
                      "cstrike/cl_dlls/client_mini.dll", "cstrike/cl_dlls/GameUI.dll", "cstrike/dlls/mp.dll",
-                     "steam_api.dll", "nitro_api2.dll", "vgui2.dll", "crashpad_handler.exe"):
+                     "steam_api.dll", "nitro_api2.dll", "vgui2.dll", "crashpad_handler.exe", "SDL2.dll"):
             self.Write(self.payload / name, image)
         for name in ("cstrike/delta.lst", "cstrike/game.cfg", "cstrike/game_init.cfg"):
             self.Write(self.payload / name, b"server data")
+        self.Write(self.payload / "SDL2-LICENSE.txt", b"SDL2 license")
 
     def test_complete_payload_has_independently_checked_hashes(self):
         files = builder.ValidatePayload(self.payload, self.assets)
-        self.assertEqual(len(files), 14)
+        self.assertEqual(len(files), 16)
+        self.assertEqual(files["SDL2-LICENSE.txt"], hashlib.sha256(b"SDL2 license").hexdigest())
         self.assertEqual(files["cstrike/resource/ui.txt"], hashlib.sha256(b"UI").hexdigest())
 
-    def test_regamedll_requires_windows_library_and_server_data(self):
-        for name in ("cstrike/dlls/mp.dll", "cstrike/delta.lst", "cstrike/game.cfg", "cstrike/game_init.cfg"):
+    def test_runtime_libraries_and_data_are_required(self):
+        for name in ("cstrike/dlls/mp.dll", "cstrike/delta.lst", "cstrike/game.cfg", "cstrike/game_init.cfg",
+                     "SDL2.dll", "SDL2-LICENSE.txt"):
             with self.subTest(name=name):
                 path = self.payload / name
                 content = path.read_bytes()
@@ -40,9 +43,16 @@ class BuilderTests(InstallerFixture):
                 with self.assertRaisesRegex(ValueError, "missing="):
                     builder.ValidatePayload(self.payload, self.assets)
                 path.write_bytes(content)
-        self.Write(self.payload / "cstrike/dlls/mp.dll", b"not a PE image")
-        with self.assertRaisesRegex(ValueError, "Invalid Windows image"):
-            builder.ValidatePayload(self.payload, self.assets)
+
+    def test_runtime_libraries_must_be_windows_images(self):
+        for name in ("cstrike/dlls/mp.dll", "SDL2.dll"):
+            with self.subTest(name=name):
+                path = self.payload / name
+                content = path.read_bytes()
+                self.Write(path, b"not a PE image")
+                with self.assertRaisesRegex(ValueError, "Invalid Windows image"):
+                    builder.ValidatePayload(self.payload, self.assets)
+                path.write_bytes(content)
 
     def test_missing_binary_and_unexpected_original_are_rejected(self):
         (self.payload / "vgui2.dll").unlink()

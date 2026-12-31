@@ -15,9 +15,9 @@ from installer import import_game as core
 kShippingFiles = {
     "cstrike.exe", "next_engine_mini.dll", "FileSystem_Proxy.dll",
     "cstrike/cl_dlls/client_mini.dll", "cstrike/cl_dlls/GameUI.dll", "cstrike/dlls/mp.dll",
-    "steam_api.dll", "nitro_api2.dll", "vgui2.dll", "crashpad_handler.exe",
+    "steam_api.dll", "nitro_api2.dll", "vgui2.dll", "crashpad_handler.exe", "SDL2.dll",
 }
-kReGameDllData = {"cstrike/delta.lst", "cstrike/game.cfg", "cstrike/game_init.cfg"}
+kShippingData = {"cstrike/delta.lst", "cstrike/game.cfg", "cstrike/game_init.cfg", "SDL2-LICENSE.txt"}
 
 
 def NumericVersion(version):
@@ -43,7 +43,7 @@ def ValidatePe(path):
 def ValidatePayload(payload, asset_root=kRoot / "assets"):
     payload = core.RealDirectory(payload)
     names = set(core.TreeFiles(payload))
-    required = kShippingFiles | kReGameDllData | set(core.TreeFiles(asset_root))
+    required = kShippingFiles | kShippingData | set(core.TreeFiles(asset_root))
     optional = {"TracyClient.dll"}
     if not required.issubset(names) or names - required - optional:
         raise ValueError("Shipping payload inventory differs; missing=" + str(sorted(required - names))

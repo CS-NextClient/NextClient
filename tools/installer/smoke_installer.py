@@ -76,6 +76,8 @@ def Main(arguments=None):
     struct.pack_into("<H", image, 88, 0x10b)
     for name in builder.kShippingFiles:
         Write(payload / name, image)
+    for name in builder.kShippingData:
+        Write(payload / name, b"synthetic data")
     bundle = root / "bundle"
     builder.CreateBundle(bundle, payload, "0.0.1-smoke", "synthetic", assets, baseline)
     if args.helper:
