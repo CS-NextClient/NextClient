@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -37,6 +38,7 @@ struct RadarLayerAnalysisResult
     uint64_t duration_ns{};
     RadarMapLayers map;
     RadarMapStatus status = RadarMapStatus::Failed;
+    bool disk_cache_hit{};
     std::string warning;
     std::string failure_reason;
 };
@@ -49,6 +51,7 @@ private:
         RadarMapGeometry geometry;
         std::optional<RadarLayerOverrides> overrides;
         RadarLayerAnalysisRequest_t request{};
+        std::filesystem::path cache_directory;
     };
 
     taskcoro::TaskCoroImplInterface& scheduler_;
@@ -60,7 +63,7 @@ private:
     RadarLayerAnalysisRequest_t running_request_{};
 
 public:
-    explicit RadarLayerAnalysisJob(taskcoro::TaskCoroImplInterface& scheduler, RadarLayerAnalysisSink_t sink = {});
+    explicit RadarLayerAnalysisJob(taskcoro::TaskCoroImplInterface& scheduler, RadarLayerAnalysisSink_t sink = nullptr);
 
     RadarLayerAnalysisJob(const RadarLayerAnalysisJob&) = delete;
     RadarLayerAnalysisJob& operator=(const RadarLayerAnalysisJob&) = delete;
@@ -71,7 +74,8 @@ public:
     void Start(
         RadarLayerAnalysisRequest_t request,
         RadarMapGeometry geometry,
-        std::optional<RadarLayerOverrides> overrides = std::nullopt
+        std::optional<RadarLayerOverrides> overrides = std::nullopt,
+        std::filesystem::path cache_directory = std::filesystem::path()
     );
     void Reset();
     void Shutdown();

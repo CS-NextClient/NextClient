@@ -585,6 +585,7 @@ RadarMapStatus HudRadarAdvanced::EnsureMapLayers(radar::MapMode mode)
     {
         objectives_.ResetLayerCache();
         map_layers_ = std::move(result->map);
+        layer_preparation_.disk_cache_hit = result->disk_cache_hit;
         layer_analysis_ms_ = float(result->duration_ns) / 1000000.0f;
 
         if (!result->warning.empty())
@@ -662,7 +663,7 @@ RadarMapStatus HudRadarAdvanced::EnsureMapLayers(radar::MapMode mode)
         }
 
         layer_preparation_.capture_ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - capture_start).count();
-        layer_analysis_.Start(std::move(geometry), map_overrides_.layers);
+        layer_analysis_.Start(std::move(geometry), map_overrides_.layers, gEngfuncs.pfnGetGameDirectory());
         layer_preparation_.waiting_reason = "stage=analysis_worker state=scheduled";
     }
 

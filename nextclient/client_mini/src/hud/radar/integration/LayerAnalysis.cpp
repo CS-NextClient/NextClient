@@ -2,7 +2,8 @@
 
 #include <utility>
 
-#include "hud/radar/integration/Performance.h"
+#include "Performance.h"
+#include "hud/radar/map/layers/RadarLayerDiskCache.h"
 
 namespace radar::integration
 {
@@ -16,12 +17,12 @@ namespace radar::integration
         Shutdown();
     }
 
-    void LayerAnalysis::Start(RadarMapGeometry geometry, std::optional<RadarLayerOverrides> overrides)
+    void LayerAnalysis::Start(RadarMapGeometry geometry, std::optional<RadarLayerOverrides> overrides, const char* game_directory)
     {
         RadarLayerAnalysisRequest_t request = ++next_request_;
         generations_.emplace(request, performance_.get_map_generation());
 
-        job_.Start(request, std::move(geometry), std::move(overrides));
+        job_.Start(request, std::move(geometry), std::move(overrides), RadarLayerDiskCache::Directory(game_directory));
     }
 
     void LayerAnalysis::Reset()

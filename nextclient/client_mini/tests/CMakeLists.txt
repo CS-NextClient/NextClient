@@ -36,6 +36,8 @@ add_executable(${TARGET_NAME}
         RadarLayerScheduledRuntime.h
         ../src/hud/radar/integration/LayerAnalysis.cpp
         ../src/hud/radar/map/layers/RadarLayerAnalysisJob.cpp
+        ../src/hud/radar/map/layers/RadarLayerDiskCache.cpp
+        RadarLayerDiskCacheTests.cpp
         ../src/hud/radar/map/layers/MapLayerCache.cpp
         ../src/hud/radar/map/layers/RadarLayerContext.cpp
         RadarLayerMarkerTests.cpp
@@ -122,6 +124,8 @@ target_link_libraries(${TARGET_NAME} PRIVATE
         nitro_api::nitro_api
         ncl_utils::ncl_utils
         data_types::data_types
+        data_encoding::data_encoding
+        ZLIB::ZLIB
         GTest::gtest
         GTest::gtest_main
         ncl_math::ncl_math

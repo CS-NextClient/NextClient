@@ -28,7 +28,11 @@ namespace radar::integration
         LayerAnalysis(LayerAnalysis&&) = delete;
         LayerAnalysis& operator=(LayerAnalysis&&) = delete;
 
-        void Start(RadarMapGeometry geometry, std::optional<RadarLayerOverrides> overrides = std::nullopt);
+        void Start(
+            RadarMapGeometry geometry,
+            std::optional<RadarLayerOverrides> overrides = std::nullopt,
+            const char* game_directory = nullptr
+        );
         void Reset();
         void Shutdown();
         std::unique_ptr<RadarLayerAnalysisResult> Poll();

@@ -203,6 +203,7 @@ namespace
             return clipped;
         }
 
+        clipped.reserve(polygon.size() + 1);
         ncl_math::ClipPolygonHalfSpace<RadarMapVertex>(
             polygon,
             [&](const RadarMapVertex& vertex) { return (plane.normal.Dot(vertex.pos - plane.origin) - plane.offset) * direction; },
@@ -236,7 +237,14 @@ namespace
             const ncl_math::Vector3& b = footprint[(i + 1) % footprint.size()].pos;
             ncl_math::Vector2 normal = ncl_math::Vector2{b.x - a.x, b.y - a.y}.Perp() * direction;
 
-            clipped = ClipSide(clipped, normal, normal.Dot({a.x, a.y}));
+            float distance = normal.Dot({a.x, a.y});
+
+            if (std::any_of(clipped.begin(), clipped.end(), [&](const RadarMapVertex& vertex) {
+                    return normal.Dot({vertex.pos.x, vertex.pos.y}) < distance;
+                }))
+            {
+                clipped = ClipSide(clipped, normal, distance);
+            }
         }
 
         return clipped;
@@ -892,7 +900,8 @@ namespace
             cells[{Cell(candidate.center.x), Cell(candidate.center.y)}].push_back(i);
         }
 
-        std::set<std::pair<size_t, size_t>> pairs;
+        // A candidate belongs to exactly one cell. Keep the original pair order for deterministic clipping.
+        std::vector<std::pair<size_t, size_t>> pairs;
 
         for (const auto& [cell, indices] : cells)
         {
@@ -921,15 +930,17 @@ namespace
                     {
                         for (size_t b : neighbor->second)
                         {
-                            if (a < b)
+                            if (a < b && candidates[a].bounds.Overlaps(candidates[b].bounds))
                             {
-                                pairs.emplace(a, b);
+                                pairs.emplace_back(a, b);
                             }
                         }
                     }
                 }
             }
         }
+
+        std::sort(pairs.begin(), pairs.end());
 
         std::vector<size_t> roots(candidates.size());
         std::iota(roots.begin(), roots.end(), 0u);
@@ -941,11 +952,6 @@ namespace
             if (IsCanceled(token))
             {
                 return {};
-            }
-
-            if (!candidates[a].bounds.Overlaps(candidates[b].bounds))
-            {
-                continue;
             }
 
             const RadarMapSurface& first = candidates[a].surface;
@@ -1316,15 +1322,17 @@ namespace
         return !IsCanceled(token);
     }
 
-    std::vector<std::vector<RadarMapVertex>> RemoveAboveSupport(
-        std::span<const RadarMapVertex> polygon,
+    void RemoveAboveSupport(
+        std::vector<RadarMapVertex> polygon,
         const RadarMapSurface& support,
-        const RadarMapSurface& upper
+        const RadarMapSurface& upper,
+        std::vector<std::vector<RadarMapVertex>>& outside
     )
     {
         if (Coplanar(support, upper) || !Bounds(polygon).Overlaps(Bounds(upper.vertices)))
         {
-            return {{polygon.begin(), polygon.end()}};
+            outside.push_back(std::move(polygon));
+            return;
         }
 
         const ncl_math::Vector3& origin = support.vertices[0].pos;
@@ -1340,7 +1348,8 @@ namespace
                 return higher.normal.Dot(vertex.pos - higher.origin) - higher.offset > kGeometryEpsilon;
             }))
         {
-            return {{polygon.begin(), polygon.end()}};
+            outside.push_back(std::move(polygon));
+            return;
         }
 
         std::vector<PolygonPlane> planes;
@@ -1358,8 +1367,7 @@ namespace
         planes.push_back(higher);
         planes.push_back({upper.normal, upper.vertices[0].pos, 0.0f});
 
-        std::vector<std::vector<RadarMapVertex>> outside;
-        std::vector<RadarMapVertex> inside(polygon.begin(), polygon.end());
+        std::vector<RadarMapVertex> inside = std::move(polygon);
 
         // Subtract the upper footprint's prism, retaining the pieces outside each half-space.
         for (const PolygonPlane& plane : planes)
@@ -1399,8 +1407,6 @@ namespace
                 break;
             }
         }
-
-        return outside;
     }
 
     ncl_math::Vector3 ClosestPoint(const RadarMapSurface& surface, ncl_math::Vector3 position)
@@ -1690,13 +1696,12 @@ namespace
         return restored;
     }
 
-    std::vector<std::vector<RadarMapVertex>> SubtractRenderFootprint(
-        std::span<const RadarMapVertex> polygon,
-        std::span<const RadarMapVertex> footprint
+    void SubtractRenderFootprint(
+        std::vector<RadarMapVertex> inside,
+        std::span<const RadarMapVertex> footprint,
+        std::vector<std::vector<RadarMapVertex>>& outside
     )
     {
-        std::vector<std::vector<RadarMapVertex>> outside;
-        std::vector<RadarMapVertex> inside(polygon.begin(), polygon.end());
         float direction = SignedArea(footprint) >= 0.0f ? 1.0f : -1.0f;
 
         for (size_t i = 0; i < footprint.size() && HasArea(inside); i++)
@@ -1742,8 +1747,6 @@ namespace
 
             inside = ClipPlane(inside, plane);
         }
-
-        return outside;
     }
 
     std::vector<std::vector<RadarMapVertex>> SplitDetailOverrides(
@@ -2694,7 +2697,7 @@ int RadarMapLayers::BuildLookup(size_t first, size_t count, const taskcoro::Canc
     return index;
 }
 
-void RadarMapLayers::Rebuild(const taskcoro::CancellationToken* token)
+void RadarMapLayers::RebuildIndex(const taskcoro::CancellationToken* token)
 {
     const RadarLayerLayout& layout = get_layout();
     index_.clear();
@@ -2764,10 +2767,6 @@ void RadarMapLayers::Rebuild(const taskcoro::CancellationToken* token)
         }
     }
 
-    meshes_.assign(layout.layers.size(), {});
-
-    std::map<int, std::vector<size_t>> support_owners;
-
     for (size_t i = 0; i < layout.supports.size(); i++)
     {
         if (IsCanceled(token))
@@ -2775,10 +2774,7 @@ void RadarMapLayers::Rebuild(const taskcoro::CancellationToken* token)
             return;
         }
 
-        const RadarLayerSupport& support = layout.supports[i];
-        support_owners[support.surface.surface_id].push_back(i);
-
-        ncl_math::Aabb2 bounds = Bounds(support.surface.vertices);
+        ncl_math::Aabb2 bounds = Bounds(layout.supports[i].surface.vertices);
 
         for (int x = Cell(bounds.min.x); x <= Cell(bounds.max.x); x++)
         {
@@ -2797,6 +2793,26 @@ void RadarMapLayers::Rebuild(const taskcoro::CancellationToken* token)
                 index_[{x, y}].push_back(i);
             }
         }
+    }
+}
+
+void RadarMapLayers::Rebuild(const taskcoro::CancellationToken* token)
+{
+    RebuildIndex(token);
+
+    if (IsCanceled(token))
+    {
+        return;
+    }
+
+    const RadarLayerLayout& layout = get_layout();
+    meshes_.assign(layout.layers.size(), {});
+
+    std::map<int, std::vector<size_t>> support_owners;
+
+    for (size_t i = 0; i < layout.supports.size(); i++)
+    {
+        support_owners[layout.supports[i].surface.surface_id].push_back(i);
     }
 
     std::vector<RenderSkyFace> skies = RenderSkies(automatic_->geometry);
@@ -2928,27 +2944,28 @@ void RadarMapLayers::Rebuild(const taskcoro::CancellationToken* token)
                     std::vector<std::vector<RadarMapVertex>> volumes;
                     volumes.push_back(std::move(footprint));
 
+                    std::vector<std::vector<RadarMapVertex>> clipped;
+
                     for (size_t j : local)
                     {
+                        if (volumes.empty())
+                        {
+                            break;
+                        }
+
                         if (i == j)
                         {
                             continue;
                         }
 
-                        std::vector<std::vector<RadarMapVertex>> clipped;
+                        clipped.clear();
 
-                        for (const std::vector<RadarMapVertex>& volume : volumes)
+                        for (std::vector<RadarMapVertex>& volume : volumes)
                         {
-                            std::vector<std::vector<RadarMapVertex>> pieces =
-                                RemoveAboveSupport(volume, support.surface, render_supports[j].surface);
-
-                            for (std::vector<RadarMapVertex>& piece : pieces)
-                            {
-                                clipped.push_back(std::move(piece));
-                            }
+                            RemoveAboveSupport(std::move(volume), support.surface, render_supports[j].surface, clipped);
                         }
 
-                        volumes = std::move(clipped);
+                        volumes.swap(clipped);
                     }
 
                     for (std::vector<RadarMapVertex>& volume : volumes)
@@ -2990,24 +3007,20 @@ void RadarMapLayers::Rebuild(const taskcoro::CancellationToken* token)
                     }
                 }
 
-                std::vector<std::vector<RadarMapVertex>> remaining{cell};
+                std::vector<std::vector<RadarMapVertex>> remaining;
+                std::vector<std::vector<RadarMapVertex>> outside;
+                remaining.push_back(std::move(cell));
 
                 for (size_t i : local)
                 {
-                    std::vector<std::vector<RadarMapVertex>> outside;
+                    outside.clear();
 
-                    for (const std::vector<RadarMapVertex>& polygon : remaining)
+                    for (std::vector<RadarMapVertex>& polygon : remaining)
                     {
-                        std::vector<std::vector<RadarMapVertex>> pieces =
-                            SubtractRenderFootprint(polygon, render_supports[i].surface.vertices);
-
-                        for (std::vector<RadarMapVertex>& piece : pieces)
-                        {
-                            outside.push_back(std::move(piece));
-                        }
+                        SubtractRenderFootprint(std::move(polygon), render_supports[i].surface.vertices, outside);
                     }
 
-                    remaining = std::move(outside);
+                    remaining.swap(outside);
 
                     if (remaining.empty())
                     {

@@ -3,6 +3,7 @@ project(client_mini)
 set(OUTPUT_NAME "client_mini")
 
 find_package(CMakeRC REQUIRED)
+find_package(ZLIB REQUIRED)
 
 set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
 if (MSVC)
@@ -113,6 +114,8 @@ add_library(${PROJECT_NAME} SHARED
         src/hud/radar/map/layers/RadarMapLayers.h
         src/hud/radar/map/layers/RadarLayerAnalysisJob.cpp
         src/hud/radar/map/layers/RadarLayerAnalysisJob.h
+        src/hud/radar/map/layers/RadarLayerDiskCache.cpp
+        src/hud/radar/map/layers/RadarLayerDiskCache.h
         src/hud/radar/integration/LayerAnalysis.cpp
         src/hud/radar/integration/LayerAnalysis.h
         src/hud/radar/map/MapBspGeometry.cpp
@@ -248,6 +251,8 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
         NextClient::profiling
         glad::glad
         data_types::data_types
+        data_encoding::data_encoding
+        ZLIB::ZLIB
         ncl_math::ncl_math
         ncl_studio::ncl_studio
         ncl_gl::ncl_gl

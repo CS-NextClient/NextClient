@@ -7,13 +7,16 @@
 #include <concurrencpp/results/result.h>
 #include <ncl_perf/profiler.h>
 
+#include "RadarLayerDiskCache.h"
+
 namespace
 {
     std::unique_ptr<RadarLayerAnalysisResult> Analyze(
         RadarMapGeometry geometry,
         const std::optional<RadarLayerOverrides>& overrides,
         const taskcoro::CancellationToken& cancellation,
-        RadarLayerAnalysisRequest_t request
+        RadarLayerAnalysisRequest_t request,
+        const std::filesystem::path& cache_directory
     )
     {
         NCL_PROFILE_NAMED_SCOPE("Radar layer analysis");
@@ -21,13 +24,22 @@ namespace
         result->request = request;
         const auto started = std::chrono::steady_clock::now();
 
-        if (overrides)
+        RadarLayerDiskCache cache(cache_directory, geometry, overrides, cancellation);
+        result->disk_cache_hit = cache.Load(result->map, geometry, overrides, cancellation);
+
+        if (result->disk_cache_hit)
         {
-            result->status = result->map.Build(std::move(geometry), *overrides, result->warning, &cancellation);
+            result->status = RadarMapStatus::Ready;
         }
         else
         {
-            result->status = result->map.Build(std::move(geometry), &cancellation);
+            result->status = overrides ? result->map.Build(std::move(geometry), *overrides, result->warning, &cancellation)
+                                       : result->map.Build(std::move(geometry), &cancellation);
+
+            if (result->status == RadarMapStatus::Ready && result->warning.empty())
+            {
+                cache.Save(result->map, cancellation);
+            }
         }
 
         result->duration_ns =
@@ -50,12 +62,13 @@ RadarLayerAnalysisJob::~RadarLayerAnalysisJob()
 void RadarLayerAnalysisJob::Start(
     RadarLayerAnalysisRequest_t request,
     RadarMapGeometry geometry,
-    std::optional<RadarLayerOverrides> overrides
+    std::optional<RadarLayerOverrides> overrides,
+    std::filesystem::path cache_directory
 )
 {
     Reset();
 
-    pending_.emplace(Input{std::move(geometry), std::move(overrides), request});
+    pending_.emplace(Input{std::move(geometry), std::move(overrides), request, std::move(cache_directory)});
 
     Dispatch();
 }
@@ -112,16 +125,18 @@ void RadarLayerAnalysisJob::Dispatch()
 
         auto promise = std::make_shared<concurrencpp::result_promise<std::unique_ptr<RadarLayerAnalysisResult>>>();
         concurrencpp::result<std::unique_ptr<RadarLayerAnalysisResult>> result = promise->get_result();
-        scheduler_.RunTask(taskcoro::TaskType::ThreadPool, [promise, input = std::move(input), cancellation = cancellation_]() mutable {
+        auto analyze = [promise, input = std::move(input), cancellation = cancellation_]() mutable {
             try
             {
-                promise->set_result(Analyze(std::move(input.geometry), input.overrides, *cancellation, input.request));
+                auto analyzed = Analyze(std::move(input.geometry), input.overrides, *cancellation, input.request, input.cache_directory);
+                promise->set_result(std::move(analyzed));
             }
             catch (...)
             {
                 promise->set_exception(std::current_exception());
             }
-        });
+        };
+        scheduler_.RunTask(taskcoro::TaskType::ThreadPool, std::move(analyze));
         running_ = std::move(result);
     }
     catch (const std::exception& exception)

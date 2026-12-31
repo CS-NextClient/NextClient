@@ -94,6 +94,7 @@ TEST(RadarLayersDump, UnavailableOwnerIsSafe)
     EXPECT_NE(dump.find("selection_reason=unavailable"), std::string::npos);
     EXPECT_NE(dump.find("cache=unavailable"), std::string::npos);
     EXPECT_NE(dump.find("image_state=unavailable"), std::string::npos);
+    EXPECT_NE(dump.find("disk_cache_hit=unavailable"), std::string::npos);
     EXPECT_NE(dump.find("failure_reason=unavailable"), std::string::npos);
 
     RadarMapLayers map;
@@ -154,6 +155,7 @@ TEST(RadarLayersDump, ReportsPreparationWaitWithoutChangingOwnedState)
     EXPECT_NE(dump.find("geometry_state=waiting"), std::string::npos);
     EXPECT_NE(dump.find("preparation_attempts=12 preparation_mode=5"), std::string::npos);
     EXPECT_NE(dump.find("capture_ms=12.500"), std::string::npos);
+    EXPECT_NE(dump.find("disk_cache_hit=0"), std::string::npos);
     EXPECT_NE(dump.find(preparation.waiting_reason), std::string::npos);
     EXPECT_EQ(RadarLayersDump_Format(&map, nullptr, nullptr, "adv_clocktower", {}, 0.0f, &lifecycle, &preparation), dump);
     EXPECT_EQ(preparation.attempts, 12u);

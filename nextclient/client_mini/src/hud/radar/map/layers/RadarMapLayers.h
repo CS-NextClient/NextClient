@@ -109,6 +109,8 @@ struct RadarAutomaticLayout
 
 class RadarMapLayers
 {
+    friend class RadarLayerDiskCache;
+
 private:
     std::shared_ptr<const RadarAutomaticLayout> automatic_;
     std::optional<RadarLayerLayout> corrected_layout_;
@@ -147,6 +149,7 @@ public:
 private:
     const RadarLayerLayout& get_layout() const;
     RadarMapStatus BuildAutomatic(RadarMapGeometry geometry, const taskcoro::CancellationToken* token);
+    void RebuildIndex(const taskcoro::CancellationToken* token);
     void Rebuild(const taskcoro::CancellationToken* token);
     void FinishMeshes(const taskcoro::CancellationToken* token);
     bool RebuildBounds(const taskcoro::CancellationToken* token);

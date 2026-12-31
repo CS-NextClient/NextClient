@@ -13,6 +13,7 @@ struct RadarMapPreparationDiagnostic
     uint64_t attempts{};
     int mode{};
     float capture_ms{};
+    bool disk_cache_hit{};
 };
 
 const goldsrc::hull_t* MapBspGeometry_SelectPlayerHull(

@@ -87,11 +87,13 @@ std::string RadarLayersDump_Format(
     if (preparation)
     {
         output << "preparation_attempts=" << preparation->attempts << " preparation_mode=" << preparation->mode
-               << " capture_ms=" << preparation->capture_ms << " waiting_reason=" << std::quoted(preparation->waiting_reason) << '\n';
+               << " capture_ms=" << preparation->capture_ms << " disk_cache_hit=" << preparation->disk_cache_hit
+               << " waiting_reason=" << std::quoted(preparation->waiting_reason) << '\n';
     }
     else
     {
-        output << "preparation_attempts=unavailable preparation_mode=unavailable capture_ms=unavailable waiting_reason=unavailable\n";
+        output << "preparation_attempts=unavailable preparation_mode=unavailable capture_ms=unavailable "
+                  "disk_cache_hit=unavailable waiting_reason=unavailable\n";
     }
 
     if (image_waiting_reason)
