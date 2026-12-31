@@ -1,6 +1,7 @@
 #include <array>
 #include <memory>
 
+#include <goldsrc/format/bsp.h>
 #include <gtest/gtest.h>
 
 #include "main.h"
@@ -28,6 +29,14 @@ namespace
         std::array<goldsrc::cl_entity_t, 10> entities_{};
         std::array<goldsrc::cstrike::extra_player_info_t, 3> players_{};
         goldsrc::model_t brush_{};
+        std::array<goldsrc::mplane_t, 4> planes_{};
+        std::array<goldsrc::dclipnode_t, 5> nodes_{{
+            {},
+            {0, {2, 3}},
+            {1, {goldsrc::CONTENTS_EMPTY, goldsrc::CONTENTS_SOLID}},
+            {2, {4, goldsrc::CONTENTS_EMPTY}},
+            {3, {goldsrc::CONTENTS_EMPTY, goldsrc::CONTENTS_SOLID}},
+        }};
         goldsrc::event_api_s events_{};
         goldsrc::pmtrace_t visible_{};
         radar::integration::Performance performance_{nullptr};
@@ -46,6 +55,19 @@ namespace
     protected:
         void SetUp() override
         {
+            // Node 3 encloses [50, 51]. Node 1 adds [80, 81] to the same submodel.
+            planes_[0].dist = 80.0f;
+            planes_[1].dist = 81.0f;
+            planes_[2].dist = 50.0f;
+            planes_[3].dist = 51.0f;
+            for (goldsrc::mplane_t& plane : planes_)
+            {
+                plane.normal[0] = 1.0f;
+            }
+            brush_.numplanes = (int)planes_.size();
+            brush_.numnodes = (int)nodes_.size();
+            brush_.hulls[0] = {nodes_.data(), planes_.data(), 3, brush_.numnodes - 1};
+
             active_ = this;
             pmove = movement_.get();
             pmove->numphysent = 1;
@@ -104,6 +126,21 @@ namespace
             entity.curstate.renderamt = amount;
             entity.curstate.messagenum = kSnapshot;
             return entity.curstate;
+        }
+
+        goldsrc::entity_state_t& AddDoublePane(int amount)
+        {
+            brush_.hulls[0].firstclipnode = 1;
+            return AddPane(amount);
+        }
+
+        goldsrc::physent_t& MakeLastPaneNonSolid()
+        {
+            goldsrc::physent_t& decoration = pmove->visents[pmove->numvisent++];
+            decoration = pmove->physents[--pmove->numphysent];
+            decoration.solid = goldsrc::SOLID_NOT;
+            entities_[decoration.info].curstate.solid = decoration.solid;
+            return decoration;
         }
 
         bool CheckEnemy()
@@ -195,6 +232,76 @@ TEST_F(RadarVisibilityTest, MultipliesOverlappingPanesPerRay)
     EXPECT_FALSE(CheckEnemy());
 }
 
+TEST_F(RadarVisibilityTest, MultipliesSeparatedPanesOfOneBrushPerRay)
+{
+    goldsrc::entity_state_t& pane = AddDoublePane(15);
+    EXPECT_FALSE(CheckEnemy());
+    EXPECT_FALSE(visibility_.CheckPointVisible({100.0f, 0.0f, 0.0f}, 4, time_));
+
+    pane.renderamt = 13;
+    EXPECT_TRUE(CheckEnemy());
+}
+
+TEST_F(RadarVisibilityTest, CountsAdjacentSolidLeavesAsOnePane)
+{
+    AddDoublePane(25);
+    nodes_[4].children[0] = goldsrc::CONTENTS_SOLID;
+    EXPECT_TRUE(CheckEnemy());
+}
+
+TEST_F(RadarVisibilityTest, HeadRayMissesSecondPaneOfSameBrush)
+{
+    AddDoublePane(15);
+    for (int i = 0; i < 2; ++i)
+    {
+        planes_[i].normal[0] = 0.6f;
+        planes_[i].normal[2] = -0.8f;
+        planes_[i].dist *= 0.6f;
+    }
+
+    EXPECT_TRUE(CheckEnemy());
+    EXPECT_EQ(3, traces_);
+}
+
+TEST_F(RadarVisibilityTest, BlocksInvalidHullBeyondFirstPane)
+{
+    AddDoublePane(15);
+    nodes_[2].planenum = brush_.numplanes;
+    EXPECT_FALSE(CheckEnemy());
+
+    nodes_[2].planenum = 1;
+    nodes_[2].children[1] = 2;
+    EXPECT_FALSE(CheckEnemy());
+}
+
+TEST_F(RadarVisibilityTest, CountsOnlyPanesBetweenViewerAndTargetInBrushSpace)
+{
+    AddDoublePane(15);
+    for (goldsrc::mplane_t& plane : planes_)
+    {
+        plane.normal[0] = 0.0f;
+        plane.normal[1] = 1.0f;
+    }
+
+    goldsrc::physent_t& hit = pmove->physents[1];
+    hit.angles[1] = 90.0f;
+    hit.origin[0] = 90.0f;
+    EXPECT_FALSE(CheckEnemy());
+    hit.origin[0] = 75.0f;
+    EXPECT_TRUE(CheckEnemy());
+}
+
+TEST_F(RadarVisibilityTest, CountsSeparatedPanesOfNonSolidBrush)
+{
+    AddDoublePane(15);
+    goldsrc::physent_t& decoration = MakeLastPaneNonSolid();
+    decoration.angles[1] = 90.0f;
+
+    EXPECT_FALSE(CheckEnemy());
+    decoration.origin[0] = 30.0f;
+    EXPECT_TRUE(CheckEnemy());
+}
+
 TEST_F(RadarVisibilityTest, BlocksUnknownAndMaskedGeometryBehindClearGlass)
 {
     AddPane(0);
@@ -247,10 +354,7 @@ TEST_F(RadarVisibilityTest, CombinesSolidAndNonSolidGlassWithoutCountingSolidTwi
     AddPane(13);
     pmove->visents[pmove->numvisent++] = pmove->physents[1];
     goldsrc::entity_state_t& pane = AddPane(13);
-    pane.solid = goldsrc::SOLID_NOT;
-    goldsrc::physent_t& decoration = pmove->visents[pmove->numvisent++];
-    decoration = pmove->physents[--pmove->numphysent];
-    decoration.solid = pane.solid;
+    MakeLastPaneNonSolid();
 
     EXPECT_TRUE(CheckEnemy());
     pane.renderamt = 14;

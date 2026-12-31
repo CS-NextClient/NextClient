@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "main.h"
 
@@ -16,6 +17,7 @@
 #include <goldsrc/engine/model.h>
 #include <goldsrc/entity.h>
 #include <goldsrc/event_api.h>
+#include <goldsrc/format/bsp.h>
 #include <goldsrc/pmove.h>
 #include <goldsrc/view.h>
 
@@ -56,6 +58,13 @@ namespace
         std::bitset<kTraceCapacity> passed{};
     };
 
+    struct HullSegment
+    {
+        int node;
+        float first;
+        float last;
+    };
+
     // GoldSrc invokes the filter synchronously without a user data argument.
     thread_local const TraceFilter* g_TraceFilter{};
 
@@ -94,7 +103,7 @@ namespace
         return filter.passed[entity - filter.entities];
     }
 
-    double BrushTransmission(const goldsrc::physent_t& hit)
+    double PaneTransmission(const goldsrc::physent_t& hit)
     {
         if (hit.info <= 0 || !hit.model || hit.model->type != goldsrc::mod_brush ||
             (hit.rendermode != goldsrc::kRenderTransTexture && hit.rendermode != goldsrc::kRenderTransColor))
@@ -117,6 +126,100 @@ namespace
         }
 
         return (255 - state.renderamt) / 255.0;
+    }
+
+    void TransformToPointHull(const goldsrc::physent_t& hit, ncl_math::Vector3& start, ncl_math::Vector3& end)
+    {
+        // PM_HullForBsp maps the point trace to model hull 0.
+        ncl_math::Vector3 offset = ncl_math::Vector3::Ref(hit.model->hulls[0].clip_mins) -
+                                   ncl_math::Vector3::Ref(pmove->_player_mins[kPointHull]) + ncl_math::Vector3::Ref(hit.origin);
+        start = start - offset;
+        end = end - offset;
+
+        if (hit.solid == goldsrc::SOLID_BSP && ncl_math::Vector3::Ref(hit.angles) != ncl_math::Vector3{})
+        {
+            ncl_math::Vector3 forward, right, up;
+            ncl_math::AngleVectors(hit.angles, forward.data(), right.data(), up.data());
+            start = {start.Dot(forward), -start.Dot(right), start.Dot(up)};
+            end = {end.Dot(forward), -end.Dot(right), end.Dot(up)};
+        }
+    }
+
+    bool CheckBrushTransmission(const goldsrc::physent_t& hit, ncl_math::Vector3 start, ncl_math::Vector3 end, double& transmission)
+    {
+        double pane = PaneTransmission(hit);
+        if (pane == 1.0)
+        {
+            return true;
+        }
+        if (transmission * pane < kMinimumTransmission)
+        {
+            return false;
+        }
+
+        const goldsrc::hull_t& hull = hit.model->hulls[0];
+        if (!hull.clipnodes || !hull.planes || hull.firstclipnode < 0 || hull.lastclipnode >= hit.model->numnodes)
+        {
+            return false;
+        }
+
+        TransformToPointHull(hit, start, end);
+
+        // PM reports only the first hit. Visit leaves in ray order so adjacent solid leaves form one pane.
+        std::vector<HullSegment> pending{{hull.firstclipnode, 0.0f, 1.0f}};
+        int nodes_left = hit.model->numnodes;
+        bool inside = false;
+        bool crossed = false;
+        while (!pending.empty())
+        {
+            HullSegment segment = pending.back();
+            pending.pop_back();
+
+            if (segment.node < 0)
+            {
+                bool solid = segment.node == goldsrc::CONTENTS_SOLID;
+                if (solid && !inside)
+                {
+                    crossed = true;
+                    transmission *= pane;
+                    if (transmission < kMinimumTransmission)
+                    {
+                        return false;
+                    }
+                }
+                inside = solid;
+                continue;
+            }
+
+            if (segment.node < hull.firstclipnode || segment.node > hull.lastclipnode || --nodes_left < 0)
+            {
+                return false;
+            }
+
+            const goldsrc::dclipnode_t& node = hull.clipnodes[segment.node];
+            if (node.planenum < 0 || node.planenum >= hit.model->numplanes)
+            {
+                return false;
+            }
+
+            const goldsrc::mplane_t& plane = hull.planes[node.planenum];
+            const ncl_math::Vector3& normal = ncl_math::Vector3::Ref(plane.normal);
+            float from = normal.Dot(start) - plane.dist;
+            float to = normal.Dot(end) - plane.dist;
+            int side = from < 0.0f;
+            float split = (from < 0.0f) == (to < 0.0f) ? 1.0f : ncl_math::InvLerp(from, to, 0.0f);
+
+            if (split < segment.last)
+            {
+                pending.push_back({node.children[1 - side], std::max(segment.first, split), segment.last});
+            }
+            if (split > segment.first)
+            {
+                pending.push_back({node.children[side], segment.first, std::min(segment.last, split)});
+            }
+        }
+
+        return crossed;
     }
 
     bool CheckTransmission(
@@ -169,8 +272,7 @@ namespace
                 return false;
             }
 
-            transmission *= BrushTransmission(filter.entities[trace.ent]);
-            if (transmission < kMinimumTransmission)
+            if (!CheckBrushTransmission(filter.entities[trace.ent], start, end, transmission))
             {
                 return false;
             }
