@@ -14,7 +14,7 @@ With a map loaded, set `hud_radar_mode 1` and `hud_radar_map_mode 5`. The advanc
 
 ### Layer composition
 
-The radar prioritizes the player’s floor. Openings and areas without floor geometry reveal other floors. Unwanted areas can be hidden in the correction file. Compare the result from the same position and in the same radar mode.
+Map brightness stays constant from the center to the rim. The radar outlines the selected floor and increases its contrast and color saturation. In openings, the radar shows the nearest floor above or below with reduced brightness and saturation. Use the correction file to hide unwanted areas.
 
 ### Automatic grouping
 
@@ -26,7 +26,7 @@ The layer follows the local or observed player. A jump normally retains the curr
 
 ### Player and other-layer markers
 
-Markers distinguish players on the active floor from players above or below it. A temporarily lost known position can become a fading question mark; the radar does not reveal an unknown position. Death, disconnect, round changes, and observer changes reset the relevant marker history.
+Player markers retain their usual opacity on all floors. An arrow points up or down for a player on another floor. When updates stop, the last known position can become a fading question mark. The radar never shows an unknown position. Death, disconnect, round changes, and observer changes reset the relevant marker history.
 
 ### Map smoothing
 
@@ -59,6 +59,8 @@ Each block requires all shown fields, in any order: three for `layer`/`region`, 
 `hide` removes an XYZ box from every layer image. Coordinates use the same lower-inclusive, upper-exclusive convention as layer-assignment regions. Hide regions can overlap. They affect only the image: floor selection, marker positions, and marker brightness are preserved. Existing overview sprites and whole-map top images do not use `hide`.
 
 ### Shipped corrections
+
+`fy_pool_day_layers.txt` hides the roof over the locker rooms at Z = 192 and the floor beneath the map at Z = -220. The pool bottom and the locker rooms remain visible. The correction preserves automatic layer selection.
 
 The shipped `cs_assault_layers.txt` combines the map into one layer and hides the warehouse roof and overhead details within `(-688, 1616, 384)` to `(688, 2752, 1024)`. The warehouse interior and exterior structures remain visible. Players on the roof belong to the same layer as those inside. The manual overlap conflicts reported for this deliberate merge are expected.
 
@@ -95,5 +97,7 @@ During `waiting`, `analysis_ms=0.000` means no completed analysis is available. 
 ### Image geometry
 
 Layer images preserve surface contours and texture alignment. They show accessible floors and nearby details, including boundaries set by manual corrections. Sky surfaces and roof undersides are hidden.
+
+All layers share the same world bounds. The default image size is 1024 × 1024 pixels. For aspect ratios above 2:1 the renderer uses 2048 × 512, and above 8:1 it uses 4096 × 256. Tall maps swap the dimensions. To fit OpenGL limits the renderer can shorten the long side and extend the short side while keeping the pixel count unchanged.
 
 Use the [acceptance cases](testing/radar-layer-cases.md) to assess the image. A successful diagnostic status alone does not establish visual correctness.

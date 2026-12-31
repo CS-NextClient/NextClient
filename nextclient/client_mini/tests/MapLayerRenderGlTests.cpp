@@ -75,46 +75,127 @@ namespace
             }
         }
 
-        std::array<unsigned char, 4> Pixel(const RuntimeMap& image, int x, int y)
+        std::array<unsigned char, 4> Pixel(GLuint texture, int x, int y)
         {
-            glBindTexture(GL_TEXTURE_2D, image.texture);
-            std::vector<unsigned char> pixels(kMapImageSize * kMapImageSize * 4);
+            glBindTexture(GL_TEXTURE_2D, texture);
+            GLint width = 0;
+            GLint height = 0;
+            glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &width);
+            glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &height);
+            std::vector<unsigned char> pixels((size_t)width * height * 4);
             glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
             EXPECT_EQ(glGetError(), GL_NO_ERROR);
-            size_t offset = ((size_t)y * kMapImageSize + x) * 4;
+            size_t offset = ((size_t)y * width + x) * 4;
             return {pixels[offset], pixels[offset + 1], pixels[offset + 2], pixels[offset + 3]};
+        }
+
+        std::array<unsigned char, 4> Pixel(const RuntimeMap& image, int x, int y)
+        {
+            return Pixel(image.texture, x, y);
         }
     };
 
-    TEST_P(MapLayerRenderGlTest, FillsOnlyEmptyRegionsAndDimsOnlyLowerFloors)
+    TEST_P(MapLayerRenderGlTest, LongMapResolvesAGapSmallerThanOneSquareTexturePixel)
+    {
+        RadarMapLayerFixture fixture;
+        fixture.AddFloor(0.0f, {{0, 0}, {1022, 512}});
+        fixture.AddFloor(0.0f, {{1026, 0}, {8192, 512}});
+        RadarMapLayers map;
+        ASSERT_EQ(map.Build(std::move(fixture.geometry)), RadarMapStatus::Ready);
+        MapLayerRenderer renderer{performance_};
+        LiveMapRelease renderer_release{renderer};
+        ASSERT_EQ(renderer.Ensure(map, materials_, 0, GetParam(), 1), RadarMapStatus::Ready);
+        const RuntimeMap& image = *renderer.get_map(0);
+
+        for (GLuint texture : {image.texture, image.layer_mask})
+        {
+            glBindTexture(GL_TEXTURE_2D, texture);
+            GLint width = 0;
+            GLint height = 0;
+            glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &width);
+            glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &height);
+            ASSERT_EQ(width, 4096);
+            ASSERT_EQ(height, 256);
+            int channel = texture == image.texture ? 3 : 0;
+            EXPECT_EQ(Pixel(texture, 510, 128)[channel], 255);
+            EXPECT_EQ(Pixel(texture, 511, 128)[channel], 0);
+            EXPECT_EQ(Pixel(texture, 512, 128)[channel], 0);
+            EXPECT_EQ(Pixel(texture, 513, 128)[channel], 255);
+        }
+    }
+
+    TEST_P(MapLayerRenderGlTest, OnlyTheSelectedFloorContributesToTheMask)
     {
         MapLayerRenderer renderer{performance_};
         LiveMapRelease renderer_release{renderer};
         ASSERT_EQ(renderer.Ensure(map_, materials_, 1, GetParam(), 1), RadarMapStatus::Ready);
         const RuntimeMap* middle = renderer.get_map(1);
         ASSERT_NE(middle, nullptr);
-        std::array<unsigned char, 4> active = Pixel(*middle, 100, 100);
+        std::array<unsigned char, 4> active = Pixel(*middle, 100, 650);
+        std::array<unsigned char, 4> overlap = Pixel(*middle, 100, 100);
         std::array<unsigned char, 4> lower = Pixel(*middle, 650, 650);
         std::array<unsigned char, 4> upper = Pixel(*middle, 650, 100);
         EXPECT_EQ(active[3], 255);
+        EXPECT_EQ(overlap[3], 255);
         EXPECT_EQ(lower[3], 255);
         EXPECT_EQ(upper[3], 255);
         EXPECT_EQ(Pixel(*middle, 900, 900), (std::array<unsigned char, 4>{0, 0, 0, 0}));
+        ASSERT_NE(middle->layer_mask, 0u);
+        EXPECT_EQ(overlap, active);
+        EXPECT_EQ(Pixel(middle->layer_mask, 100, 100), Pixel(middle->layer_mask, 100, 650));
+        EXPECT_EQ(Pixel(middle->layer_mask, 100, 650), (std::array<unsigned char, 4>{255, 0, 0, 255}));
+        EXPECT_EQ(Pixel(middle->layer_mask, 650, 100), (std::array<unsigned char, 4>{0, 0, 0, 255}));
+        EXPECT_EQ(Pixel(middle->layer_mask, 650, 650), (std::array<unsigned char, 4>{0, 0, 0, 255}));
 
         ASSERT_EQ(renderer.Ensure(map_, materials_, 0, GetParam(), 2), RadarMapStatus::Ready);
         std::array<unsigned char, 4> lower_active = Pixel(*renderer.get_map(0), 650, 650);
+        std::array<unsigned char, 4> stacked = Pixel(*renderer.get_map(0), 100, 100);
+        EXPECT_EQ(stacked, Pixel(*renderer.get_map(0), 100, 650));
         EXPECT_LT(lower[0], lower_active[0]);
         EXPECT_LT(lower[1] + lower[0] + lower[2], lower_active[1] + lower_active[0] + lower_active[2]);
 
         ASSERT_EQ(renderer.Ensure(map_, materials_, 2, GetParam(), 3), RadarMapStatus::Ready);
-        EXPECT_EQ(upper, Pixel(*renderer.get_map(2), 650, 100));
+        ASSERT_NE(renderer.get_map(2)->layer_mask, 0u);
+        EXPECT_EQ(Pixel(renderer.get_map(2)->layer_mask, 100, 100), (std::array<unsigned char, 4>{255, 0, 0, 255}));
+        std::array<unsigned char, 4> upper_active = Pixel(*renderer.get_map(2), 650, 100);
+        EXPECT_LT(upper[2], upper_active[2]);
+        EXPECT_EQ(upper_active, Pixel(*renderer.get_map(2), 100, 100));
+
         if (GetParam())
         {
+            EXPECT_GT(stacked[0], stacked[1]);
+            EXPECT_GT(stacked[0], stacked[2]);
             EXPECT_GT(active[1], active[0]);
             EXPECT_GT(active[1], active[2]);
             EXPECT_GT(lower[0], lower[1]);
             EXPECT_GT(upper[2], upper[0]);
         }
+    }
+
+    TEST_P(MapLayerRenderGlTest, StackedUpperSurfacesPreserveActiveCoverageAndRestoreStencil)
+    {
+        std::string error;
+        ASSERT_TRUE(map_.ApplyOverrides({{{"lower", -128, 128}, {"upper", 128, 640}}, {}}, error)) << error;
+        glEnable(GL_STENCIL_TEST);
+        glStencilMask(0);
+        glStencilFunc(GL_NEVER, 0, 1);
+        glClearStencil(1);
+
+        MapLayerRenderer renderer{performance_};
+        LiveMapRelease renderer_release{renderer};
+        ASSERT_EQ(renderer.Ensure(map_, materials_, 0, GetParam(), 1), RadarMapStatus::Ready);
+        const RuntimeMap& image = *renderer.get_map(0);
+        std::array<unsigned char, 4> active = Pixel(image, 650, 650);
+        ASSERT_NE(image.layer_mask, 0u);
+        EXPECT_EQ(active, Pixel(image, 100, 100));
+        EXPECT_EQ(active, Pixel(image, 100, 650));
+        EXPECT_EQ(Pixel(image.layer_mask, 100, 100)[0], 255);
+        EXPECT_EQ(Pixel(image.layer_mask, 100, 650)[0], 255);
+        EXPECT_EQ(Pixel(image.layer_mask, 650, 650)[0], 255);
+        EXPECT_TRUE(glIsEnabled(GL_STENCIL_TEST));
+        GLint stencil_func = 0;
+        glGetIntegerv(GL_STENCIL_FUNC, &stencil_func);
+        EXPECT_EQ(stencil_func, GL_NEVER);
     }
 
     TEST_P(MapLayerRenderGlTest, NearestFloorFillsOverlappingContext)
@@ -137,20 +218,31 @@ namespace
             EXPECT_EQ(context[3], 255);
             int nearest = middle_height < 300.0f ? 0 : 2;
             ASSERT_EQ(renderer.Ensure(map, materials, nearest, GetParam(), 2), RadarMapStatus::Ready);
-            std::array<unsigned char, 4> nearest_active = Pixel(*renderer.get_map(nearest), 650, 100);
-            if (nearest == 0)
-            {
-                EXPECT_LT(context[0], nearest_active[0]);
-            }
-            else
-            {
-                EXPECT_EQ(context, nearest_active);
-            }
+            std::array<unsigned char, 4> nearest_active = Pixel(*renderer.get_map(nearest), nearest == 0 ? 850 : 650, 100);
+            EXPECT_LT(context[nearest], nearest_active[nearest]);
+
             if (GetParam())
             {
                 EXPECT_GT(context[nearest], context[2 - nearest]);
             }
         }
+    }
+
+    TEST_P(MapLayerRenderGlTest, HiddenRoofLeavesOpeningsTransparent)
+    {
+        RadarLayerOverrides overrides{
+            {{"lower", -128, 128}, {"middle", 128, 384}, {"upper", 384, 640}}, {}, {{{-1, -1, 512}, {1025, 1025, 513}}}
+        };
+        std::string error;
+        ASSERT_TRUE(map_.ApplyOverrides(overrides, error)) << error;
+        ASSERT_TRUE(map_.get_surfaces(2).empty());
+        MapLayerRenderer renderer{performance_};
+        LiveMapRelease renderer_release{renderer};
+        ASSERT_EQ(renderer.Ensure(map_, materials_, 1, GetParam(), 1), RadarMapStatus::Ready);
+        const RuntimeMap& image = *renderer.get_map(1);
+        EXPECT_EQ(Pixel(image.layer_mask, 100, 100), (std::array<unsigned char, 4>{255, 0, 0, 255}));
+        EXPECT_EQ(Pixel(image, 100, 100), Pixel(image, 100, 650));
+        EXPECT_EQ(Pixel(image, 650, 100)[3], 0);
     }
 
     TEST_P(MapLayerRenderGlTest, HiddenActiveMeshStillShowsUnhiddenContext)
@@ -164,6 +256,8 @@ namespace
         MapLayerRenderer renderer{performance_};
         LiveMapRelease renderer_release{renderer};
         ASSERT_EQ(renderer.Ensure(map_, materials_, 1, GetParam(), 1), RadarMapStatus::Ready);
+        ASSERT_NE(renderer.get_map(1)->layer_mask, 0u);
+        EXPECT_EQ(Pixel(renderer.get_map(1)->layer_mask, 100, 100), (std::array<unsigned char, 4>{0, 0, 0, 255}));
         EXPECT_EQ(Pixel(*renderer.get_map(1), 100, 100)[3], 255);
         EXPECT_EQ(Pixel(*renderer.get_map(1), 900, 100)[3], 0);
     }
@@ -215,11 +309,12 @@ TEST_P(MapLayerRenderGlTest, ExplicitResetDeletesOwnedImagesTargetsAndAllowsReco
         ASSERT_EQ(renderer.Ensure(map_, materials_, 0, GetParam(), 1), RadarMapStatus::Ready);
         names = observe.objects;
     }
-    ASSERT_EQ(names.textures.size(), 1u);
+    ASSERT_EQ(names.textures.size(), 2u);
     ASSERT_EQ(names.framebuffers.size(), 1u);
     ASSERT_EQ(names.renderbuffers.size(), 1u);
     renderer.Reset(true);
     EXPECT_EQ(glIsTexture(names.textures[0]), GL_FALSE);
+    EXPECT_EQ(glIsTexture(names.textures[1]), GL_FALSE);
     EXPECT_EQ(glIsFramebuffer(names.framebuffers[0]), GL_FALSE);
     EXPECT_EQ(glIsRenderbuffer(names.renderbuffers[0]), GL_FALSE);
     EXPECT_EQ(glIsTexture(textures_[0]), GL_TRUE);
@@ -237,7 +332,7 @@ TEST_P(MapLayerRenderGlTest, ForeignAbandonPreservesOverlappingImageAndTargets)
         ASSERT_EQ(renderer.Ensure(map_, materials_, 0, GetParam(), 1), RadarMapStatus::Ready);
         names = observe.objects;
     }
-    ASSERT_EQ(names.textures.size(), 1u);
+    ASSERT_EQ(names.textures.size(), 2u);
     ASSERT_EQ(names.framebuffers.size(), 1u);
     ASSERT_EQ(names.renderbuffers.size(), 1u);
     RadarGlContext foreign;

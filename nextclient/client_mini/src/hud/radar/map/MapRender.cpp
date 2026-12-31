@@ -521,13 +521,3 @@ RuntimeMap MapRender_Generate(
 
     return rm;
 }
-
-void MapRender_Free(RuntimeMap& map)
-{
-    if (map.texture && EnsureGlad())
-    {
-        glDeleteTextures(1, reinterpret_cast<GLuint*>(&map.texture));
-    }
-
-    map = RuntimeMap{};
-}

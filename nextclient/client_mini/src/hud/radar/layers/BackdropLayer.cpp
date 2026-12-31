@@ -140,20 +140,19 @@ void BackdropLayer::DrawBackground(const RadarFrame& frame)
 void BackdropLayer::DrawRuntimeMap(const RadarFrame& frame)
 {
     const RuntimeMap& runtime_map = overview_.get_runtime_map();
-    ncl_math::Vector2 c0 = frame.t.WorldToScreen({runtime_map.bounds.min.x, runtime_map.bounds.min.y});
-    ncl_math::Vector2 c1 = frame.t.WorldToScreen({runtime_map.bounds.max.x, runtime_map.bounds.min.y});
-    ncl_math::Vector2 c2 = frame.t.WorldToScreen({runtime_map.bounds.max.x, runtime_map.bounds.max.y});
-    ncl_math::Vector2 c3 = frame.t.WorldToScreen({runtime_map.bounds.min.x, runtime_map.bounds.max.y});
-
-    float xy[8] = {c0.x, c0.y, c1.x, c1.y, c2.x, c2.y, c3.x, c3.y};
-    const float uv[8] = {0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f};
+    const ncl_math::Aabb2& bounds = runtime_map.bounds;
+    ncl_math::Vector2 corners[] = {
+        frame.t.WorldToScreen(bounds.min),
+        frame.t.WorldToScreen({bounds.max.x, bounds.min.y}),
+        frame.t.WorldToScreen(bounds.max),
+        frame.t.WorldToScreen({bounds.min.x, bounds.max.y}),
+    };
 
     float opacity = ComputeOpacityFraction();
 
     draw_.DrawMapTexture(
-        runtime_map.texture,
-        xy,
-        uv,
+        runtime_map,
+        corners,
         {1.0f, 1.0f, 1.0f, opacity},
         frame.shape.center,
         frame.shape.radius,

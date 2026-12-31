@@ -45,11 +45,18 @@ namespace
         std::array<GLboolean, 4> color_mask{GL_FALSE, GL_TRUE, GL_FALSE, GL_TRUE};
         GLboolean depth_mask = GL_FALSE;
         GLenum depth_func = GL_GREATER;
+        GLuint stencil_mask = 0xfe;
+        GLint stencil_clear = 3;
+        GLenum stencil_func = GL_NEVER;
+        GLint stencil_reference = 2;
+        GLuint stencil_value_mask = 0xaa;
+        std::array<GLenum, 3> stencil_ops{GL_INVERT, GL_ZERO, GL_KEEP};
         GLenum shade_model = GL_FLAT;
         double clear_depth = .25;
         std::map<GLenum, bool> enabled{
             {GL_BLEND, true},
             {GL_DEPTH_TEST, true},
+            {GL_STENCIL_TEST, true},
             {GL_ALPHA_TEST, true},
             {GL_CULL_FACE, true},
             {GL_SCISSOR_TEST, true},
@@ -69,6 +76,8 @@ namespace
         std::array<float, 2> lightmap_uv;
         std::array<float, 4> color;
         GLenum shade_model;
+        double near_plane;
+        double far_plane;
     };
 
     struct GlFake
@@ -81,8 +90,12 @@ namespace
         std::set<GLuint> renderbuffers;
         GLuint next = 100;
         GLenum status = GL_FRAMEBUFFER_COMPLETE;
+        GLint max_texture = 4096;
+        GLint max_renderbuffer = 4096;
+        std::array<GLint, 2> max_viewport{4096, 4096};
         GLenum error = GL_NO_ERROR;
         bool fail_storage{};
+        bool fail_mask_storage{};
         bool fail_depth{};
         bool fail_draw{};
         std::vector<GLuint> mipmap_textures;
@@ -122,6 +135,15 @@ namespace
 
         switch (name)
         {
+            case GL_MAX_TEXTURE_SIZE:
+                *out = g_Fake->max_texture;
+                break;
+            case GL_MAX_RENDERBUFFER_SIZE:
+                *out = g_Fake->max_renderbuffer;
+                break;
+            case GL_MAX_VIEWPORT_DIMS:
+                std::copy(g_Fake->max_viewport.begin(), g_Fake->max_viewport.end(), out);
+                break;
             case GL_ACTIVE_TEXTURE:
                 *out = s.active;
                 break;
@@ -277,6 +299,28 @@ namespace
         g_Fake->state.clear_depth = value;
     }
 
+    void APIENTRY StencilMask(GLuint mask)
+    {
+        g_Fake->state.stencil_mask = mask;
+    }
+
+    void APIENTRY ClearStencil(GLint value)
+    {
+        g_Fake->state.stencil_clear = value;
+    }
+
+    void APIENTRY StencilFunc(GLenum func, GLint reference, GLuint mask)
+    {
+        g_Fake->state.stencil_func = func;
+        g_Fake->state.stencil_reference = reference;
+        g_Fake->state.stencil_value_mask = mask;
+    }
+
+    void APIENTRY StencilOp(GLenum fail, GLenum depth_fail, GLenum pass)
+    {
+        g_Fake->state.stencil_ops = {fail, depth_fail, pass};
+    }
+
     void APIENTRY ColorMask(GLboolean a, GLboolean b, GLboolean c, GLboolean d)
     {
         g_Fake->state.color_mask = {a, b, c, d};
@@ -394,6 +438,18 @@ namespace
             return;
         }
 
+        if (format == GL_R8)
+        {
+            EXPECT_EQ(width, g_Fake->width);
+            EXPECT_EQ(height, g_Fake->height);
+            if (g_Fake->fail_mask_storage)
+            {
+                g_Fake->error = GL_OUT_OF_MEMORY;
+            }
+
+            return;
+        }
+
         g_Fake->internal_format = format;
         g_Fake->width = width;
         g_Fake->height = height;
@@ -418,7 +474,11 @@ namespace
         EXPECT_EQ(target, GL_TEXTURE_2D);
         g_Fake->mipmap_textures.push_back(g_Fake->state.textures[Unit()]);
     }
-    void APIENTRY RenderbufferStorage(GLenum, GLenum, GLsizei, GLsizei) {}
+    void APIENTRY RenderbufferStorage(GLenum, GLenum, GLsizei width, GLsizei height)
+    {
+        EXPECT_EQ(width, g_Fake->width);
+        EXPECT_EQ(height, g_Fake->height);
+    }
     void APIENTRY FramebufferTexture(GLenum, GLenum, GLenum, GLuint, GLint) {}
     void APIENTRY FramebufferRenderbuffer(GLenum, GLenum, GLenum, GLuint) {}
     GLenum APIENTRY FramebufferStatus(GLenum)
@@ -444,10 +504,19 @@ namespace
 
     void APIENTRY Clear(GLbitfield bits)
     {
-        EXPECT_TRUE(bits == (GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT) || bits == GL_DEPTH_BUFFER_BIT);
+        if (bits == GL_COLOR_BUFFER_BIT)
+        {
+            EXPECT_FALSE(g_Fake->state.enabled[GL_DEPTH_TEST]);
+            EXPECT_FALSE(g_Fake->state.enabled[GL_BLEND]);
+            return;
+        }
+
+        EXPECT_TRUE(bits == (GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT) || bits == GL_DEPTH_BUFFER_BIT);
 
         if (bits & GL_COLOR_BUFFER_BIT)
         {
+            EXPECT_EQ(g_Fake->state.stencil_clear, 0);
+            EXPECT_EQ(g_Fake->state.stencil_mask, 1u);
             ++g_Fake->clears;
         }
         g_Fake->pass_depth = g_Fake->state.depth_func;
@@ -458,6 +527,18 @@ namespace
         EXPECT_TRUE(g_Fake->state.depth_mask);
         EXPECT_FALSE(g_Fake->state.enabled[GL_BLEND]);
         EXPECT_FALSE(g_Fake->state.enabled[GL_SCISSOR_TEST]);
+    }
+
+    void APIENTRY Rect(GLfloat left, GLfloat bottom, GLfloat right, GLfloat top)
+    {
+        EXPECT_EQ(left, -1.0f);
+        EXPECT_EQ(bottom, -1.0f);
+        EXPECT_EQ(right, 1.0f);
+        EXPECT_EQ(top, 1.0f);
+        EXPECT_TRUE(g_Fake->state.enabled[GL_STENCIL_TEST]);
+        EXPECT_EQ(g_Fake->state.stencil_func, GL_EQUAL);
+        EXPECT_EQ(g_Fake->state.stencil_reference, 1);
+        EXPECT_EQ(g_Fake->state.stencil_value_mask, 1u);
     }
 
     void APIENTRY Begin(GLenum mode)
@@ -477,6 +558,7 @@ namespace
         EXPECT_FALSE(state.texture_enabled[0]);
         EXPECT_FALSE(state.texture_enabled[1]);
         EXPECT_FALSE(state.enabled.at(GL_DEPTH_TEST));
+        EXPECT_FALSE(state.enabled.at(GL_STENCIL_TEST));
         EXPECT_TRUE(state.enabled.at(GL_BLEND));
         EXPECT_EQ(state.blend_equation, GL_FUNC_ADD);
 
@@ -510,7 +592,15 @@ namespace
             return;
         }
 
-        g_Fake->drawn.push_back({{x, y, z}, g_Fake->last_uv, g_Fake->last_lightmap_uv, g_Fake->state.color, g_Fake->state.shade_model});
+        g_Fake->drawn.push_back({
+            {x, y, z},
+            g_Fake->last_uv,
+            g_Fake->last_lightmap_uv,
+            g_Fake->state.color,
+            g_Fake->state.shade_model,
+            g_Fake->projection[4],
+            g_Fake->projection[5],
+        });
     }
 
     class MapLayerRender : public testing::Test
@@ -557,6 +647,10 @@ namespace
             Bind(glad_glDepthMask, DepthMask);
             Bind(glad_glDepthFunc, DepthFunc);
             Bind(glad_glClearDepth, ClearDepth);
+            Bind(glad_glStencilMask, StencilMask);
+            Bind(glad_glClearStencil, ClearStencil);
+            Bind(glad_glStencilFunc, StencilFunc);
+            Bind(glad_glStencilOp, StencilOp);
             Bind(glad_glClearColor, ClearColor);
             Bind(glad_glColorMask, ColorMask);
             Bind(glad_glColor4f, Color);
@@ -580,6 +674,7 @@ namespace
             Bind(glad_glGetError, GetError);
             Bind(glad_glIsTexture, IsTexture);
             Bind(glad_glClear, Clear);
+            Bind(glad_glRectf, Rect);
             Bind(glad_glBegin, Begin);
             Bind(glad_glEnd, End);
             Bind(glad_glVertex3f, Vertex);
@@ -628,7 +723,38 @@ namespace
         EXPECT_EQ(smoothing.max_value, 1.0f);
     }
 
-    TEST_F(MapLayerRender, GeneratedImagesRetainLinearFilteringWithoutMipLevels)
+    TEST_F(MapLayerRender, LayerDimensionsFollowMapAspectWithinGlLimits)
+    {
+        auto check = [this](float x, float y, int width, int height) {
+            SCOPED_TRACE(testing::Message() << "map=" << x << "x" << y);
+            RadarMapLayerFixture fixture;
+            fixture.AddFloor(0, {{0, 0}, {x, y}});
+            RadarMapLayers map;
+            ASSERT_EQ(map.Build(std::move(fixture.geometry)), RadarMapStatus::Ready);
+            MapLayerRenderer renderer{performance_};
+            LiveMapRelease renderer_release{renderer};
+            ASSERT_EQ(renderer.Ensure(map, {}, 0, false, 1), RadarMapStatus::Ready);
+            EXPECT_EQ(fake_.width, width);
+            EXPECT_EQ(fake_.height, height);
+            EXPECT_EQ(fake_.pass_viewport, (std::array<int, 4>{0, 0, width, height}));
+            EXPECT_EQ(renderer.get_map(0)->bounds.min, map.get_bounds().min);
+            EXPECT_EQ(renderer.get_map(0)->bounds.max, map.get_bounds().max);
+        };
+
+        check(1024, 512, 1024, 1024);
+        check(512, 2048, 512, 2048);
+        check(7520, 640, 4096, 256);
+        check(640, 7520, 256, 4096);
+        fake_.max_viewport[1] = 2048;
+        check(640, 7520, 512, 2048);
+        check(7520, 640, 4096, 256);
+        fake_.max_texture = 2048;
+        check(7520, 640, 2048, 512);
+        fake_.max_renderbuffer = 1024;
+        check(7520, 640, 1024, 1024);
+    }
+
+    TEST_F(MapLayerRender, OnlyLayerMasksUseMipLevels)
     {
         for (bool textured : {false, true})
         {
@@ -638,8 +764,12 @@ namespace
             LiveMapRelease renderer_release{renderer};
             ASSERT_EQ(renderer.Ensure(map_, materials_, 0, textured, 10), RadarMapStatus::Ready);
             GLuint texture = renderer.get_map(0)->texture;
+            GLuint mask = renderer.get_map(0)->layer_mask;
+            EXPECT_EQ(renderer.get_map(0)->textured, textured);
             EXPECT_EQ(fake_.min_filters[texture], GL_LINEAR);
-            EXPECT_TRUE(fake_.mipmap_textures.empty());
+            EXPECT_EQ(fake_.min_filters[mask], GL_LINEAR_MIPMAP_LINEAR);
+            ASSERT_FALSE(fake_.mipmap_textures.empty());
+            EXPECT_EQ(fake_.mipmap_textures.back(), mask);
             EXPECT_TRUE(fake_.deleted_levels.empty());
             EXPECT_EQ(fake_.state, before);
             int vertices = fake_.vertices;
@@ -649,6 +779,7 @@ namespace
             EXPECT_EQ(fake_.vertices, vertices);
             EXPECT_EQ(fake_.image_count, allocations);
             EXPECT_EQ(renderer.get_map(0)->texture, texture);
+            EXPECT_EQ(renderer.get_map(0)->layer_mask, mask);
         }
     }
 
@@ -658,11 +789,13 @@ namespace
         LiveMapRelease renderer_release{renderer};
         GlState before = fake_.state;
         std::array<GLuint, 3> textures{};
+        std::vector<GLuint> masks;
 
         for (int layer = 0; layer < 3; ++layer)
         {
             ASSERT_EQ(renderer.Ensure(map_, {}, layer, false, layer + 10), RadarMapStatus::Ready);
             textures[layer] = renderer.get_map(layer)->texture;
+            masks.push_back(renderer.get_map(layer)->layer_mask);
         }
 
         int vertices = fake_.vertices;
@@ -672,10 +805,11 @@ namespace
             ASSERT_EQ(renderer.Ensure(map_, {}, layer, false, layer + 20), RadarMapStatus::Ready);
             const RuntimeMap& image = *renderer.get_map(layer);
             EXPECT_EQ(image.texture, textures[layer]);
+            EXPECT_EQ(image.layer_mask, masks[layer]);
             EXPECT_EQ(fake_.min_filters[image.texture], GL_LINEAR);
         }
 
-        EXPECT_TRUE(fake_.mipmap_textures.empty());
+        EXPECT_EQ(fake_.mipmap_textures, masks);
         EXPECT_TRUE(fake_.deleted_levels.empty());
         EXPECT_EQ(fake_.vertices, vertices);
         EXPECT_EQ(fake_.image_count, allocations);
@@ -824,8 +958,6 @@ namespace
 
                 LiveMapRelease renderer_release{renderer};
                 ASSERT_EQ(renderer.Ensure(map, materials, 0, textured, 10), RadarMapStatus::Ready);
-                EXPECT_DOUBLE_EQ(fake_.projection[4], -192.0);
-                EXPECT_DOUBLE_EQ(fake_.projection[5], 0.0);
 
                 std::array<bool, 4> found{};
 
@@ -842,6 +974,8 @@ namespace
                         {
                             found[i] = true;
 
+                            EXPECT_DOUBLE_EQ(vertex.near_plane, -192.0);
+                            EXPECT_DOUBLE_EQ(vertex.far_plane, 0.0);
                             EXPECT_NEAR(vertex.color[0], textured ? textured_colors[i] : flat_red_blue[i], 0.000001f);
                             EXPECT_NEAR(vertex.color[1], textured ? textured_colors[i] : flat_green[i], 0.000001f);
                             EXPECT_NEAR(vertex.color[2], textured ? textured_colors[i] : flat_red_blue[i], 0.000001f);
@@ -936,6 +1070,21 @@ namespace
             EXPECT_EQ(fake_.state, before);
             EXPECT_EQ(fake_.clears, 0);
         }
+    }
+
+    TEST_F(MapLayerRender, MaskFailureReleasesTheLayerAndRestoresState)
+    {
+        MapLayerRenderer renderer{performance_};
+        LiveMapRelease renderer_release{renderer};
+        GlState before = fake_.state;
+        fake_.fail_mask_storage = true;
+
+        EXPECT_EQ(renderer.Ensure(map_, {}, 0, false, 1), RadarMapStatus::Failed);
+        EXPECT_EQ(renderer.get_map(0), nullptr);
+        EXPECT_TRUE(fake_.textures.empty());
+        EXPECT_TRUE(fake_.framebuffers.empty());
+        EXPECT_TRUE(fake_.renderbuffers.empty());
+        EXPECT_EQ(fake_.state, before);
     }
 
     TEST_F(MapLayerRender, TextureWaitKeepsCacheAndRetries)
@@ -1072,7 +1221,8 @@ namespace
             ASSERT_NE(renderer.get_map(layer), nullptr);
         }
 
-        EXPECT_EQ(fake_.textures.size(), 3u);
+        EXPECT_EQ(fake_.textures.size(), 6u);
+        EXPECT_NE(renderer.get_map(3)->layer_mask, 0u);
         EXPECT_EQ(fake_.framebuffers.size(), 1u);
         EXPECT_EQ(fake_.renderbuffers.size(), 1u);
         EXPECT_EQ(renderer.get_map(0), nullptr);
@@ -1164,7 +1314,7 @@ namespace
             ASSERT_EQ(renderer.Ensure(map_, materials_, 0, true, 10), RadarMapStatus::Ready);
             EXPECT_EQ(renderer.Ensure(map_, materials_, 1, false, 11), RadarMapStatus::Ready);
             EXPECT_EQ(renderer.get_map(0), nullptr);
-            EXPECT_EQ(fake_.textures.size(), 1u);
+            EXPECT_EQ(fake_.textures.size(), 2u);
         }
 
         EXPECT_TRUE(fake_.textures.empty());

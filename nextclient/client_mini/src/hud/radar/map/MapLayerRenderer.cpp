@@ -18,7 +18,14 @@
 namespace
 {
     constexpr float kMinimumHeightSpan = 1.0f;
-    constexpr float kLowerLayerBrightness = 0.6f;
+    constexpr float kOtherLayerBrightness = 0.6f;
+    constexpr GLuint kActivePixel = 1;
+
+    struct LayerImageSize
+    {
+        int width;
+        int height;
+    };
 
     std::string GlFailure(const char* operation, const char* code_name, GLenum code)
     {
@@ -90,12 +97,80 @@ namespace
         return true;
     }
 
-    void BeginPass(const ncl_math::Aabb2& bounds, float min_z, float max_z, bool clear_color)
+    LayerImageSize ChooseLayerImageSize(const ncl_math::Aabb2& bounds)
     {
+        ncl_math::Vector2 span = bounds.Size();
+        bool wide = span.x > span.y;
+        float major = std::max(span.x, span.y);
+        float minor = std::min(span.x, span.y);
+
+        if (major <= 2.0f * minor)
+        {
+            return {kMapImageSize, kMapImageSize};
+        }
+
+        GLint texture_limit = 0;
+        GLint depth_limit = 0;
+        GLint viewport[2]{};
+        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &texture_limit);
+        glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &depth_limit);
+        glGetIntegerv(GL_MAX_VIEWPORT_DIMS, viewport);
+        int limit = std::min({texture_limit, depth_limit, viewport[wide ? 0 : 1]});
+
+        // Keep the pixel count fixed. Ratios 2 and 8 are the crossover points
+        // for equal texel stretch between 1:1, 4:1 and 16:1 images.
+        int scale = major > 8.0f * minor ? 4 : 2;
+        while (scale > 1 && scale * kMapImageSize > limit)
+        {
+            scale /= 2;
+        }
+
+        int longer = kMapImageSize * scale;
+        int shorter = kMapImageSize / scale;
+        return wide ? LayerImageSize{longer, shorter} : LayerImageSize{shorter, longer};
+    }
+
+    GLuint CreateLayerTexture(GLenum format, LayerImageSize size)
+    {
+        GLuint texture = 0;
+        glActiveTexture(GL_TEXTURE0);
+        glGenTextures(1, &texture);
+
+        if (texture)
+        {
+            glBindTexture(GL_TEXTURE_2D, texture);
+            GLenum channels = format == GL_R8 ? GL_RED : GL_RGBA;
+            glTexImage2D(GL_TEXTURE_2D, 0, format, size.width, size.height, 0, channels, GL_UNSIGNED_BYTE, nullptr);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        }
+
+        return texture;
+    }
+
+    void BeginPass(const ncl_math::Aabb2& bounds, LayerImageSize size, std::span<const RadarMapSurface> mesh, bool clear_color)
+    {
+        float min_z = std::numeric_limits<float>::max();
+        float max_z = std::numeric_limits<float>::lowest();
+
+        for (const RadarMapSurface& surface : mesh)
+        {
+            for (const RadarMapVertex& vertex : surface.vertices)
+            {
+                min_z = std::min(min_z, vertex.pos.z);
+                max_z = std::max(max_z, vertex.pos.z);
+            }
+        }
+
+        max_z = std::max(max_z, min_z + kMinimumHeightSpan);
+
         glUseProgram(0);
-        glViewport(0, 0, kMapImageSize, kMapImageSize);
+        glViewport(0, 0, size.width, size.height);
 
         glDisable(GL_BLEND);
+        glDisable(GL_STENCIL_TEST);
         glDisable(GL_ALPHA_TEST);
         glDisable(GL_CULL_FACE);
         glDisable(GL_SCISSOR_TEST);
@@ -118,20 +193,29 @@ namespace
         glMatrixMode(GL_MODELVIEW);
         glLoadIdentity();
 
-        glClearColor(0, 0, 0, 0);
-        // Each floor keeps its own top-down depth ordering while nearer floors replace farther ones.
-        glClear(GL_DEPTH_BUFFER_BIT | (clear_color ? GL_COLOR_BUFFER_BIT : 0));
+        if (clear_color)
+        {
+            glClearColor(0, 0, 0, 0);
+            glStencilMask(kActivePixel);
+            glClearStencil(0);
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+        }
+        else
+        {
+            glClear(GL_DEPTH_BUFFER_BIT);
+        }
     }
 
     void DrawMesh(
         std::span<const RadarMapSurface> surfaces,
         std::span<const MapLayerMaterial> materials,
         bool textured,
-        float min_z,
-        float span_z,
+        const RadarLayerGroupAnalysis& group,
         float brightness
     )
     {
+        float shade_span = std::max(kMinimumHeightSpan, group.max_height - group.min_height);
+
         for (const RadarMapSurface& surface : surfaces)
         {
             glActiveTexture(GL_TEXTURE1);
@@ -164,13 +248,13 @@ namespace
 
             for (const RadarMapVertex& vertex : surface.vertices)
             {
-                float shade = ncl_math::Saturate((vertex.pos.z - min_z) / span_z);
+                float shade = ncl_math::Saturate((vertex.pos.z - group.min_height) / shade_span);
                 float color =
                     (textured ? ncl_math::Lerp(0.55f, 1.0f, shade) : ncl_math::Lerp(kMapFlatMinBrightness, kMapFlatMaxBrightness, shade)) *
                     brightness;
                 float red_blue = textured ? color : color * 0.82f;
 
-                glColor4f(red_blue, color, red_blue, 1);
+                glColor4f(red_blue, color, red_blue, 1.0f);
 
                 if (textured)
                 {
@@ -183,6 +267,22 @@ namespace
 
             glEnd();
         }
+    }
+
+    void DrawLayerMask()
+    {
+        // The tone passes leave identity matrices, disabled textures and a zero clear color.
+        glDisable(GL_BLEND);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glEnable(GL_STENCIL_TEST);
+        glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+
+        glStencilFunc(GL_EQUAL, kActivePixel, kActivePixel);
+        glColor4f(1, 0, 0, 1);
+        glRectf(-1, -1, 1, 1);
+
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     }
 } // namespace
 
@@ -281,20 +381,9 @@ RadarMapStatus MapLayerRenderer::Ensure(
     MapRenderState saved;
     RuntimeMap& image = maps_[request.slot];
 
-    if (image.texture)
-    {
-        glDeleteTextures(1, &image.texture);
-        image = {};
-    }
-
-    glActiveTexture(GL_TEXTURE0);
-    glGenTextures(1, &image.texture);
-    glBindTexture(GL_TEXTURE_2D, image.texture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kMapImageSize, kMapImageSize, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    MapRender_Free(image);
+    LayerImageSize size = ChooseLayerImageSize(layers.get_bounds());
+    image.texture = CreateLayerTexture(GL_RGBA8, size);
 
     if (!image.texture)
     {
@@ -312,7 +401,7 @@ RadarMapStatus MapLayerRenderer::Ensure(
     {
         glGenRenderbuffers(1, &depth_buffer_);
         glBindRenderbuffer(GL_RENDERBUFFER, depth_buffer_);
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, kMapImageSize, kMapImageSize);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, size.width, size.height);
 
         if (!depth_buffer_)
         {
@@ -339,7 +428,7 @@ RadarMapStatus MapLayerRenderer::Ensure(
 
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer_);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, image.texture, 0);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth_buffer_);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, depth_buffer_);
     GLenum framebuffer_status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
 
     if (framebuffer_status != GL_FRAMEBUFFER_COMPLETE)
@@ -381,28 +470,22 @@ RadarMapStatus MapLayerRenderer::Ensure(
         {
             continue;
         }
-        float min_z = std::numeric_limits<float>::max();
-        float max_z = std::numeric_limits<float>::lowest();
-        for (const RadarMapSurface& surface : mesh)
-        {
-            for (const RadarMapVertex& vertex : surface.vertices)
-            {
-                min_z = std::min(min_z, vertex.pos.z);
-                max_z = std::max(max_z, vertex.pos.z);
-            }
-        }
-        max_z = std::max(max_z, min_z + kMinimumHeightSpan);
-        BeginPass(layers.get_bounds(), min_z, max_z, clear_color);
+
+        BeginPass(layers.get_bounds(), size, mesh, clear_color);
         clear_color = false;
-        auto group = std::find_if(analysis.layers.begin(), analysis.layers.end(), [&info](const RadarLayerGroupAnalysis& value) {
-            return value.layer == info.id;
-        });
-        assert(group != analysis.layers.end());
-        float shade_span = std::max(kMinimumHeightSpan, group->max_height - group->min_height);
-        float brightness = info.height < active_height ? kLowerLayerBrightness : 1.0f;
-        DrawMesh(mesh, materials, textured, group->min_height, shade_span, brightness);
+
+        if (info.id == layer)
+        {
+            glEnable(GL_STENCIL_TEST);
+            glStencilFunc(GL_ALWAYS, kActivePixel, kActivePixel);
+            glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+        }
+
+        float brightness = info.id == layer ? 1.0f : kOtherLayerBrightness;
+        DrawMesh(mesh, materials, textured, analysis.layers[info.id], brightness);
     }
 
+    glDisable(GL_STENCIL_TEST);
     MapImageTone_PremultiplyAlpha();
 
     if (textured)
@@ -417,6 +500,27 @@ RadarMapStatus MapLayerRenderer::Ensure(
         return Fail(layers, textured, GlFailure("layer mesh rendering failed", "GL error", error));
     }
 
+    image.layer_mask = CreateLayerTexture(GL_R8, size);
+    if (!image.layer_mask)
+    {
+        return Fail(layers, textured, "layer mask allocation returned zero");
+    }
+
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, image.layer_mask, 0);
+    framebuffer_status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (framebuffer_status != GL_FRAMEBUFFER_COMPLETE)
+    {
+        return Fail(layers, textured, GlFailure("layer mask framebuffer incomplete", "status", framebuffer_status));
+    }
+
+    DrawLayerMask();
+    error = glGetError();
+    if (error != GL_NO_ERROR)
+    {
+        return Fail(layers, textured, GlFailure("layer mask rendering failed", "GL error", error));
+    }
+
+    image.textured = textured;
     image.bounds = layers.get_bounds();
     image.valid = true;
     cache_.Commit(request.slot, layer);
@@ -470,12 +574,14 @@ void MapLayerRenderer::Reset(bool release)
 {
     for (RuntimeMap& map : maps_)
     {
-        if (release && map.texture)
+        if (release)
         {
-            glDeleteTextures(1, &map.texture);
+            MapRender_Free(map);
         }
-
-        map = {};
+        else
+        {
+            map = RuntimeMap{};
+        }
     }
 
     if (release && framebuffer_)

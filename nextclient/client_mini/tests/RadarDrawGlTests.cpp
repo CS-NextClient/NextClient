@@ -17,6 +17,7 @@
 #include "RadarRecordingMonitor.h"
 #include "hud/radar/integration/Performance.h"
 #include "hud/radar/layers/ServerLayer.h"
+#include "hud/radar/map/MapRender.h"
 #include "hud/radar/markers/RadarLayerMarker.h"
 #include "hud/radar/render/RadarDraw.h"
 
@@ -57,6 +58,25 @@ namespace
         ncl_math::Color color;
         glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, &color);
         return color;
+    }
+
+    RuntimeMap CreateLayerMap(const std::array<unsigned char, 2>& mask)
+    {
+        RuntimeMap map;
+        glActiveTexture(GL_TEXTURE0);
+        glGenTextures(1, &map.texture);
+        glBindTexture(GL_TEXTURE_2D, map.texture);
+        const std::array<unsigned char, 4> color{96, 48, 32, 255};
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, color.data());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+
+        glGenTextures(1, &map.layer_mask);
+        glBindTexture(GL_TEXTURE_2D, map.layer_mask);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 2, 1, 0, GL_RED, GL_UNSIGNED_BYTE, mask.data());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+        return map;
     }
 
     void ShaderFailure(const char* format, ...)
@@ -247,6 +267,103 @@ namespace
         }
     };
 } // namespace
+
+TEST_F(RadarDrawGlTest, LayerMaskRotatesWithMapAndRestoresTextureUnits)
+{
+    RuntimeMap map = CreateLayerMap({0, 255});
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, map.texture);
+
+    for (float scale : {1.0f, 2.0f})
+    {
+        ncl_math::Vector2 half_width{96 * scale, 0};
+        ncl_math::Vector2 half_height{0, 64 * scale};
+
+        ncl_math::Vector2 inside_offset{20.5f, -8.5f};
+        ncl_math::Vector2 mirror_offset{20.5f, 8.5f};
+
+        for (int turn = 0; turn < 4; ++turn)
+        {
+            SCOPED_TRACE(testing::Message() << "scale=" << scale << " quarter_turns=" << turn);
+            ncl_math::Vector2 center{68, 61};
+            ncl_math::Vector2 corners[] = {
+                center - half_width - half_height,
+                center + half_width - half_height,
+                center + half_width + half_height,
+                center - half_width + half_height,
+            };
+
+            ncl_math::Vector2 inside_point = center + inside_offset;
+            ncl_math::Vector2 mirror_point = center + mirror_offset;
+            ncl_math::Vector2 outside_point = center - inside_offset;
+            draw_.DrawMapTexture(map, corners, {1, 1, 1, 1}, center, 60, false, false);
+            ncl_math::Color inside = ReadPixel((int)inside_point.x, (int)inside_point.y);
+            ncl_math::Color mirror = ReadPixel((int)mirror_point.x, (int)mirror_point.y);
+            ncl_math::Color outside = ReadPixel((int)outside_point.x, (int)outside_point.y);
+
+            EXPECT_EQ(inside, mirror);
+            EXPECT_NEAR(inside.r, 128, 1);
+            EXPECT_NEAR(inside.b, 41, 1);
+            EXPECT_GT(inside.r, outside.r);
+            EXPECT_GT(inside.g, outside.g);
+            EXPECT_EQ(inside.a, outside.a);
+
+            half_width = half_width.Perp();
+            half_height = half_height.Perp();
+            inside_offset = inside_offset.Perp();
+            mirror_offset = mirror_offset.Perp();
+        }
+    }
+
+    GLint unit = 0;
+    GLint texture = 0;
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &unit);
+    EXPECT_EQ(unit, GL_TEXTURE1);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
+    EXPECT_EQ((GLuint)texture, map.texture);
+    glActiveTexture(GL_TEXTURE0);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
+    EXPECT_EQ((GLuint)texture, map.layer_mask);
+    MapRender_Free(map);
+    EXPECT_EQ(glGetError(), GL_NO_ERROR);
+}
+
+TEST_F(RadarDrawGlTest, LayerOutlineStaysInsideTheActiveFloorAndPreservesOpacity)
+{
+    RuntimeMap map = CreateLayerMap({255, 0});
+    map.textured = true;
+    ncl_math::Vector2 corners[] = {{0, 0}, {128, 0}, {128, 128}, {0, 128}};
+    glClearColor(0, 0, 0, 0);
+    glClear(GL_COLOR_BUFFER_BIT);
+    draw_.DrawMapTexture(map, corners, {1, 1, 1, 0.5f}, {64, 64}, 60, false, true);
+
+    ncl_math::Color inside = ReadPixel(62, 63);
+    ncl_math::Color edge = ReadPixel(63, 63);
+    ncl_math::Color adjacent = ReadPixel(64, 63);
+    EXPECT_NEAR(inside.r, 65, 1);
+    EXPECT_NEAR(inside.g, 33, 1);
+    EXPECT_NEAR(inside.b, 22, 1);
+    EXPECT_NEAR(edge.b, 61, 1);
+
+    // The adjacent floor is dimmed after desaturation, before the shared opacity.
+    EXPECT_NEAR(adjacent.r, 26, 1);
+    EXPECT_NEAR(adjacent.g, 17, 1);
+    EXPECT_NEAR(adjacent.b, 15, 1);
+    EXPECT_NEAR(adjacent.r, ReadPixel(65, 63).r, 1);
+    EXPECT_NEAR(edge.a, 128, 1);
+    EXPECT_EQ(edge.a, inside.a);
+    EXPECT_EQ(inside.a, adjacent.a);
+    EXPECT_EQ(ReadPixel(0, 0).a, 0);
+
+    RuntimeMap overview = map;
+    overview.layer_mask = 0;
+    glClear(GL_COLOR_BUFFER_BIT);
+    draw_.DrawMapTexture(overview, corners, {1, 1, 1, 0.5f}, {64, 64}, 60, false, true);
+    EXPECT_EQ(ReadPixel(63, 63).r, ReadPixel(64, 63).r);
+    EXPECT_NEAR(ReadPixel(62, 63).r, 48, 1);
+    MapRender_Free(map);
+    EXPECT_EQ(glGetError(), GL_NO_ERROR);
+}
 
 TEST_F(RadarDrawGlTest, ServerCoverFillsOnlyRadarEvenWhenResourceIsMissing)
 {

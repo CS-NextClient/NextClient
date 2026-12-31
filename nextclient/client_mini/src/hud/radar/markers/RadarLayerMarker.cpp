@@ -80,6 +80,11 @@ RadarLayerStyle RadarLayerMarker_ComputeStyle(const RadarLayerView& view, std::o
     return StyleForLayer(view, match.layer, match.support.z);
 }
 
+RadarLayerStyle RadarLayerMarker_ComputePlayerStyle(const RadarLayerView& view, ncl_math::Vector3 position)
+{
+    return {.vertical = RadarLayerMarker_ComputeStyle(view, position).vertical};
+}
+
 void RadarSiteLayerCache::Reset()
 {
     map_ = nullptr;

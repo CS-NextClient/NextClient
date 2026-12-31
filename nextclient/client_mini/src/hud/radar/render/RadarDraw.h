@@ -12,6 +12,8 @@
 
 #include "hud/radar/integration/Performance.h"
 
+struct RuntimeMap;
+
 struct RadarDrawStats
 {
     int batches;
@@ -163,11 +165,10 @@ public:
     bool BeginMaskRing(ncl_math::Vector2 center, float outer, float inner, float feather, ncl_math::ColorF color, bool square);
     void EndMask();
 
-    // xy/uv are four screen-space corners and their texture coordinates.
+    // The full map quad starts at the minimum world coordinates and follows +X, then +Y.
     void DrawMapTexture(
-        unsigned int tex,
-        std::span<const float, 8> xy,
-        std::span<const float, 8> uv,
+        const RuntimeMap& map,
+        std::span<const ncl_math::Vector2, 4> corners,
         ncl_math::ColorF color,
         ncl_math::Vector2 center,
         float radius,

@@ -256,6 +256,27 @@ TEST_F(RadarShaderTest, OpaqueDetailsStayIdenticalAtDifferentScalesAndRotations)
     }
 }
 
+TEST_F(RadarShaderTest, MapColorStaysAtFullBrightnessFromCenterToRim)
+{
+    Upload(Contour());
+    glUniform1f(Uniform("uRadius"), 40);
+    std::array<int, 4> expected{51, 102, 153, 255};
+
+    for (bool square : {false, true})
+    {
+        glUniform1f(Uniform("uSquare"), square ? 1.0f : 0.0f);
+        for (bool premultiplied : {false, true})
+        {
+            SCOPED_TRACE(testing::Message() << "square=" << square << " premultiplied=" << premultiplied);
+            glUniform1f(Uniform("uPremultiplied"), premultiplied ? 1.0f : 0.0f);
+            std::vector<unsigned char> pixels = Render(true, 0);
+            EXPECT_EQ(RadarShaderTest_Pixel(pixels, 62, 64), expected);
+            EXPECT_EQ(RadarShaderTest_Pixel(pixels, 28, 64), expected);
+            EXPECT_EQ(RadarShaderTest_Pixel(pixels, 20, 64)[3], 0);
+        }
+    }
+}
+
 TEST_F(RadarShaderTest, SubpixelEdgesRetainCoverageAndPremultipliedColor)
 {
     Upload(Contour());
@@ -268,9 +289,9 @@ TEST_F(RadarShaderTest, SubpixelEdgesRetainCoverageAndPremultipliedColor)
             std::array<int, 4> pixel = RadarShaderTest_Pixel(pixels, 63, 64);
             float alpha = edge.coverage * opacity;
             EXPECT_NEAR(pixel[3], 255 * alpha, 1);
-            EXPECT_NEAR(pixel[0], 51 * 1.15f * alpha, 2);
-            EXPECT_NEAR(pixel[1], 102 * 1.15f * alpha, 2);
-            EXPECT_NEAR(pixel[2], 153 * 1.15f * alpha, 2);
+            EXPECT_NEAR(pixel[0], 51 * alpha, 2);
+            EXPECT_NEAR(pixel[1], 102 * alpha, 2);
+            EXPECT_NEAR(pixel[2], 153 * alpha, 2);
             EXPECT_EQ(RadarShaderTest_Pixel(pixels, 100, 64), (std::array<int, 4>{0, 0, 0, 0}));
             std::array<int, 4> unsmoothed = RadarShaderTest_Pixel(Render(false, edge.shift, 128, 0, opacity), 63, 64);
             EXPECT_GT(std::abs(unsmoothed[3] - pixel[3]), 20);

@@ -52,6 +52,7 @@ public:
 };
 
 RadarLayerStyle RadarLayerMarker_ComputeStyle(const RadarLayerView& view, std::optional<ncl_math::Vector3> position);
+RadarLayerStyle RadarLayerMarker_ComputePlayerStyle(const RadarLayerView& view, ncl_math::Vector3 position);
 RadarLayerStyle RadarLayerMarker_ComputeVolumeStyle(const RadarLayerView& view, std::span<const ncl_math::Aabb3> volumes);
 
 RadarLayerPlacement RadarLayerMarker_Place(

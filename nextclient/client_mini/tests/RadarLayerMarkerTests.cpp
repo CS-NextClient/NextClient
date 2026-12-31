@@ -39,6 +39,33 @@ TEST(RadarLayerMarker, OtherFloorUsesPointFourOpacity)
     EXPECT_EQ(style.vertical, -1);
 }
 
+TEST(RadarLayerMarker, PlayersKeepFullOpacityAndVerticalIndicatorsAcrossFloors)
+{
+    RadarMapLayers map = TwoFloors();
+    ncl_math::Vector3 lower{64, 64, 1};
+    ncl_math::Vector3 upper{64, 64, 257};
+    RadarLayerView view = RadarLayerContext_ComputeView(map, 0, lower, true);
+
+    RadarLayerStyle style = RadarLayerMarker_ComputePlayerStyle(view, upper);
+    EXPECT_FLOAT_EQ(style.opacity, 1.0f);
+    EXPECT_EQ(style.vertical, 1);
+    EXPECT_FLOAT_EQ(RadarLayerMarker_ComputeStyle(view, upper).opacity, 0.4f);
+
+    view = RadarLayerContext_ComputeView(map, 1, upper, true);
+    style = RadarLayerMarker_ComputePlayerStyle(view, lower);
+    EXPECT_FLOAT_EQ(style.opacity, 1.0f);
+    EXPECT_EQ(style.vertical, -1);
+
+    style = RadarLayerMarker_ComputePlayerStyle(view, upper);
+    EXPECT_FLOAT_EQ(style.opacity, 1.0f);
+    EXPECT_EQ(style.vertical, 0);
+
+    view.enabled = false;
+    style = RadarLayerMarker_ComputePlayerStyle(view, lower);
+    EXPECT_FLOAT_EQ(style.opacity, 1.0f);
+    EXPECT_EQ(style.vertical, 0);
+}
+
 TEST(RadarLayerMarker, VolumeMissAfterOtherFloorUsesItsOwnFallback)
 {
     RadarMapLayers map = TwoFloors();

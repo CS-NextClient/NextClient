@@ -178,7 +178,8 @@ void PlayersLayer::DrawObserver(const RadarFrame& frame)
     }
 
     int dot = std::max(2, (int)(frame.box.marker_px * kPlayerDotScale));
-    RadarLayerStyle style = RadarLayerMarker_ComputeStyle(frame.layer_view, marker.pos);
+    RadarLayerStyle style = marker.player != 0 ? RadarLayerMarker_ComputePlayerStyle(frame.layer_view, marker.pos)
+                                               : RadarLayerMarker_ComputeStyle(frame.layer_view, marker.pos);
     int extent = frame.layer_view.enabled ? dot * 2 : dot;
     ncl_math::Vector2 raw = frame.t.WorldToScreen({marker.pos.x, marker.pos.y});
     ncl_math::Vector2 dir = frame.t.MarkerDirection(marker.yaw);
@@ -733,7 +734,7 @@ void PlayersLayer::FillPlayerJob(
     PlayerJob& job
 ) const
 {
-    RadarLayerStyle style = RadarLayerMarker_ComputeStyle(frame.layer_view, spot.pos);
+    RadarLayerStyle style = RadarLayerMarker_ComputePlayerStyle(frame.layer_view, spot.pos);
     ncl_math::Vector2 marker_raw = frame.t.WorldToScreen({spot.pos.x, spot.pos.y});
     int extent = frame.layer_view.enabled ? (int)std::ceil(dot * 2.4f) : dot;
     ncl_math::Vector2 dir = spot.has_dir ? frame.t.MarkerDirection(spot.yaw) : ncl_math::Vector2{};
@@ -1145,7 +1146,7 @@ void PlayersLayer::DrawLastSeen(const RadarFrame& frame)
 
     for (const PlayerLastSeen::Mark& mark : last_seen_.get_marks())
     {
-        RadarLayerStyle style = RadarLayerMarker_ComputeStyle(frame.layer_view, mark.pos);
+        RadarLayerStyle style = RadarLayerMarker_ComputePlayerStyle(frame.layer_view, mark.pos);
         int inset = mark.uncertain ? question_inset : marker_inset;
         int indicator_size = mark.uncertain ? inset : dot;
         ncl_math::Vector2 raw = frame.t.WorldToScreen({mark.pos.x, mark.pos.y});

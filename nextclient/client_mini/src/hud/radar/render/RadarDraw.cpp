@@ -31,6 +31,8 @@ namespace
         "uSquare",
         "uPremultiplied",
         "uAlphaAa",
+        "uLayerSpan",
+        "uLayerTextured",
         "uRingInner",
         "uRingColor",
         "uFadeColor",
@@ -634,6 +636,7 @@ void RadarDrawContext::Init()
     {
         glUseProgram(mask_.prog);
         glUniform1i(glGetUniformLocation(mask_.prog, "uTex"), 0);
+        glUniform1i(glGetUniformLocation(mask_.prog, "uLayerMask"), 1);
         glUseProgram(0);
     }
 

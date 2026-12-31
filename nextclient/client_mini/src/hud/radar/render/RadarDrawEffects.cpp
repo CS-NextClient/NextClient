@@ -6,6 +6,7 @@
 #include "main.h"
 
 #include "hud/radar/integration/Performance.h"
+#include "hud/radar/map/MapRender.h"
 
 #include <glad/glad.h>
 #include <ncl_gl/loader.h>
@@ -18,6 +19,7 @@ namespace
 {
     // Multisample resolve must be 1:1; filtering runs on separate half-resolution targets.
     constexpr int kBlurDownscale = 2;
+    constexpr ncl_math::Vector2 kMapUv[] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
 
     struct BlurPass
     {
@@ -383,9 +385,8 @@ void RadarDrawContext::EndMask()
 }
 
 void RadarDrawContext::DrawMapTexture(
-    unsigned int tex,
-    std::span<const float, 8> xy,
-    std::span<const float, 8> uv,
+    const RuntimeMap& map,
+    std::span<const ncl_math::Vector2, 4> corners,
     ncl_math::ColorF color,
     ncl_math::Vector2 center,
     float radius,
@@ -400,13 +401,28 @@ void RadarDrawContext::DrawMapTexture(
 
     GLint prev_unit = GL_TEXTURE0;
     glGetIntegerv(GL_ACTIVE_TEXTURE, &prev_unit);
+    GLint prev_mask = 0;
+    ncl_math::Vector2 layer_span{};
+
+    if (map.layer_mask)
+    {
+        layer_span.x = (corners[1] - corners[0]).Length();
+        layer_span.y = (corners[3] - corners[0]).Length();
+
+        glUniform1i(GetMaskProgram().loc[RadarDrawUniform::kMaskLayerTextured], map.textured);
+        glActiveTexture(GL_TEXTURE1);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev_mask);
+        glBindTexture(GL_TEXTURE_2D, map.layer_mask);
+    }
+
     glActiveTexture(GL_TEXTURE0);
     GLint prev_tex = 0;
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev_tex);
-    glBindTexture(GL_TEXTURE_2D, tex);
+    glBindTexture(GL_TEXTURE_2D, map.texture);
     glEnable(GL_TEXTURE_2D);
     glUniform1f(GetMaskProgram().loc[RadarDrawUniform::kMaskPremultiplied], 1.0f);
     glUniform1f(GetMaskProgram().loc[RadarDrawUniform::kMaskAlphaAa], smoothing ? 1.0f : 0.0f);
+    glUniform2f(GetMaskProgram().loc[RadarDrawUniform::kMaskLayerSpan], layer_span.x, layer_span.y);
     SetBlend(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 
     glColor4f(color.r * color.a, color.g * color.a, color.b * color.a, color.a);
@@ -414,8 +430,8 @@ void RadarDrawContext::DrawMapTexture(
 
     for (int i = 0; i < 4; i++)
     {
-        glTexCoord2f(uv[i * 2], uv[i * 2 + 1]);
-        glVertex2f(xy[i * 2], xy[i * 2 + 1]);
+        glTexCoord2f(kMapUv[i].x, kMapUv[i].y);
+        glVertex2f(corners[i].x, corners[i].y);
     }
 
     glEnd();
@@ -424,6 +440,12 @@ void RadarDrawContext::DrawMapTexture(
     EndMask();
     // See FlushBatch: restore rather than unbind, for the engine's bind cache.
     glBindTexture(GL_TEXTURE_2D, (GLuint)prev_tex);
+    if (map.layer_mask)
+    {
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, (GLuint)prev_mask);
+    }
+
     glActiveTexture((GLenum)prev_unit);
     glColor4ub(255, 255, 255, 255);
 }

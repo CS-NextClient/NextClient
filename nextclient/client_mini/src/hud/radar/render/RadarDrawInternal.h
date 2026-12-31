@@ -17,6 +17,8 @@ namespace RadarDrawUniform
         kMaskSquare,
         kMaskPremultiplied,
         kMaskAlphaAa,
+        kMaskLayerSpan,
+        kMaskLayerTextured,
         kMaskRingInner,
         kMaskRingColor,
         kMaskFadeColor,

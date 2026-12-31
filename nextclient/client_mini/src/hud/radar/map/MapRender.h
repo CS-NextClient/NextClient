@@ -23,6 +23,8 @@ struct RuntimeMap
     unsigned int texture{};
     ncl_math::Aabb2 bounds; // world XY covered by the texture
     bool valid{};
+    unsigned int layer_mask{};
+    bool textured{};
 };
 
 RuntimeMap MapRender_Generate(

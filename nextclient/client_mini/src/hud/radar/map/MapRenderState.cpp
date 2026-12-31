@@ -1,5 +1,18 @@
 #include "MapRenderState.h"
 
+#include "MapRender.h"
+
+void MapRender_Free(RuntimeMap& map)
+{
+    if (map.texture)
+    {
+        GLuint textures[] = {map.texture, map.layer_mask};
+        glDeleteTextures(2, textures);
+    }
+
+    map = RuntimeMap{};
+}
+
 MapRenderState::MapRenderState()
 {
     // Each map pass checks its own errors in the GL context shared with the engine.
