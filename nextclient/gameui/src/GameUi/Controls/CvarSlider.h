@@ -40,6 +40,7 @@ public:
     void ApplyChanges(void);
     float GetSliderValue(void);
     void SetSliderValue(float fValue);
+    void SetPreviewValue(float value);
     void Reset(void);
     bool HasBeenModified(void);
 

@@ -150,6 +150,7 @@ public:
 
     void ShowCrosshairTab();
     void CloseColorPicker();
+    settings_share::RadarSettings& get_radar_settings();
 
     void PerformLayout() override;
     void OnPageShow() override;

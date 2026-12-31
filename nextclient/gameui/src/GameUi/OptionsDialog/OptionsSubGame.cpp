@@ -10,12 +10,14 @@
 #include <tier1/strtools.h>
 #include <vgui/ISurfaceNext.h>
 #include <vgui_controls/Button.h>
+#include <vgui_controls/MessageBox.h>
 #include <vgui_controls/Tooltip.h>
 
 #include <GameUi.h>
 #include <crosshair/crosshair.h>
 
 #include "Controls/PixelPanel.h"
+#include "GameUi/BasePanel.h"
 #include "ShareSettingsDialog.h"
 
 namespace
@@ -621,6 +623,11 @@ void COptionsSubGame::CloseColorPicker()
     }
 }
 
+settings_share::RadarSettings& COptionsSubGame::get_radar_settings()
+{
+    return radar_settings_;
+}
+
 void COptionsSubGame::OnResetData()
 {
     for (const SliderRow& row : rows_)
@@ -633,6 +640,10 @@ void COptionsSubGame::OnResetData()
     {
         check->Reset();
     }
+
+    camera_check_->SetSelected(settings_share::ReadToggle(settings_code::kBobCamera));
+    disable_shift_check_->SetSelected(settings_share::ReadToggle(settings_code::kViewmodelDisableShift));
+    crosshair_dynamic_check_->SetSelected(settings_share::ReadToggle(settings_code::kDynamicCrosshair));
 
     InitCrosshairTypeItems();
     InitCrosshairSizeItems();
@@ -688,24 +699,38 @@ void COptionsSubGame::OnApplyChanges()
         saved_crosshair_color_ = crosshair_color_;
     }
 
+    bool hud_skipped = false;
     if (hud_write_requested_ || hud_color_ != saved_hud_color_)
     {
-        settings_share::WriteHudColor(hud_color_);
+        if (!settings_share::WriteHudColor(hud_color_))
+        {
+            SetHudColor(settings_share::ReadHudColor());
+            hud_skipped = true;
+        }
         saved_hud_color_ = hud_color_;
     }
-
-    char value[8];
 
     hud::BlendMode hud_blend = GetHudBlendMode();
     if (hud_write_requested_ || hud_blend != saved_hud_blend_)
     {
-        V_snprintf(value, sizeof(value), "%d", static_cast<int>(hud_blend));
-        engine->Cvar_Set(cvars::kHudColorBlend.name, value);
+        if (!settings_share::WriteHudBlend(hud_blend))
+        {
+            hud_blend = hud::BlendModeFromValue(engine->pfnGetCvarFloat(cvars::kHudColorBlend.name));
+            SetHudBlendMode(hud_blend);
+            hud_skipped = true;
+        }
         saved_hud_blend_ = hud_blend;
     }
     hud_write_requested_ = false;
+    if (hud_skipped)
+    {
+        vgui2::MessageBox* warning = new vgui2::MessageBox("#GameUI_GameTabHud", "#GameUI_HudSettingsSkipped", BasePanel());
+        warning->DoModal();
+    }
+
     radar_settings_.Apply();
 
+    char value[8];
     if (GetSelectedStyle() != saved_style_)
     {
         saved_style_ = GetSelectedStyle();

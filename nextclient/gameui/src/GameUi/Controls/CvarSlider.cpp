@@ -1,11 +1,15 @@
-#include "GameUi.h"
 #include "CvarSlider.h"
-#include "cvar_context_menu.h"
-#include <stdio.h>
-#include "tier1/KeyValues.h"
+
+#include <cmath>
+#include <cstdio>
+
+#include <goldsrc/client_api.h>
+#include <tier1/KeyValues.h>
 #include <vgui/IVGui.h>
 #include <vgui_controls/PropertyPage.h>
-#include <goldsrc/client_api.h>
+
+#include "GameUi/GameUi.h"
+#include "cvar_context_menu.h"
 
 #define CVARSLIDER_SCALE_FACTOR 100.0f
 
@@ -240,6 +244,17 @@ void CCvarSlider::SetSliderValue(float fValue)
         m_fCurrentValue = fValue;
         m_bModifiedOnce = true;
     }
+}
+
+void CCvarSlider::SetPreviewValue(float value)
+{
+    // Paint watches the engine value, while slider movement starts at the previewed tick.
+    m_fStartValue = engine->pfnGetCvarFloat(m_szCvarName);
+    m_fCurrentValue = value;
+    SetValue(static_cast<int>(std::lround(m_flScale * value)), false);
+    m_iStartValue = GetValue();
+    m_iLastSliderValue = m_iStartValue;
+    m_bModifiedOnce = false;
 }
 
 void CCvarSlider::Reset(void)

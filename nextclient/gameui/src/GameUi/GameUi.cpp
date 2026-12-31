@@ -63,11 +63,11 @@ static vgui2::DHANDLE<CDemoPlayerDialog> g_hDemoPlayerDialog;
 static vgui2::DHANDLE<CHudRadarDialog> g_hHudRadarDialog;
 vgui2::DHANDLE<CLoadingDialog> g_hLoadingDialog;
 
-void CGameUI::OpenHudRadarDialog()
+void CGameUI::OpenHudRadarDialog(COptionsSubGame& page)
 {
     if (!g_hHudRadarDialog.Get())
     {
-        g_hHudRadarDialog = new CHudRadarDialog(BasePanel());
+        g_hHudRadarDialog = new CHudRadarDialog(BasePanel(), page);
     }
 
     // In a level the dialog floats over the running game; from the menu it stays a
@@ -198,6 +198,12 @@ CGameUI &GameUI() { return g_GameUI; }
 IBaseSystem* SystemWrapper() { return g_pBaseSystem; }
 IGameClientExports* GameClientExports() { return g_pGameClientExports; }
 EngineMiniInterface* EngineMini() { return g_pEngineMini; }
+
+bool settings_share::IsServerControlledCvar(const char* name)
+{
+    return g_pEngineMini->IsServerControlledCvar(name);
+}
+
 ScenePreviewInterface* ScenePreview() { return g_pScenePreview; }
 
 namespace vgui2
@@ -297,10 +303,16 @@ void CGameUI::Initialize(CreateInterfaceFn *factories, int count)
     }
 
     g_pServerBrowser = (IServerBrowserEx*)CreateInterface(SERVERBROWSEREX_INTERFACE_VERSION, NULL);
-    g_pEngineMini = reinterpret_cast<EngineMiniInterface*>(Sys_GetFactory("next_engine_mini.dll")(ENGINE_MINI_INTERFACE_VERSION, NULL));
-    g_pScenePreview = reinterpret_cast<ScenePreviewInterface*>(Sys_GetFactory("next_engine_mini.dll")(SCENE_PREVIEW_INTERFACE_VERSION, NULL));
+    CreateInterfaceFn factory = Sys_GetFactory("next_engine_mini.dll");
+    g_pEngineMini = factory ? static_cast<EngineMiniInterface*>(factory(ENGINE_MINI_INTERFACE_VERSION, nullptr)) : nullptr;
+    if (!g_pEngineMini)
+    {
+        Error("next_engine_mini.dll is missing required interface " ENGINE_MINI_INTERFACE_VERSION);
+        return;
+    }
 
-    m_MaterialEditor = g_pEngineMini != nullptr ? g_pEngineMini->GetMaterialEdit() : nullptr;
+    g_pScenePreview = static_cast<ScenePreviewInterface*>(factory(SCENE_PREVIEW_INTERFACE_VERSION, nullptr));
+    m_MaterialEditor = g_pEngineMini->GetMaterialEdit();
     m_FileSystem = g_pFullFileSystem;
     m_Surface = vgui2::surface();
 

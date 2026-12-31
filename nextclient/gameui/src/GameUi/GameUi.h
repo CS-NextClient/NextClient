@@ -29,6 +29,7 @@ namespace material_editor
     class CMaterialEditDialog;
 }
 class IFileSystem;
+class COptionsSubGame;
 namespace vgui2
 {
     class ISurface;
@@ -75,10 +76,8 @@ public:
     bool FindPlatformDirectory(char* platformDir, int bufferSize);
     void NeedApplyMultiplayerGameSettings();
 
-    // Opens the advanced-radar settings frame: a normal dialog from the menu, or a
-    // frame floating over the running game while in a level. Called directly from the
-    // Options button (there is no console command for it).
-    void OpenHudRadarDialog();
+    // The radar dialog floats over the running game while in a level.
+    void OpenHudRadarDialog(COptionsSubGame& page);
     void OpenMaterialEditDialog();
     void CloseMaterialEditDialog();
     void OnMaterialEditDialogClosed(material_editor::CMaterialEditDialog* dialog);

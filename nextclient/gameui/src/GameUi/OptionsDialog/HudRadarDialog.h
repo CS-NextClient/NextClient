@@ -1,8 +1,13 @@
 #pragma once
 
 #include <vgui_controls/Frame.h>
+#include <vgui_controls/PHandle.h>
+
+#include "GameUi/SettingsShare.h"
 #include "CvarToggleCheckButton.h"
 #include "CvarSlider.h"
+
+class COptionsSubGame;
 
 namespace vgui2
 {
@@ -18,7 +23,6 @@ class CHudRadarDialog : public vgui2::Frame
 public:
     // Array bounds must precede the fields that use them.
     static constexpr int kCheckCount = 9;
-    static constexpr int kSnapshotCount = 6 + kCheckCount; // 6 sliders/combos + toggles
 
 private:
     vgui2::ComboBox* m_pMode;
@@ -37,14 +41,15 @@ private:
 
     vgui2::Button* m_pApplyButton;
 
-    // Radar cvar values captured when the dialog opens. When editing in a level
-    // (m_bLiveApply) changes apply to the radar immediately, and Cancel restores this
-    // snapshot to undo them.
-    float m_snapshot[kSnapshotCount];
-    bool m_bLiveApply;
+    vgui2::DHANDLE<COptionsSubGame> game_page_;
+    settings_share::RadarPreview preview_;
+    settings_code::Values baseline_{};
+    settings_code::Values displayed_{};
+    bool defaults_requested_{};
+    bool m_bLiveApply{};
 
 public:
-    explicit CHudRadarDialog(vgui2::Panel* parent);
+    CHudRadarDialog(vgui2::Panel* parent, COptionsSubGame& page);
 
     void Activate() override;
     void OnClose() override;
@@ -56,16 +61,15 @@ public:
     MESSAGE_FUNC_PTR(OnTextChanged, "TextChanged", panel);
 
 private:
-    void LoadValues();
-    void ApplyValues();
+    void LoadValues(const settings_code::Values& values);
+    void SyncCvarControls(const settings_code::Values& values);
+    settings_code::Values ReadControls() const;
+    void ApplyValues(bool commit);
     void ResetToDefaults();
     void UpdateTexts();
     void MarkModified();
     void UpdateEnabledStates();
     void SetControlsSilent(bool silent);
     CCvarToggleCheckButton* FindCheck(const char* cvar) const;
-    void TakeSnapshot();
-    void RestoreSnapshot();
-    bool HasChanges() const;
     void ShowCloseConfirm();
 };

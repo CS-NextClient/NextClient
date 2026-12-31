@@ -153,6 +153,11 @@ void COptionsDialog::OpenCrosshairSettings()
         m_pOptionsSubGame->ShowCrosshairTab();
 }
 
+void COptionsDialog::OpenRadarSettings()
+{
+    GameUI().OpenHudRadarDialog(*m_pOptionsSubGame);
+}
+
 void COptionsDialog::PositionSubDialog(vgui2::Panel& dialog)
 {
     int x, y, wide, tall;

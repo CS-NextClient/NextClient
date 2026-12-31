@@ -17,8 +17,10 @@
 #include "GameUi/BasePanel.h"
 #include "GameUi/Controls/cvar_context_menu.h"
 #include "GameUi/GameUi.h"
+#include "OptionsSubGame.h"
 
 using namespace vgui2;
+using namespace settings_code;
 
 namespace
 {
@@ -138,26 +140,25 @@ namespace
     struct RadarDialogCvar
     {
         const char* field; // checkbox control name; nullptr for slider/combo cvars
-        const char* cvar;
+        FieldId id;
     };
 
-    // Order must mirror m_snapshot.
-    constexpr RadarDialogCvar kRadarCvars[CHudRadarDialog::kSnapshotCount] = {
-        {nullptr, "hud_radar_mode"},
-        {nullptr, "hud_radar_map_mode"},
-        {nullptr, "hud_radar_scale"},
-        {nullptr, "hud_radar_map_scale"},
-        {nullptr, "hud_radar_opacity"},
-        {nullptr, "hud_radar_name_size"},
-        {"RadarRound", "hud_radar_round"},
-        {"FullMap", "hud_radar_fullmap"},
-        {"MapSmoothing", "hud_radar_map_smoothing"},
-        {"MapShift", "hud_radar_map_shift"},
-        {"Rotation", "hud_radar_rotate"},
-        {"Names", "hud_radar_names"},
-        {"Health", "hud_radar_health"},
-        {"Tracks", "hud_radar_tracks"},
-        {"BlurBackground", "hud_radar_bg"},
+    constexpr RadarDialogCvar kRadarCvars[] = {
+        {nullptr, kRadarMode},
+        {nullptr, kRadarMapMode},
+        {nullptr, kRadarScale},
+        {nullptr, kRadarMapScale},
+        {nullptr, kRadarOpacity},
+        {nullptr, kRadarNameSize},
+        {"RadarRound", kRadarRound},
+        {"FullMap", kRadarFullMap},
+        {"MapSmoothing", kRadarMapSmoothing},
+        {"MapShift", kRadarMapShift},
+        {"Rotation", kRadarRotate},
+        {"Names", kRadarNames},
+        {"Health", kRadarHealth},
+        {"Tracks", kRadarTracks},
+        {"BlurBackground", kRadarBackground},
     };
 
     constexpr int CountChecks()
@@ -178,7 +179,7 @@ namespace
     {
         for (const RadarDialogCvar& def : kRadarCvars)
         {
-            if (radar::FindCvar(def.cvar).name == nullptr)
+            if (kFields[def.id].section != kRadar)
             {
                 return false;
             }
@@ -209,10 +210,10 @@ namespace
 
 } // namespace
 
-CHudRadarDialog::CHudRadarDialog(Panel* parent) :
+CHudRadarDialog::CHudRadarDialog(Panel* parent, COptionsSubGame& page) :
     BaseClass(parent, "CHudRadarDialog")
 {
-    m_bLiveApply = false;
+    game_page_ = &page;
     SetBounds(0, 0, 380, 480);
     SetTitle("#GameUI_HudRadar_Title", true);
     SetSizeable(false);
@@ -273,8 +274,9 @@ CHudRadarDialog::CHudRadarDialog(Panel* parent) :
         {
             continue;
         }
-        m_pChecks[check] = new CCvarToggleCheckButton(this, def.field, "", def.cvar);
-        m_pChecks[check]->SetDefaultValue(DefaultValue(def.cvar) != 0.0f);
+        const char* cvar = kFields[def.id].cvar;
+        m_pChecks[check] = new CCvarToggleCheckButton(this, def.field, "", cvar);
+        m_pChecks[check]->SetDefaultValue(DefaultValue(cvar) != 0.0f);
         m_pChecks[check]->AddActionSignalTarget(this);
         check++;
     }
@@ -296,16 +298,30 @@ CHudRadarDialog::CHudRadarDialog(Panel* parent) :
     V_sprintf_safe(tick_lo, "%.1f", kNameSizeCvar.min_value);
     V_sprintf_safe(tick_hi, "%.1f", kNameSizeCvar.max_value);
     m_pNameSize->SetTickCaptions(tick_lo, tick_hi);
-
-    LoadValues();
-    m_pApplyButton->SetEnabled(false);
 }
 
 void CHudRadarDialog::Activate()
 {
-    TakeSnapshot();
     const char* level = engine->pfnGetLevelName();
     m_bLiveApply = level && level[0];
+
+    Values values = game_page_->get_radar_settings().Read();
+    if (m_bLiveApply)
+    {
+        for (const RadarDialogCvar& def : kRadarCvars)
+        {
+            if (values[def.id] != engine->pfnGetCvarFloat(kFields[def.id].cvar))
+            {
+                preview_.Set(def.id, values[def.id]);
+            }
+        }
+    }
+
+    LoadValues(values);
+    baseline_ = ReadControls();
+    displayed_ = baseline_;
+    defaults_requested_ = false;
+    m_pApplyButton->SetEnabled(false);
 
     BaseClass::Activate();
     input()->SetAppModalSurface(GetVPanel());
@@ -316,9 +332,10 @@ void CHudRadarDialog::Activate()
 
 void CHudRadarDialog::OnClose()
 {
+    m_bLiveApply = false;
+    preview_.Restore();
     input()->ReleaseAppModalSurface();
     GameUI().EndPanelOverGame();
-    m_bLiveApply = false;
     BaseClass::OnClose();
 }
 
@@ -345,28 +362,36 @@ void CHudRadarDialog::SetControlsSilent(bool silent)
     }
 }
 
-void CHudRadarDialog::LoadValues()
+void CHudRadarDialog::LoadValues(const Values& values)
 {
     SetControlsSilent(true);
 
-    m_pMode->SilentActivateItemByRow(engine->pfnGetCvarFloat("hud_radar_mode") != 0.0f ? 1 : 0);
-
-    m_pMapMode->SilentActivateItemByRow(MapModeRow(engine->pfnGetCvarFloat("hud_radar_map_mode")));
-
-    m_pRadarScale->Reset();
-    m_pMapScale->Reset();
-    m_pOpacity->Reset();
-    m_pNameSize->Reset();
-
-    for (int i = 0; i < kCheckCount; i++)
-    {
-        m_pChecks[i]->Reset();
-    }
-
+    m_pMode->SilentActivateItemByRow(values[kRadarMode] != 0.0f ? 1 : 0);
+    m_pMapMode->SilentActivateItemByRow(MapModeRow(values[kRadarMapMode]));
+    SyncCvarControls(values);
     UpdateTexts();
     UpdateEnabledStates();
 
     SetControlsSilent(false);
+}
+
+void CHudRadarDialog::SyncCvarControls(const Values& values)
+{
+    m_pRadarScale->SetPreviewValue(values[kRadarScale]);
+    m_pMapScale->SetPreviewValue(values[kRadarMapScale]);
+    m_pOpacity->SetPreviewValue(values[kRadarOpacity]);
+    m_pNameSize->SetPreviewValue(values[kRadarNameSize]);
+
+    int check = 0;
+    for (const RadarDialogCvar& def : kRadarCvars)
+    {
+        if (def.field)
+        {
+            CCvarToggleCheckButton* button = m_pChecks[check++];
+            button->Reset();
+            button->SetSelected(values[def.id] != 0.0f);
+        }
+    }
 }
 
 void CHudRadarDialog::UpdateTexts()
@@ -382,67 +407,81 @@ void CHudRadarDialog::UpdateTexts()
     m_pNameSizeText->SetText(buf);
 }
 
-void CHudRadarDialog::ApplyValues()
+Values CHudRadarDialog::ReadControls() const
 {
-    m_pRadarScale->ApplyChanges();
-    m_pMapScale->ApplyChanges();
-    m_pOpacity->ApplyChanges();
-    m_pNameSize->ApplyChanges();
-
-    for (int i = 0; i < kCheckCount; i++)
-    {
-        m_pChecks[i]->ApplyChanges();
-    }
-
-    char cmd[64];
-    Q_snprintf(cmd, sizeof(cmd), "hud_radar_mode %d\n", m_pMode->GetActiveItem() != 0 ? 1 : 0);
-    engine->pfnClientCmd(cmd);
-
-    Q_snprintf(cmd, sizeof(cmd), "hud_radar_map_mode %d\n", static_cast<int>(kRadarMapModeDefs[m_pMapMode->GetActiveItem()].mode));
-    engine->pfnClientCmd(cmd);
-}
-
-void CHudRadarDialog::ResetToDefaults()
-{
-    // Preview only: pfnClientCmd is buffered, so writing the cvars and reloading here would
-    // read the still-unchanged values back. They are committed on OK/Apply.
-    SetControlsSilent(true);
-
-    m_pMode->SilentActivateItemByRow(DefaultValue("hud_radar_mode") != 0.0f ? 1 : 0);
-
-    m_pMapMode->SilentActivateItemByRow(MapModeRow(DefaultValue("hud_radar_map_mode")));
-
-    m_pRadarScale->SetSliderValue(DefaultValue("hud_radar_scale"));
-    m_pMapScale->SetSliderValue(DefaultValue("hud_radar_map_scale"));
-    m_pOpacity->SetSliderValue(DefaultValue("hud_radar_opacity"));
-    m_pNameSize->SetSliderValue(DefaultValue("hud_radar_name_size"));
+    Values values{};
+    values[kRadarMode] = m_pMode->GetActiveItem() != 0 ? 1.0f : 0.0f;
+    values[kRadarMapMode] = static_cast<float>(kRadarMapModeDefs[m_pMapMode->GetActiveItem()].mode);
+    values[kRadarScale] = m_pRadarScale->GetSliderValue();
+    values[kRadarMapScale] = m_pMapScale->GetSliderValue();
+    values[kRadarOpacity] = m_pOpacity->GetSliderValue();
+    values[kRadarNameSize] = m_pNameSize->GetSliderValue();
 
     int check = 0;
     for (const RadarDialogCvar& def : kRadarCvars)
     {
-        if (!def.field)
+        if (def.field)
         {
-            continue;
+            values[def.id] = m_pChecks[check++]->IsSelected() ? 1.0f : 0.0f;
         }
-        m_pChecks[check]->SetSelected(DefaultValue(def.cvar) != 0.0f);
-        check++;
     }
 
-    UpdateTexts();
-    UpdateEnabledStates();
+    return values;
+}
 
-    SetControlsSilent(false);
-
-    MarkModified();
-    if (m_bLiveApply)
+void CHudRadarDialog::ApplyValues(bool commit)
+{
+    Values values = ReadControls();
+    COptionsSubGame* page = game_page_.Get();
+    for (const RadarDialogCvar& def : kRadarCvars)
     {
-        ApplyValues();
+        FieldId id = def.id;
+        if (defaults_requested_ || values[id] != displayed_[id])
+        {
+            preview_.Set(id, values[id]);
+        }
+        if (commit && (defaults_requested_ || values[id] != baseline_[id]))
+        {
+            preview_.Confirm(id, page ? &page->get_radar_settings() : nullptr);
+        }
     }
+
+    if (defaults_requested_ || values != displayed_)
+    {
+        SetControlsSilent(true);
+        SyncCvarControls(values);
+        SetControlsSilent(false);
+        displayed_ = values;
+    }
+
+    if (commit)
+    {
+        baseline_ = values;
+        defaults_requested_ = false;
+        m_pApplyButton->SetEnabled(false);
+    }
+}
+
+void CHudRadarDialog::ResetToDefaults()
+{
+    Values defaults{};
+    for (const RadarDialogCvar& def : kRadarCvars)
+    {
+        defaults[def.id] = DefaultValue(kFields[def.id].cvar);
+    }
+
+    LoadValues(defaults);
+    defaults_requested_ = true;
+    MarkModified();
 }
 
 void CHudRadarDialog::MarkModified()
 {
-    m_pApplyButton->SetEnabled(true);
+    m_pApplyButton->SetEnabled(defaults_requested_ || ReadControls() != baseline_);
+    if (m_bLiveApply)
+    {
+        ApplyValues(false);
+    }
 }
 
 CCvarToggleCheckButton* CHudRadarDialog::FindCheck(const char* cvar) const
@@ -454,7 +493,7 @@ CCvarToggleCheckButton* CHudRadarDialog::FindCheck(const char* cvar) const
         {
             continue;
         }
-        if (!stricmp(def.cvar, cvar))
+        if (!stricmp(kFields[def.id].cvar, cvar))
         {
             return m_pChecks[check];
         }
@@ -494,36 +533,6 @@ void CHudRadarDialog::UpdateEnabledStates()
     SetControlEnabled("Defaults", advanced);
 }
 
-void CHudRadarDialog::TakeSnapshot()
-{
-    for (int i = 0; i < kSnapshotCount; i++)
-    {
-        m_snapshot[i] = engine->pfnGetCvarFloat(kRadarCvars[i].cvar);
-    }
-}
-
-void CHudRadarDialog::RestoreSnapshot()
-{
-    char cmd[64];
-    for (int i = 0; i < kSnapshotCount; i++)
-    {
-        Q_snprintf(cmd, sizeof(cmd), "%s %g\n", kRadarCvars[i].cvar, m_snapshot[i]);
-        engine->pfnClientCmd(cmd);
-    }
-}
-
-bool CHudRadarDialog::HasChanges() const
-{
-    for (int i = 0; i < kSnapshotCount; i++)
-    {
-        if (engine->pfnGetCvarFloat(kRadarCvars[i].cvar) != m_snapshot[i])
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
 // In a level, edits are already applied live, so Esc must not silently discard them.
 void CHudRadarDialog::ShowCloseConfirm()
 {
@@ -538,18 +547,15 @@ void CHudRadarDialog::ShowCloseConfirm()
 
 void CHudRadarDialog::OnCommand(const char* command)
 {
-    if (!stricmp(command, "Ok"))
+    if (!stricmp(command, "Ok") || !stricmp(command, "ConfirmApply"))
     {
-        ApplyValues();
-        OnClose();
+        ApplyValues(true);
+        Close();
         return;
     }
     if (!stricmp(command, "Apply"))
     {
-        ApplyValues();
-        // Re-baseline: Close/Discard must revert only edits made after this commit.
-        TakeSnapshot();
-        m_pApplyButton->SetEnabled(false);
+        ApplyValues(true);
         return;
     }
     if (!stricmp(command, "UseDefaults"))
@@ -557,23 +563,8 @@ void CHudRadarDialog::OnCommand(const char* command)
         ResetToDefaults();
         return;
     }
-    if (!stricmp(command, "Close"))
+    if (!stricmp(command, "Close") || !stricmp(command, "ConfirmDiscard"))
     {
-        if (m_bLiveApply)
-        {
-            RestoreSnapshot();
-        }
-        Close();
-        return;
-    }
-    if (!stricmp(command, "ConfirmApply"))
-    {
-        Close(); // live edits are already applied; keep them
-        return;
-    }
-    if (!stricmp(command, "ConfirmDiscard"))
-    {
-        RestoreSnapshot();
         Close();
         return;
     }
@@ -584,7 +575,7 @@ void CHudRadarDialog::OnKeyCodeTyped(KeyCode code)
 {
     if (code == KEY_ESCAPE)
     {
-        if (m_bLiveApply && HasChanges())
+        if (m_bLiveApply && (defaults_requested_ || ReadControls() != baseline_))
         {
             ShowCloseConfirm();
         }
@@ -601,28 +592,16 @@ void CHudRadarDialog::OnControlModified(Panel*)
 {
     UpdateTexts();
     MarkModified();
-    if (m_bLiveApply)
-    {
-        ApplyValues();
-    }
 }
 
 void CHudRadarDialog::OnCheckButtonChecked(Panel*)
 {
     UpdateEnabledStates();
     MarkModified();
-    if (m_bLiveApply)
-    {
-        ApplyValues();
-    }
 }
 
 void CHudRadarDialog::OnTextChanged(Panel*)
 {
     UpdateEnabledStates();
     MarkModified();
-    if (m_bLiveApply)
-    {
-        ApplyValues();
-    }
 }

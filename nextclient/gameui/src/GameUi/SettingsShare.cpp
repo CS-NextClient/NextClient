@@ -18,12 +18,24 @@ namespace settings_share
     {
         constexpr uint8_t kRadarMask = 1 << kRadar;
 
-        void WriteNumber(const char* name, float number)
+        bool WriteString(const char* name, const char* value)
+        {
+            if (IsServerControlledCvar(name))
+            {
+                return false;
+            }
+
+            engine->Cvar_Set(name, value);
+            const char* actual = engine->pfnGetCvarString(name);
+            return actual && V_strcmp(actual, value) == 0;
+        }
+
+        bool WriteNumber(const char* name, float number)
         {
             // %g drops the float noise of the step arithmetic.
             char value[32];
             V_sprintf_safe(value, "%g", number);
-            engine->Cvar_Set(name, value);
+            return WriteString(name, value);
         }
 
         void OnCmdExport()
@@ -74,25 +86,26 @@ namespace settings_share
                 return;
             }
 
-            WriteCvars(*decoded);
-            engine->Con_Printf("Settings applied\n");
+            std::string skipped = WriteCvars(*decoded);
+            if (skipped.empty())
+            {
+                engine->Con_Printf("Settings applied\n");
+            }
+            else
+            {
+                engine->Con_Printf("Skipped settings: %s\n", skipped.c_str());
+            }
         }
     }
 
     Values RadarSettings::Read() const
     {
         Values values = ReadCvars(kRadarMask);
-        if (!pending_)
-        {
-            return values;
-        }
-
-        // Edits made in the separate radar dialog after import take precedence.
         for (int i = 0; i < kFieldCount; i++)
         {
-            if (kFields[i].section == kRadar && values[i] == pending_->original[i])
+            if (pending_[i] && engine->pfnGetCvarFloat(kFields[i].cvar) == pending_[i]->original)
             {
-                values[i] = pending_->imported[i];
+                values[i] = pending_[i]->imported;
             }
         }
 
@@ -101,22 +114,28 @@ namespace settings_share
 
     void RadarSettings::Import(const Values& values)
     {
-        pending_ = Pending{ReadCvars(kRadarMask), values};
+        for (int i = 0; i < kFieldCount; i++)
+        {
+            if (kFields[i].section == kRadar)
+            {
+                pending_[i] = Pending{engine->pfnGetCvarFloat(kFields[i].cvar), values[i]};
+            }
+        }
+    }
+
+    void RadarSettings::Confirm(FieldId field)
+    {
+        pending_[field].reset();
     }
 
     void RadarSettings::Apply()
     {
-        if (!pending_)
-        {
-            return;
-        }
-
         for (int i = 0; i < kFieldCount; i++)
         {
-            const Field& field = kFields[i];
-            if (field.section == kRadar && engine->pfnGetCvarFloat(field.cvar) == pending_->original[i])
+            // A console edit after import also supersedes the pending value.
+            if (pending_[i] && engine->pfnGetCvarFloat(kFields[i].cvar) == pending_[i]->original)
             {
-                WriteNumber(field.cvar, pending_->imported[i]);
+                WriteNumber(kFields[i].cvar, pending_[i]->imported);
             }
         }
 
@@ -125,7 +144,39 @@ namespace settings_share
 
     void RadarSettings::Reset()
     {
-        pending_.reset();
+        pending_.fill(std::nullopt);
+    }
+
+    void RadarPreview::Set(FieldId field, float value)
+    {
+        const char* name = kFields[field].cvar;
+        if (!originals_[field])
+        {
+            originals_[field] = engine->pfnGetCvarString(name);
+        }
+
+        WriteNumber(name, value);
+    }
+
+    void RadarPreview::Confirm(FieldId field, RadarSettings* settings)
+    {
+        originals_[field].reset();
+        if (settings)
+        {
+            settings->Confirm(field);
+        }
+    }
+
+    void RadarPreview::Restore()
+    {
+        for (int i = 0; i < kFieldCount; i++)
+        {
+            if (originals_[i])
+            {
+                engine->Cvar_Set(kFields[i].cvar, originals_[i]->c_str());
+                originals_[i].reset();
+            }
+        }
     }
 
     void StoreHud(Values& values, ncl_math::Color color, hud::BlendMode blend)
@@ -153,11 +204,35 @@ namespace settings_share
         return hud::ColorFromValue(color ? color : "");
     }
 
-    void WriteHudColor(ncl_math::Color color)
+    bool WriteHudColor(ncl_math::Color color)
     {
         char rgba[16];
         V_sprintf_safe(rgba, "%d %d %d %d", color.r, color.g, color.b, color.a);
-        engine->Cvar_Set(cvars::kHudColor.name, rgba);
+        return WriteString(cvars::kHudColor.name, rgba);
+    }
+
+    bool WriteHudBlend(hud::BlendMode blend)
+    {
+        return WriteNumber(cvars::kHudColorBlend.name, static_cast<float>(blend));
+    }
+
+    bool ReadToggle(FieldId id)
+    {
+        float value = engine->pfnGetCvarFloat(kFields[id].cvar);
+        switch (id)
+        {
+        case kRadarMode:
+            return value >= 1.0f;
+
+        case kViewmodelDisableShift:
+            return value >= 1.0f && value < 2.0f;
+
+        case kCrosshairTranslucent:
+            return value > 0.0f;
+
+        default:
+            return value != 0.0f;
+        }
     }
 
     Values ReadCvars(uint8_t sections)
@@ -169,7 +244,8 @@ namespace settings_share
             const Field& field = kFields[i];
             if (field.section != kHud && ((sections >> field.section) & 1))
             {
-                values[i] = engine->pfnGetCvarFloat(field.cvar);
+                bool toggle = field.min == 0 && field.max == 1 && field.step == 1;
+                values[i] = toggle ? static_cast<float>(ReadToggle(static_cast<FieldId>(i))) : engine->pfnGetCvarFloat(field.cvar);
             }
         }
 
@@ -193,9 +269,10 @@ namespace settings_share
         return values;
     }
 
-    void WriteCvars(const Decoded& decoded)
+    std::string WriteCvars(const Decoded& decoded)
     {
         const Values& values = decoded.values;
+        std::string skipped;
         char value[32];
 
         for (int i = 0; i < kFieldCount; i++)
@@ -205,20 +282,25 @@ namespace settings_share
                 continue;
             }
 
+            bool accepted = false;
             switch (i)
             {
             case kCrosshairSize:
-                engine->Cvar_Set(kFields[i].cvar, crosshair::kSizes[static_cast<int>(values[i])].name);
+                accepted = WriteString(kFields[i].cvar, crosshair::kSizes[static_cast<int>(values[i])].name);
                 break;
 
             case kCrosshairColorR:
                 V_snprintf(value, sizeof(value), "%d %d %d",
                     static_cast<int>(values[kCrosshairColorR]), static_cast<int>(values[kCrosshairColorG]), static_cast<int>(values[kCrosshairColorB]));
-                engine->Cvar_Set(kFields[i].cvar, value);
+                accepted = WriteString(kFields[i].cvar, value);
                 break;
 
             case kHudColorR:
-                WriteHudColor(GetHudColor(values));
+                accepted = WriteHudColor(GetHudColor(values));
+                break;
+
+            case kHudColorBlend:
+                accepted = WriteHudBlend(hud::BlendModeFromValue(values[i]));
                 break;
 
             case kCrosshairColorG:
@@ -226,13 +308,24 @@ namespace settings_share
             case kHudColorG:
             case kHudColorB:
             case kHudColorA:
-                break;
+                continue;
 
             default:
-                WriteNumber(kFields[i].cvar, values[i]);
+                accepted = WriteNumber(kFields[i].cvar, values[i]);
                 break;
             }
+
+            if (!accepted)
+            {
+                if (!skipped.empty())
+                {
+                    skipped += ", ";
+                }
+                skipped += kFields[i].cvar;
+            }
         }
+
+        return skipped;
     }
 
     int SectionByName(const char* name)

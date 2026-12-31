@@ -124,7 +124,11 @@ void COptionsSubMultiplayer::OnCommand(const char *command)
     }
     else if (!stricmp(command, "HudRadar"))
     {
-        GameUI().OpenHudRadarDialog();
+        if (COptionsDialog* options = dynamic_cast<COptionsDialog*>(GetParent()->GetParent()))
+        {
+            options->OpenRadarSettings();
+        }
+        return;
     }
 
     BaseClass::OnCommand(command);

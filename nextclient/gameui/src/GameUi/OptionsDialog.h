@@ -35,6 +35,7 @@ public:
     void OnKeyCodeTyped(vgui2::KeyCode code) override;
     void OpenTab(const char* tabName);
     void OpenCrosshairSettings();
+    void OpenRadarSettings();
     void PositionSubDialog(vgui2::Panel &dialog);
     void Activate(void);
     void OnClose(void);
