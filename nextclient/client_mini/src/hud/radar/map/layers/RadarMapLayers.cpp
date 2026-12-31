@@ -36,7 +36,7 @@ namespace
 
     RadarMapSurface FragmentSurface(const RadarMapSurface& surface, std::vector<RadarMapVertex> vertices)
     {
-        return {surface.surface_id, surface.normal, surface.sky, surface.tiled, std::move(vertices)};
+        return {surface.surface_id, surface.normal, surface.sky, surface.tiled, std::move(vertices), surface.platform};
     }
 
     float NodeDistanceSquared(const RadarSupportNode& node, ncl_math::Vector3 position, int layer)
@@ -2818,11 +2818,7 @@ void RadarMapLayers::Rebuild(const taskcoro::CancellationToken* token)
             }
         }
 
-        if (ApplyHides(meshes_, overrides_.hides, token))
-        {
-            RebuildBounds(token);
-        }
-
+        FinishMeshes(token);
         return;
     }
 
@@ -3173,6 +3169,41 @@ void RadarMapLayers::Rebuild(const taskcoro::CancellationToken* token)
                     }
                 }
             }
+        }
+    }
+
+    FinishMeshes(token);
+}
+
+void RadarMapLayers::FinishMeshes(const taskcoro::CancellationToken* token)
+{
+    // Moving brushes describe the route at rest, but must never become permanent floor supports.
+    for (const RadarMapSurface& platform : automatic_->geometry.platforms)
+    {
+        if (IsCanceled(token))
+        {
+            return;
+        }
+
+        ncl_math::Vector3 center = Centroid(platform.vertices);
+        if (!MapGeometry_CheckClearance(automatic_->geometry, center))
+        {
+            continue;
+        }
+
+        int layer = OverrideLayer(center, overrides_, override_ids_);
+        if (layer == -1)
+        {
+            layer = Locate(center, RadarLayerQuery::Below).layer;
+            if (layer < 0)
+            {
+                layer = Locate(center, RadarLayerQuery::Nearest).layer;
+            }
+        }
+
+        if (layer >= 0)
+        {
+            meshes_[layer].push_back(platform);
         }
     }
 

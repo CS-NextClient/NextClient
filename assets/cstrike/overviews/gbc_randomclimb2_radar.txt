@@ -1,0 +1,13 @@
+radar
+{
+    layers
+    {
+        layer { name "Section 1" min_z "-321" max_z "256" }
+        layer { name "Section 2" min_z "256" max_z "832" }
+        layer { name "Section 3" min_z "832" max_z "1408" }
+        layer { name "Section 4" min_z "1408" max_z "1992" }
+        layer { name "Section 5" min_z "1992" max_z "2560" }
+        layer { name "Section 6" min_z "2560" max_z "3136" }
+        layer { name "Section 7" min_z "3136" max_z "3521" }
+    }
+}

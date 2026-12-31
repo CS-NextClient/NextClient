@@ -1,0 +1,9 @@
+radar
+{
+    layers
+    {
+        layer { name "Course" min_z "-1153" max_z "1025" }
+        hide { mins "-1728 -1280 -1153" maxs "2241 3265 -1151" }
+        hide { mins "2560 -320 55" maxs "3457 3329 57" }
+    }
+}

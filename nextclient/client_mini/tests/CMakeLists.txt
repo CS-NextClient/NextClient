@@ -40,6 +40,7 @@ add_executable(${TARGET_NAME}
         ../src/hud/radar/map/layers/RadarLayerContext.cpp
         RadarLayerMarkerTests.cpp
         RadarMapObjectivesTests.cpp
+        ../src/hud/radar/map/MapOverrides.cpp
         SmokeRegistryTests.cpp
         DeathMarksTests.cpp
         ServerMarkerTests.cpp

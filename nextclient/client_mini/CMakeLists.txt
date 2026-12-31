@@ -127,6 +127,8 @@ add_library(${PROJECT_NAME} SHARED
         src/hud/radar/map/MapRender.h
         src/hud/radar/map/MapObjectives.cpp
         src/hud/radar/map/MapObjectives.h
+        src/hud/radar/map/MapOverrides.cpp
+        src/hud/radar/map/MapOverrides.h
         src/hud/radar/policy/Visibility.cpp
         src/hud/radar/policy/Visibility.h
         src/hud/radar/policy/SmokeRegistry.cpp

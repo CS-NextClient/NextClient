@@ -12,6 +12,20 @@ namespace taskcoro
     class CancellationToken;
 }
 
+struct RadarPlatformModel
+{
+    int model{};
+    float lip{};
+    int touch_trigger{};
+};
+
+struct RadarMapEntities
+{
+    std::vector<ncl_math::Vector3> entry_points;
+    std::vector<int> teleports;
+    std::vector<RadarPlatformModel> platforms;
+};
+
 struct RadarMapReachability
 {
     bool available{};
@@ -22,5 +36,5 @@ struct RadarMapReachability
     std::string reason;
 };
 
-bool MapReachability_ReadEntryPoints(std::string_view entities, float crouch_min_z, std::vector<ncl_math::Vector3>& out);
+bool MapReachability_ReadEntities(std::string_view entities, float crouch_min_z, RadarMapEntities& out);
 RadarMapReachability MapReachability_Analyze(const RadarMapGeometry& geometry, const taskcoro::CancellationToken* token = nullptr);

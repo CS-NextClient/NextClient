@@ -12,6 +12,7 @@
 #include <goldsrc/engine/model.h>
 #include <goldsrc/format/bsp.h>
 
+#include "MapOverrides.h"
 #include "hud/radar/RadarLimits.h"
 #include "hud/radar/integration/RadarUtil.h"
 
@@ -19,48 +20,9 @@ namespace
 {
     // CHostage::Precache gives a hostage this model when its map entity names none.
     constexpr char kHostageDefaultModel[] = "models/scientist.mdl";
-
-    // overviews/radar_ab.txt holds "mapname" "letters" pairs; letters map to sites in world-X order.
-    bool LoadAbOverride(const char* base_map, std::span<char> out)
-    {
-        int length = 0;
-        char* buffer = reinterpret_cast<char*>(gEngfuncs.COM_LoadFile(const_cast<char*>("overviews/radar_ab.txt"), 5, &length));
-
-        if (!buffer)
-        {
-            return false;
-        }
-
-        char* data = buffer;
-        char token[kComParseTokenSize];
-        bool found = false;
-
-        while ((data = gEngfuncs.COM_ParseFile(data, token)) != nullptr)
-        {
-            char map_key[64];
-            V_strcpy_safe(map_key, token);
-
-            data = gEngfuncs.COM_ParseFile(data, token);
-
-            if (!data)
-            {
-                break;
-            }
-
-            if (!stricmp(map_key, base_map))
-            {
-                V_strncpy(out.data(), token, (int)out.size());
-                found = true;
-                break;
-            }
-        }
-
-        gEngfuncs.COM_FreeFile(buffer);
-        return found;
-    }
 } // namespace
 
-void RadarMapObjectives::EnsureLoaded()
+void RadarMapObjectives::EnsureLoaded(std::string_view letters)
 {
     goldsrc::model_t* world = gEngfuncs.hudGetModelByIndex(1);
 
@@ -75,21 +37,30 @@ void RadarMapObjectives::EnsureLoaded()
         hostage_count_ = 0;
         hostage_models_.clear();
         loaded_map_[0] = '\0';
+        loaded_letters_.clear();
         return;
     }
 
-    if (std::strcmp(world->name, loaded_map_) == 0)
+    if (std::strcmp(world->name, loaded_map_) == 0 && loaded_letters_ == letters)
     {
         return;
     }
 
     V_strcpy_safe(loaded_map_, world->name);
+    loaded_letters_ = letters;
 
     std::fill(std::begin(sites_), std::end(sites_), BombSite{});
     site_count_ = 0;
     hostage_count_ = 0;
     hostage_models_.clear();
     Parse(world);
+
+    if (!letters.empty() && letters.size() != (size_t)site_count_)
+    {
+        gEngfuncs.Con_Printf("radar: %s: bomb_sites count differs from the map, using automatic labels.\n", loaded_map_);
+    }
+
+    MapOverrides_AssignSiteLetters({sites_, (size_t)site_count_}, letters);
     ++revision_;
 }
 
@@ -170,42 +141,6 @@ bool RadarMapObjectives::BombSiteBounds(goldsrc::model_t* world, const EntityKey
     }
 
     return false;
-}
-
-void RadarMapObjectives::AssignSiteLetters()
-{
-    char base_map[64];
-    RadarUtil_ExtractMapName(loaded_map_, base_map);
-    char letters[8] = {};
-
-    if (LoadAbOverride(base_map, letters))
-    {
-        std::sort(sites_, sites_ + site_count_, [](const BombSite& a, const BombSite& b) { return a.pos.x < b.pos.x; });
-
-        for (int i = 0; i < site_count_ && letters[i]; i++)
-        {
-            sites_[i].label[0] = letters[i];
-            sites_[i].label[1] = '\0';
-        }
-
-        return;
-    }
-
-    bool all_named =
-        site_count_ >= 1 && std::all_of(sites_, sites_ + site_count_, [](const BombSite& s) { return s.label[0] != 0; });
-
-    if (all_named)
-    {
-        return;
-    }
-
-    std::sort(sites_, sites_ + site_count_, [](const BombSite& a, const BombSite& b) { return a.pos.x < b.pos.x; });
-
-    for (int i = 0; i < site_count_; i++)
-    {
-        sites_[i].label[0] = (char)('A' + i);
-        sites_[i].label[1] = '\0';
-    }
 }
 
 void RadarMapObjectives::Parse(goldsrc::model_t* world)
@@ -293,6 +228,4 @@ void RadarMapObjectives::Parse(goldsrc::model_t* world)
         sites_[site_count_].label[1] = '\0';
         site_count_++;
     }
-
-    AssignSiteLetters();
 }

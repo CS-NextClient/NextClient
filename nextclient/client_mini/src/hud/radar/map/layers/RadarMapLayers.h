@@ -148,6 +148,7 @@ private:
     const RadarLayerLayout& get_layout() const;
     RadarMapStatus BuildAutomatic(RadarMapGeometry geometry, const taskcoro::CancellationToken* token);
     void Rebuild(const taskcoro::CancellationToken* token);
+    void FinishMeshes(const taskcoro::CancellationToken* token);
     bool RebuildBounds(const taskcoro::CancellationToken* token);
     RadarLayerMatch LocateSupport(ncl_math::Vector3 position, RadarLayerQuery query, int preferred, int layer, bool below_plane) const;
     int BuildLookup(size_t first, size_t count, const taskcoro::CancellationToken* token);

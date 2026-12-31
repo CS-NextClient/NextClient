@@ -151,7 +151,7 @@ bool MapLayerOverrides_Validate(const RadarLayerOverrides& overrides, std::strin
     return true;
 }
 
-bool MapLayerOverrides_Parse(std::span<const std::string> tokens, RadarLayerOverrides& out, std::string& error)
+bool MapLayerOverrides_Parse(std::span<const std::string> tokens, RadarLayerOverrides& out, std::string& error, size_t* consumed)
 {
     RadarLayerOverrides parsed;
     size_t position = 0;
@@ -167,9 +167,9 @@ bool MapLayerOverrides_Parse(std::span<const std::string> tokens, RadarLayerOver
         return true;
     };
 
-    if (!consume("radar_layers") || !consume("{"))
+    if ((!consume("layers") && !consume("radar_layers")) || !consume("{"))
     {
-        return Fail(error, "Expected radar_layers block.");
+        return Fail(error, "Expected layers block.");
     }
 
     while (position < tokens.size() && tokens[position] != "}")
@@ -258,7 +258,7 @@ bool MapLayerOverrides_Parse(std::span<const std::string> tokens, RadarLayerOver
         }
     }
 
-    if (!consume("}") || position != tokens.size())
+    if (!consume("}") || (!consumed && position != tokens.size()))
     {
         return Fail(error, "Missing final brace or unexpected trailing token.");
     }
@@ -266,6 +266,11 @@ bool MapLayerOverrides_Parse(std::span<const std::string> tokens, RadarLayerOver
     if (!MapLayerOverrides_Validate(parsed, error))
     {
         return false;
+    }
+
+    if (consumed)
+    {
+        *consumed = position;
     }
 
     out = std::move(parsed);

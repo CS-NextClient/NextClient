@@ -86,6 +86,42 @@ namespace
         }
     };
 
+    struct PlatformFixture : WorldFixture
+    {
+        std::array<goldsrc::dmodel_t, 4> models{};
+
+        PlatformFixture()
+        {
+            world.submodels = models.data();
+            world.numsubmodels = (int)models.size();
+            world.hulls[3].firstclipnode = goldsrc::CONTENTS_EMPTY;
+            surfaces[2].polys = nullptr;
+
+            models[1].firstface = 2;
+            models[1].numfaces = 1;
+            for (goldsrc::dmodel_t& model : models)
+            {
+                model.mins[0] = model.mins[1] = -1;
+                model.maxs[0] = model.maxs[1] = 65;
+            }
+            models[1].mins[2] = -65;
+            models[1].maxs[2] = 1;
+            models[2].mins[2] = -81;
+            models[2].maxs[2] = -47;
+            models[3].mins[2] = -1;
+            models[3].maxs[2] = 5;
+        }
+
+        RadarMapGeometry Collect(std::string entities)
+        {
+            world.entities = entities.data();
+            RadarMapGeometry geometry;
+            EXPECT_TRUE(MapBspGeometry_Collect(world, world.hulls[3], kCrouchBounds, geometry));
+            world.entities = nullptr;
+            return geometry;
+        }
+    };
+
     struct HullSelectionFake
     {
         WorldFixture fixture;
@@ -225,6 +261,73 @@ TEST(MapBspGeometry, RejectsMissingSelectedHullClipnodes)
     EXPECT_NE(reason.find("stage=collision_hull clipnodes=missing"), std::string::npos);
     EXPECT_TRUE(geometry.surfaces.empty());
     EXPECT_TRUE(geometry.collision_hulls.empty());
+}
+
+TEST(MapBspGeometry, PlatformRequiresADownwardTouchDoorOverATeleport)
+{
+    PlatformFixture fixture;
+    std::string door = R"({ "model" "*1" "angles" "90 0 0" "classname" "func_door" })";
+    std::string teleport = R"({ "classname" "trigger_teleport" "model" "*2" "target" "start" })";
+
+    EXPECT_TRUE(fixture.Collect(door).platforms.empty());
+    EXPECT_TRUE(fixture.Collect(door + R"({ "classname" "trigger_teleport" "model" "*2" })").platforms.empty());
+    EXPECT_TRUE(
+        fixture.Collect(door + R"({ "classname" "trigger_teleport" "model" "*2" "target" "start" "spawnflags" "2" })").platforms.empty()
+    );
+    EXPECT_TRUE(fixture.Collect(door + R"({ "classname" "trigger_teleport" "model" "*3" "target" "above" })").platforms.empty());
+
+    RadarMapGeometry geometry = fixture.Collect(door + teleport);
+    ASSERT_EQ(geometry.platforms.size(), 1u);
+    EXPECT_EQ(geometry.surfaces.size(), 1u);
+    EXPECT_EQ(geometry.platforms[0].surface_id, 2);
+    ASSERT_EQ(geometry.platforms[0].vertices.size(), 4u);
+    EXPECT_EQ(geometry.platforms[0].vertices[2].pos, (ncl_math::Vector3{64, 64, 0}));
+
+    fixture.models[2].mins[0] = 100;
+    fixture.models[2].maxs[0] = 200;
+    EXPECT_TRUE(fixture.Collect(teleport + door).platforms.empty());
+}
+
+TEST(MapBspGeometry, PlatformRejectsOrdinaryDoorsAndInvalidBrushes)
+{
+    PlatformFixture fixture;
+    std::string prefix = R"({ "classname" "trigger_teleport" "model" "*2" "target" "start" } { "classname" "func_door" )";
+
+    for (std::string fields : {
+             R"("angle" "-1")",
+             R"("angle" "90")",
+             R"("angle" "-2" "lip" "64")",
+             R"("angle" "-2" "spawnflags" "1")",
+             R"("angle" "-2" "spawnflags" "8")",
+             R"("angle" "-2" "spawnflags" "32")",
+             R"("angle" "-2" "spawnflags" "256")",
+             R"("angle" "-2" "targetname" "remote")",
+             R"("angle" "-2" "master" "lock")",
+             R"("angle" "-2" "wait" "-1")",
+             R"("angle" "-2" "skin" "-3")",
+         })
+    {
+        SCOPED_TRACE(fields);
+        EXPECT_TRUE(fixture.Collect(prefix + fields + R"( "model" "*1" })").platforms.empty());
+    }
+
+    EXPECT_TRUE(fixture.Collect(prefix + R"("angle" "-2" "model" "*4" })").platforms.empty());
+    EXPECT_TRUE(fixture.Collect(prefix + R"("angle" "-2" "model" "*1x" })").platforms.empty());
+    fixture.models[1].firstface = 3;
+    EXPECT_TRUE(fixture.Collect(prefix + R"("angle" "-2" "model" "*1" })").platforms.empty());
+}
+
+TEST(MapBspGeometry, NamedPlatformNeedsAnActivationTriggerOnTop)
+{
+    PlatformFixture fixture;
+    std::string entities = R"(
+        { "classname" "trigger_multiple" "target" "plate" "model" "*3" }
+        { "classname" "func_door" "model" "*1" "angle" "-2" "targetname" "plate" }
+        { "classname" "trigger_teleport" "model" "*2" "target" "start" }
+    )";
+    EXPECT_EQ(fixture.Collect(entities).platforms.size(), 1u);
+    fixture.models[3].mins[2] = -17;
+    EXPECT_TRUE(fixture.Collect(entities).platforms.empty());
 }
 
 TEST(MapBspGeometry, UnreadyPolygonsClearTheOutput)

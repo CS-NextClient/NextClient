@@ -22,6 +22,7 @@ struct RadarMapSurface
     bool sky{};
     bool tiled{};
     std::vector<RadarMapVertex> vertices;
+    bool platform{};
 };
 
 struct RadarCollisionPlane
@@ -51,6 +52,7 @@ struct RadarMapGeometry
     std::vector<RadarMapSurface> surfaces;
     std::vector<RadarCollisionHull> collision_hulls;
     std::vector<ncl_math::Vector3> entry_points;
+    std::vector<RadarMapSurface> platforms;
 };
 
 std::vector<RadarMapVertex> MapGeometry_Clip(std::span<const RadarMapVertex> polygon, const ncl_math::Aabb3& bounds);

@@ -1,0 +1,9 @@
+radar
+{
+    layers
+    {
+        layer { name "Upper" min_z "160" max_z "280" }
+        hide { mins "-2048 -1696 384" maxs "2048 2560 385" }
+        hide { mins "-768 0 448" maxs "1792 512 449" }
+    }
+}

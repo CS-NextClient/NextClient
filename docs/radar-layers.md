@@ -20,6 +20,10 @@ Map brightness stays constant from the center to the rim. The radar outlines the
 
 The radar separates substantial stacked floors while keeping ordinary terrain changes and small platforms with their surrounding area. A map with unusual geometry may need a correction. Use the dump and the acceptance cases to assess the result on an actual route.
 
+### Drop platforms
+
+In modes 5 and 6, amber polygons show the tops of drop platforms at their starting positions. The generator looks for a solid, self-returning `func_door` that moves down on contact above a player `trigger_teleport`. A named door also needs a matching `trigger_multiple` on top. The generator checks player clearance above each face and applies layer assignments and hidden regions. The polygons stay in place as the platforms move. They do not create floors or change the support used for layer selection.
+
 ### Active layer selection
 
 The layer follows the local or observed player. A jump normally retains the current floor; movement onto another floor changes the selection. A free camera uses the floor below or the nearest available floor. Check stairs, falls, moving platforms, and observer changes on the target map.
@@ -40,15 +44,23 @@ Map/video changes and leaving layered modes cancel pending preparation. Switchin
 
 ## Corrections
 
-The game filesystem reads `overviews/<map>_layers.txt` during analysis. Ship corrections under `assets/cstrike/overviews/`. If the file is missing or invalid, the radar assigns layers automatically. An invalid file also produces a message with its path and the error. The dump command does not reload corrections.
+The radar reads `overviews/<map>_radar.txt` when the map changes. Place this file under `cstrike/overviews/` in a map archive or under `assets/cstrike/overviews/` in the client sources. Both `bomb_sites` and `layers` are optional and can appear in either order. The radar determines any omitted settings automatically. It reports a malformed file with its path and ignores the entire file. The dump command does not reload settings.
+
+`bomb_sites` assigns one uppercase Latin letter per site, up to four, in ascending world X order. Ties follow BSP entity order. Several brushes with the same target name count as one site. For example, `de_inferno_radar.txt` only sets `bomb_sites "BA"`. If the count differs, the radar reports the mismatch and keeps the layer settings. Automatic labeling uses the letters in the target names when all sites are named. Otherwise it assigns A, B and subsequent letters by world X.
+
+If the new file is absent, the radar still reads `<map>_layers.txt` with its original `radar_layers` block. To migrate, rename that block to `layers`, wrap it in `radar` and save it under the new filename. Move any custom letters from `radar_ab.txt` to `bomb_sites` in the corresponding map file. The client no longer reads the global list.
 
 ```text
-radar_layers
+radar
 {
-    layer { name "Lower" min_z "-1" max_z "100" }
-    layer { name "Upper" min_z "200" max_z "300" }
-    region { layer "Upper" mins "0 0 0" maxs "128 128 128" }
-    hide { mins "32 32 250" maxs "96 96 300" }
+    bomb_sites "BA"
+    layers
+    {
+        layer { name "Lower" min_z "-1" max_z "100" }
+        layer { name "Upper" min_z "200" max_z "300" }
+        region { layer "Upper" mins "0 0 0" maxs "128 128 128" }
+        hide { mins "32 32 250" maxs "96 96 300" }
+    }
 }
 ```
 
@@ -60,13 +72,29 @@ Each block requires all shown fields, in any order: three for `layer`/`region`, 
 
 ### Shipped corrections
 
-`fy_pool_day_layers.txt` hides the roof over the locker rooms at Z = 192 and the floor beneath the map at Z = -220. The pool bottom and the locker rooms remain visible. The correction preserves automatic layer selection.
+`pixelhop_radar.txt` separates the spawn area, four course sectors and the long jump track into six layers. The first three sectors and the long jump track have explicit height ranges. The spawn area and the fourth sector keep their automatic assignments. Overlap warnings within the first two sectors are expected.
 
-The shipped `cs_assault_layers.txt` combines the map into one layer and hides the warehouse roof and overhead details within `(-688, 1616, 384)` to `(688, 2752, 1024)`. The warehouse interior and exterior structures remain visible. Players on the roof belong to the same layer as those inside. The manual overlap conflicts reported for this deliberate merge are expected.
+The correction for `kz_j2s_darktower` separates the courtyard, tower base, two sections of the climb, finish and roof. On `gbc_randomclimb2`, seven layers separate successive sections of the climb. The correction for `kz_darkness` keeps the course on one layer and hides the two black floors under the return triggers.
 
-The shipped `awp_assault_layers.txt` combines the map into one `Main` layer. This file contains no `hide` blocks. The manual overlap conflicts reported for this deliberate merge are expected.
+`bhop_colorhop` shows the colored sections on one layer with the roofs hidden. `bhop_ctm_volcanice` keeps the water, lava and static platforms on one layer. `bhop_worms` separates the upper course from the lower finish and hides the surfaces that cover the route. `bhop_tropic_h` combines the water surface and the bottom with the course. `fof_chillbhop` hides the roof strip across the route. Overlap warnings within manually assigned layers are expected.
 
-The shipped `cs_747_layers.txt` assigns the terminal roof in the height range `[383, 385)` to a separate layer. The radar shows the roof when the player is on it, and shows the lower terminal floors in their own layer. Other heights use automatic layer assignment.
+`cs_mansion_radar.txt` assigns the upper floor and balcony at Z = 192 to a separate layer. The yard and ground floor stay together, and the roof keeps its own layer.
+
+`de_dust2002_radar.txt` hides two strips of wall at Z = 48 outside the playable area. The corrections for `de_dust`, `de_dust2`, `de_dust2_snow` and `de_dust2_winter` remove exterior details that expand the overview bounds. The correction for `de_inferno_2x2` hides three isolated wall fragments beyond the end of the route.
+
+`de_train_radar.txt` hides roof sections at Z = 160 and Z = 240 to expose the tracks, train cars and passages underneath. These display corrections preserve floor selection.
+
+`fy_pool_day_radar.txt` hides the roof over the locker rooms at Z = 192 and the floor beneath the map at Z = -220. The pool bottom and the locker rooms remain visible. The correction preserves automatic layer selection.
+
+The shipped `cs_assault_radar.txt` combines the map into one layer and hides the warehouse roof and overhead details within `(-688, 1616, 384)` to `(688, 2752, 1024)`. The warehouse interior and exterior structures remain visible. Players on the roof belong to the same layer as those inside. The manual overlap conflicts reported for this deliberate merge are expected.
+
+The shipped `awp_assault_radar.txt` combines the map into one `Main` layer. This file contains no `hide` blocks. The manual overlap conflicts reported for this deliberate merge are expected.
+
+The shipped `cs_747_radar.txt` assigns the terminal roof in the height range `[383, 385)` to a separate layer. The radar shows the roof when the player is on it, and shows the lower terminal floors in their own layer. Other heights use automatic layer assignment.
+
+The settings for `cs_assault2001` separate the roof. On `cs_estate2`, `cs_mini_militia`, `cs_fat_mansion`, `cs_newmansion` and the corrected `cs_mansion*` variants, height ranges separate floors, tunnels or basements that otherwise share a layer.
+
+The settings for `de_airninja`, `de_italy2`, `de_oc2`, `de_rns`, `de_rotterdam2` and `de_rust` separate overlapping levels. On `de_rotterdam2`, `de_train32`, `de_train_32`, `de_train_2x2` and `de_train_2x2_b`, hidden roof sections expose the passages below.
 
 ## `radar_layers_dump`
 

@@ -42,7 +42,7 @@ $env:NEXTCLIENT_RADAR_BSP = '<absolute path to scp_foundation_bw40.bsp>'
 
 Укажите в `NEXTCLIENT_RADAR_MESH_EXPORT` путь выходного JSON-файла, чтобы сравнить экспортированное покрытие карты. Родительский каталог создается автоматически. Экспорт содержит геометрию и текстурные координаты; текстуры и освещение оценивайте в игре.
 
-Для проверки поправок укажите в `NEXTCLIENT_RADAR_CORRECTIONS` файл в [описанном формате](../radar-layers.ru.md), без комментариев. Для `cs_assault` используйте `assets/cstrike/overviews/cs_assault_layers.txt` и `NEXTCLIENT_RADAR_EXPECTED_LAYERS=1`. Проверьте покрытие внутри и снаружи склада. Перед проверкой других карт удалите переменные поправок из окружения.
+Для проверки поправок укажите в `NEXTCLIENT_RADAR_CORRECTIONS` файл в [описанном формате](../radar-layers.ru.md), без комментариев. Для `cs_assault` используйте `assets/cstrike/overviews/cs_assault_radar.txt` и `NEXTCLIENT_RADAR_EXPECTED_LAYERS=1`. Проверьте покрытие внутри и снаружи склада. Перед проверкой других карт удалите переменные поправок из окружения.
 
 Пример для Linux x86 с настроенными нативными зависимостями:
 

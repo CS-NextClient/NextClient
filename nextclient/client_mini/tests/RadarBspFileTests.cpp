@@ -21,6 +21,7 @@
 #include "hud/radar/markers/RadarLayerMarker.h"
 #include "hud/radar/map/layers/RadarLayerContext.h"
 #include "hud/radar/map/layers/RadarMapLayers.h"
+#include "hud/radar/map/MapOverrides.h"
 
 namespace
 {
@@ -357,7 +358,7 @@ TEST(RadarBspFile, LocalMapAnalysis)
         samples.push_back(center / (float)surface.vertices.size() + ncl_math::Vector3{0.0f, 0.0f, 0.01f});
     }
 
-    RadarLayerOverrides overrides;
+    RadarMapOverrides overrides;
     const char* correction_path = std::getenv("NEXTCLIENT_RADAR_CORRECTIONS");
 
     if (correction_path && correction_path[0])
@@ -375,16 +376,21 @@ TEST(RadarBspFile, LocalMapAnalysis)
 
         ASSERT_TRUE(input.eof());
 
-        ASSERT_TRUE(MapLayerOverrides_Parse(tokens, overrides, error)) << error;
+        ASSERT_TRUE(MapOverrides_Parse(tokens, overrides, error)) << error;
     }
 
-    size_t input_surfaces = geometry.surfaces.size();
+    for (const RadarMapSurface& platform : geometry.platforms)
+    {
+        input_vertices += platform.vertices.size();
+    }
+
+    size_t input_surfaces = geometry.surfaces.size() + geometry.platforms.size();
     RadarMapLayers map;
     const auto start = std::chrono::steady_clock::now();
 
-    if (correction_path && correction_path[0])
+    if (overrides.layers)
     {
-        ASSERT_EQ(map.Build(geometry, overrides, error), RadarMapStatus::Ready);
+        ASSERT_EQ(map.Build(geometry, *overrides.layers, error), RadarMapStatus::Ready);
         ASSERT_TRUE(error.empty()) << error;
     }
     else
@@ -419,13 +425,25 @@ TEST(RadarBspFile, LocalMapAnalysis)
     {
         ASSERT_TRUE(std::isfinite(layer.height) && std::isfinite(layer.area));
         EXPECT_GT(layer.area, 0.0f);
-        EXPECT_FALSE(map.get_surfaces(layer.id).empty());
+        const RadarLayerGroupAnalysis& group = map.get_analysis().layers[layer.id];
+        if (map.get_surfaces(layer.id).empty())
+        {
+            ncl_math::Vector3 lower{group.bounds.min.x, group.bounds.min.y, group.min_height};
+            ncl_math::Vector3 upper{group.bounds.max.x, group.bounds.max.y, group.max_height};
+            ASSERT_TRUE(overrides.layers);
+            const auto& hides = overrides.layers->hides;
+            bool hidden = std::any_of(hides.begin(), hides.end(), [lower, upper](const ncl_math::Aabb3& hide) {
+                return hide.ContainsHalfOpen(lower) && hide.Contains(upper);
+            });
+            EXPECT_TRUE(hidden) << "Layer " << layer.id << " is empty without a covering hide volume.";
+        }
 
         area += layer.area;
         mesh_surfaces += map.get_surfaces(layer.id).size();
         size_t sky_surfaces = 0;
         size_t tiled_surfaces = 0;
         size_t ceiling_surfaces = 0;
+        size_t platform_surfaces = 0;
 
         for (const RadarMapSurface& surface : map.get_surfaces(layer.id))
         {
@@ -436,12 +454,12 @@ TEST(RadarBspFile, LocalMapAnalysis)
             sky_surfaces += surface.sky;
             tiled_surfaces += surface.tiled;
             ceiling_surfaces += surface.normal.z < 0.0f;
+            platform_surfaces += surface.platform;
         }
 
         EXPECT_EQ(sky_surfaces, 0u);
         EXPECT_EQ(ceiling_surfaces, 0u);
 
-        const RadarLayerGroupAnalysis& group = map.get_analysis().layers[layer.id];
         std::cout << "group_bounds=" << group.bounds.min.x << ',' << group.bounds.min.y << ':' << group.bounds.max.x << ','
                   << group.bounds.max.y << " heights=" << group.min_height << ':' << group.max_height << " reasons=";
 
@@ -453,8 +471,11 @@ TEST(RadarBspFile, LocalMapAnalysis)
         std::cout << ' ';
         std::cout << "layer=" << layer.id << " height=" << layer.height << " area=" << layer.area
                   << " mesh_surfaces=" << map.get_surfaces(layer.id).size() << " sky_surfaces=" << sky_surfaces
-                  << " tiled_surfaces=" << tiled_surfaces << " ceiling_surfaces=" << ceiling_surfaces << '\n';
+                  << " tiled_surfaces=" << tiled_surfaces << " ceiling_surfaces=" << ceiling_surfaces
+                  << " platform_surfaces=" << platform_surfaces << '\n';
     }
+
+    EXPECT_GT(mesh_surfaces, 0u);
 
     std::vector<RadarLayerMatch> matches;
     bool stacked = false;
@@ -489,9 +510,9 @@ TEST(RadarBspFile, LocalMapAnalysis)
     RadarMapLayers repeated;
     ASSERT_EQ(repeated.Build(std::move(geometry)), RadarMapStatus::Ready);
 
-    if (correction_path && correction_path[0])
+    if (overrides.layers)
     {
-        ASSERT_TRUE(repeated.ApplyOverrides(overrides, error)) << error;
+        ASSERT_TRUE(repeated.ApplyOverrides(*overrides.layers, error)) << error;
     }
 
     ASSERT_EQ(repeated.get_layers().size(), map.get_layers().size());
@@ -507,7 +528,8 @@ TEST(RadarBspFile, LocalMapAnalysis)
         ASSERT_EQ(first.size(), second.size());
 
         bool equal = std::equal(first.begin(), first.end(), second.begin(), [](const RadarMapSurface& a, const RadarMapSurface& b) {
-            return a.surface_id == b.surface_id && a.normal == b.normal && a.vertices.size() == b.vertices.size() &&
+            return a.surface_id == b.surface_id && a.platform == b.platform && a.normal == b.normal &&
+                   a.vertices.size() == b.vertices.size() &&
                    std::equal(
                        a.vertices.begin(), a.vertices.end(), b.vertices.begin(), [](const RadarMapVertex& x, const RadarMapVertex& y) {
                            return x.pos == y.pos && x.uv == y.uv && x.lightmap_uv == y.lightmap_uv;

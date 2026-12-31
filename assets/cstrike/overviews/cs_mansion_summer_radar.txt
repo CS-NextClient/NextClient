@@ -1,0 +1,8 @@
+radar
+{
+    layers
+    {
+        layer { name "Upper" min_z "-360" max_z "-321" }
+        region { layer "Upper" mins "-160 -528 -321" maxs "640 513 -272" }
+    }
+}

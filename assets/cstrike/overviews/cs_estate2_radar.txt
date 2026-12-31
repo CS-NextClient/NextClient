@@ -1,0 +1,8 @@
+radar
+{
+    layers
+    {
+        layer { name "Cellar" min_z "-224" max_z "-128" }
+        layer { name "Basement" min_z "-128" max_z "0" }
+    }
+}

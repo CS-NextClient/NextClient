@@ -24,7 +24,7 @@ TEST(RadarLayersDump, ReadDoesNotRebuildOrRender)
     cache.Commit(request.slot, 0);
     const RadarMapSurface* surfaces = map.get_surfaces(0).data();
     std::string dump =
-        RadarLayersDump_Format(&map, &selection, &cache, "scp_foundation_bw40", "overviews/scp_foundation_bw40_layers.txt", 12.5f);
+        RadarLayersDump_Format(&map, &selection, &cache, "scp_foundation_bw40", "overviews/scp_foundation_bw40_radar.txt", 12.5f);
 
     EXPECT_NE(dump.find("map=scp_foundation_bw40"), std::string::npos);
     EXPECT_NE(dump.find("active_layer=0"), std::string::npos);
@@ -77,7 +77,7 @@ TEST(RadarLayersDump, ReportsManualConflictsAndSelectionReason)
     selection.Update(map, {{64.0f, 64.0f, 0.0f}, {}, 1.0f, 1, true, true});
     selection.Update(map, {{64.0f, 64.0f, 150.0f}, ncl_math::Vector3{64.0f, 64.0f, 256.0f}, 1.1f, 1, true, true});
     MapLayerCache cache;
-    std::string dump = RadarLayersDump_Format(&map, &selection, &cache, "test", "overviews/test_layers.txt", 1.0f);
+    std::string dump = RadarLayersDump_Format(&map, &selection, &cache, "test", "overviews/test_radar.txt", 1.0f);
 
     EXPECT_NE(dump.find(error), std::string::npos);
     EXPECT_NE(dump.find("candidate_layer=1"), std::string::npos);

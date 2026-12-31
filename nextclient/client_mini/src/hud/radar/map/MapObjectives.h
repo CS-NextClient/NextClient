@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <ncl_math/vec3.h>
@@ -40,9 +41,10 @@ private:
     int hostage_count_{};
     std::vector<std::string> hostage_models_;
     char loaded_map_[64]{};
+    std::string loaded_letters_;
 
 public:
-    void EnsureLoaded();
+    void EnsureLoaded(std::string_view letters);
     size_t get_revision() const
     {
         return revision_;
@@ -67,8 +69,6 @@ public:
 
 private:
     void Parse(goldsrc::model_t* world);
-
-    void AssignSiteLetters();
 
     // A truncated block still yields its partial keys, unvalidated.
     static char* ParseEntityKeys(char* data, EntityKeys& out);

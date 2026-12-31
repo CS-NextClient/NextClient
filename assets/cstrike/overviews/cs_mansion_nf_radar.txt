@@ -1,0 +1,7 @@
+radar
+{
+    layers
+    {
+        layer { name "Upper" min_z "560" max_z "640" }
+    }
+}

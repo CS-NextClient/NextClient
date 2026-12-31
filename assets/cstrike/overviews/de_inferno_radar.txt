@@ -1,0 +1,4 @@
+radar
+{
+    bomb_sites "BA"
+}

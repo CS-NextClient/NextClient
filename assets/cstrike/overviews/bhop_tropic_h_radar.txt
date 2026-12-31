@@ -1,0 +1,7 @@
+radar
+{
+    layers
+    {
+        layer { name "Course" min_z "-585" max_z "934" }
+    }
+}

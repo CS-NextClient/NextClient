@@ -35,7 +35,6 @@
 #include "graphics_retirement_hooks.h"
 #include "hud/radar/map/Overview.h"
 #include "hud/radar/map/MapBspGeometry.h"
-#include "hud/radar/map/layers/MapLayerOverrides.h"
 #include "hud/radar/integration/RadarUtil.h"
 #include "hud/radar/integration/RadarConfig.h"
 #include "hud/radar/RadarLimits.h"
@@ -394,7 +393,7 @@ void HudRadarAdvanced::UpdatePolicy(float flTime)
     policy_.SetLogging(RadarDebug_IsEnabled());
     policy_.SetForceAllyGating(g_RadarCfg.allies->value == 0.0f);
 
-    const RadarMapObjectives& map = objectives_.get_map_objectives();
+    const RadarMapObjectives& map = objectives_.EnsureMapObjectives(map_overrides_.bomb_sites);
     policy_.SetMapObjectives(map.get_site_count(), map.get_hostage_count());
 
     if (flTime - last_hint_read_ >= kHintInterval || flTime < last_hint_read_)
@@ -477,12 +476,57 @@ void HudRadarAdvanced::ResetMapLayers()
     map_layers_.Reset();
     layer_lifecycle_.Reset();
 
+    map_overrides_ = RadarMapOverrides{};
     layer_map_[0] = 0;
     layer_correction_path_[0] = 0;
     layer_analysis_ms_ = 0.0f;
     layer_preparation_ = {};
     map_mode_ = radar::MapMode::None;
     has_layer_frame_time_ = false;
+}
+
+void HudRadarAdvanced::LoadMapOverrides()
+{
+    V_sprintf_safe(layer_correction_path_, "overviews/%s_radar.txt", layer_map_);
+    int length = 0;
+    char* file = reinterpret_cast<char*>(gEngfuncs.COM_LoadFile(layer_correction_path_, 5, &length));
+
+    if (!file)
+    {
+        char legacy_path[128];
+        V_sprintf_safe(legacy_path, "overviews/%s_layers.txt", layer_map_);
+        file = reinterpret_cast<char*>(gEngfuncs.COM_LoadFile(legacy_path, 5, &length));
+
+        if (!file)
+        {
+            return;
+        }
+
+        V_strcpy_safe(layer_correction_path_, legacy_path);
+    }
+
+    std::vector<std::string> tokens;
+    char token[kComParseTokenSize];
+    char* cursor = file;
+
+    while (cursor)
+    {
+        token[0] = 0;
+        cursor = gEngfuncs.COM_ParseFile(cursor, token);
+
+        if (token[0])
+        {
+            tokens.emplace_back(token);
+        }
+    }
+
+    gEngfuncs.COM_FreeFile(file);
+    std::string error;
+
+    if (!MapOverrides_Parse(tokens, map_overrides_, error))
+    {
+        gEngfuncs.Con_Printf("radar: %s: %s\n", layer_correction_path_, error.c_str());
+    }
 }
 
 RadarMapStatus HudRadarAdvanced::EnsureMapLayers(radar::MapMode mode)
@@ -499,7 +543,11 @@ RadarMapStatus HudRadarAdvanced::EnsureMapLayers(radar::MapMode mode)
     {
         ResetMapLayers();
         V_strcpy_safe(layer_map_, map_name);
-        V_sprintf_safe(layer_correction_path_, "overviews/%s_layers.txt", map_name);
+
+        if (layer_map_[0])
+        {
+            LoadMapOverrides();
+        }
     }
 
     if (map_mode_ != mode)
@@ -619,45 +667,8 @@ RadarMapStatus HudRadarAdvanced::EnsureMapLayers(radar::MapMode mode)
             return RadarMapStatus::Waiting;
         }
 
-        std::optional<RadarLayerOverrides> overrides;
-        const char* path = layer_correction_path_;
-        int length = 0;
-        char* file = reinterpret_cast<char*>(gEngfuncs.COM_LoadFile(path, 5, &length));
-
-        if (file)
-        {
-            std::vector<std::string> tokens;
-            char token[kComParseTokenSize];
-            char* cursor = file;
-
-            while (cursor)
-            {
-                token[0] = 0;
-                cursor = gEngfuncs.COM_ParseFile(cursor, token);
-
-                if (token[0])
-                {
-                    tokens.emplace_back(token);
-                }
-            }
-
-            gEngfuncs.COM_FreeFile(file);
-
-            RadarLayerOverrides parsed;
-            std::string error;
-
-            if (MapLayerOverrides_Parse(tokens, parsed, error))
-            {
-                overrides.emplace(std::move(parsed));
-            }
-            else
-            {
-                gEngfuncs.Con_Printf("radar: %s: %s\n", path, error.c_str());
-            }
-        }
-
         layer_preparation_.capture_ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - capture_start).count();
-        layer_analysis_.Start(std::move(geometry), std::move(overrides));
+        layer_analysis_.Start(std::move(geometry), map_overrides_.layers);
         layer_preparation_.waiting_reason = "stage=analysis_worker state=scheduled";
     }
 

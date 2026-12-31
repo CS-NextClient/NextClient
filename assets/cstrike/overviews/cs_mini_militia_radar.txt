@@ -1,0 +1,9 @@
+radar
+{
+    layers
+    {
+        layer { name "Middle" min_z "-312" max_z "-144" }
+        layer { name "Upper" min_z "-144" max_z "0" }
+        layer { name "Roof" min_z "0" max_z "208" }
+    }
+}

@@ -389,6 +389,16 @@ bool RadarBspFixture_Load(const std::filesystem::path& path, RadarMapGeometry& o
     world.numsurfedges = (int)surfedges.size();
     world.surfaces = abi_surfaces.data();
     world.numsurfaces = (int)abi_surfaces.size();
+    for (size_t i = 1; i < models.size(); i++)
+    {
+        for (int axis = 0; axis < 3; axis++)
+        {
+            models[i].mins[axis] -= 1.0f;
+            models[i].maxs[axis] += 1.0f;
+        }
+    }
+    world.submodels = models.data();
+    world.numsubmodels = (int)models.size();
     world.firstmodelsurface = model.firstface;
     world.nummodelsurfaces = model.numfaces;
     world.numclipnodes = (int)clipnodes.size();

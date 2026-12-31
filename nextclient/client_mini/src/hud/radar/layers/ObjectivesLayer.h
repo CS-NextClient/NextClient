@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <string_view>
 #include <vector>
 
 #include "hud/radar/control/Control.h"
@@ -38,6 +39,8 @@ class ObjectivesLayer
     BombMarker bomb_;
     HostageMarkers hostages_;
     bool spectating_{};
+    RadarDrawContext& draw_;
+    radar::integration::Performance& performance_;
 
 public:
     explicit ObjectivesLayer(
@@ -59,13 +62,10 @@ public:
     void OnVidInit();
     void ResetLayerCache();
 
-    // Parses the entity lump on the first call of a level.
-    const RadarMapObjectives& get_map_objectives();
+    // Refresh before collecting or drawing objectives for this frame.
+    const RadarMapObjectives& EnsureMapObjectives(std::string_view letters);
 
 private:
-    RadarDrawContext& draw_;
-    radar::integration::Performance& performance_;
-
     void DrawBomb(const RadarFrame& frame);
     void DrawSites(const RadarFrame& frame);
     void DrawHostages(const RadarFrame& frame);

@@ -22,11 +22,31 @@ namespace
     // Double precision keeps successive BSP cuts from collapsing narrow collision portals.
     using CollisionPoint_t = std::array<double, 3>;
 
+    constexpr int kDoorStartOpen = 1;
+    constexpr int kDoorPassable = 8;
+    constexpr int kDoorNoAutoReturn = 32;
+    constexpr int kDoorUseOnly = 256;
+    constexpr int kTriggerNoClients = 2;
+
     struct EntryEntity
     {
         std::string_view classname;
         std::string_view origin;
         std::string_view targetname;
+        int model{};
+        float lip{};
+    };
+
+    struct BrushFields
+    {
+        std::string_view model;
+        std::string_view angle;
+        std::string_view angles;
+        std::string_view flags = "0";
+        std::string_view wait = "0";
+        std::string_view skin = "0";
+        std::string_view lip = "0";
+        std::string_view master;
     };
 
     struct CollisionFace
@@ -589,7 +609,20 @@ namespace
         return true;
     }
 
-    bool ReadOrigin(std::string_view text, ncl_math::Vector3& origin)
+    template <typename T>
+    bool ReadNumber(std::string_view text, T& value)
+    {
+        if (text.empty())
+        {
+            return false;
+        }
+
+        const char* end = text.data() + text.size();
+        std::from_chars_result result = std::from_chars(text.data(), end, value);
+        return result.ec == std::errc{} && result.ptr == end && std::isfinite(value);
+    }
+
+    bool ReadVector(std::string_view text, ncl_math::Vector3& origin)
     {
         for (int axis = 0; axis < 3; axis++)
         {
@@ -616,12 +649,32 @@ namespace
         }
         return text.find_first_not_of(" \t\r\n") == std::string_view::npos;
     }
+
+    bool IsDropDoor(const BrushFields& fields, int flags, float& lip)
+    {
+        if ((flags & (kDoorStartOpen | kDoorPassable | kDoorNoAutoReturn | kDoorUseOnly)) || !fields.master.empty())
+        {
+            return false;
+        }
+
+        ncl_math::Vector3 angles{};
+        float angle = 0;
+        bool down = fields.angles.empty() ? ReadNumber(fields.angle, angle) && angle == -2
+                                          : ReadVector(fields.angles, angles) && angles == ncl_math::Vector3{90, 0, 0};
+
+        float wait = 0;
+        float skin = 0;
+        return down && ReadNumber(fields.wait, wait) && wait >= 0 && ReadNumber(fields.skin, skin) && skin == 0 &&
+               ReadNumber(fields.lip, lip);
+    }
 } // namespace
 
-bool MapReachability_ReadEntryPoints(std::string_view entities, float crouch_min_z, std::vector<ncl_math::Vector3>& out)
+bool MapReachability_ReadEntities(std::string_view entities, float crouch_min_z, RadarMapEntities& out)
 {
-    out.clear();
+    out = RadarMapEntities{};
+    RadarMapEntities parsed;
     std::vector<EntryEntity> entries;
+    std::map<std::string_view, int> touch_triggers;
     std::unordered_set<std::string_view> teleport_targets;
     size_t cursor = 0;
     std::string_view token;
@@ -633,6 +686,7 @@ bool MapReachability_ReadEntryPoints(std::string_view entities, float crouch_min
             return false;
         }
         EntryEntity entity;
+        BrushFields fields;
         std::string_view target;
         while (ReadToken(entities, cursor, token, malformed) && token != "}")
         {
@@ -657,6 +711,38 @@ bool MapReachability_ReadEntryPoints(std::string_view entities, float crouch_min
             {
                 target = token;
             }
+            else if (key == "model")
+            {
+                fields.model = token;
+            }
+            else if (key == "angles")
+            {
+                fields.angles = token;
+            }
+            else if (key == "angle")
+            {
+                fields.angle = token;
+            }
+            else if (key == "spawnflags")
+            {
+                fields.flags = token;
+            }
+            else if (key == "wait")
+            {
+                fields.wait = token;
+            }
+            else if (key == "skin")
+            {
+                fields.skin = token;
+            }
+            else if (key == "lip")
+            {
+                fields.lip = token;
+            }
+            else if (key == "master")
+            {
+                fields.master = token;
+            }
         }
         if (token != "}")
         {
@@ -666,6 +752,27 @@ bool MapReachability_ReadEntryPoints(std::string_view entities, float crouch_min
         {
             teleport_targets.insert(target);
         }
+
+        int model = 0;
+        int flags = 0;
+        if (fields.model.starts_with('*') && ReadNumber(fields.model.substr(1), model) && model > 0 && ReadNumber(fields.flags, flags))
+        {
+            if (entity.classname == "func_door" && IsDropDoor(fields, flags, entity.lip))
+            {
+                entity.model = model;
+            }
+            else if (!target.empty() && !(flags & kTriggerNoClients))
+            {
+                if (entity.classname == "trigger_teleport")
+                {
+                    parsed.teleports.push_back(model);
+                }
+                else if (entity.classname == "trigger_multiple")
+                {
+                    touch_triggers.emplace(target, model);
+                }
+            }
+        }
         entries.push_back(entity);
     }
     if (malformed)
@@ -674,14 +781,22 @@ bool MapReachability_ReadEntryPoints(std::string_view entities, float crouch_min
     }
     for (const EntryEntity& entity : entries)
     {
+        if (entity.model > 0)
+        {
+            auto trigger = touch_triggers.find(entity.targetname);
+            if (entity.targetname.empty() || trigger != touch_triggers.end())
+            {
+                parsed.platforms.push_back({entity.model, entity.lip, entity.targetname.empty() ? 0 : trigger->second});
+            }
+        }
+
         bool teleport = entity.classname == "info_teleport_destination" || teleport_targets.contains(entity.targetname);
         if (teleport || entity.classname == "info_player_start" || entity.classname == "info_player_deathmatch" ||
             entity.classname == "info_player_coop")
         {
             ncl_math::Vector3 origin{};
-            if (!ReadOrigin(entity.origin, origin))
+            if (!ReadVector(entity.origin, origin))
             {
-                out.clear();
                 return false;
             }
             if (teleport)
@@ -689,9 +804,11 @@ bool MapReachability_ReadEntryPoints(std::string_view entities, float crouch_min
                 // Teleport destinations specify feet; the collision hull tests the player's center.
                 origin.z += 1.0f - crouch_min_z;
             }
-            out.push_back(origin);
+            parsed.entry_points.push_back(origin);
         }
     }
+
+    out = std::move(parsed);
     return true;
 }
 

@@ -66,9 +66,9 @@ void ObjectivesLayer::OnVidInit()
     hostages_.OnLevelChange();
 }
 
-const RadarMapObjectives& ObjectivesLayer::get_map_objectives()
+const RadarMapObjectives& ObjectivesLayer::EnsureMapObjectives(std::string_view letters)
 {
-    objectives_.EnsureLoaded();
+    objectives_.EnsureLoaded(letters);
 
     if (objectives_revision_ != objectives_.get_revision())
     {
@@ -83,7 +83,7 @@ void ObjectivesLayer::CollectEntities(const RadarFrame& frame)
 {
     performance::PerformanceCpuScope scope(performance_.get_monitor(), performance::PerfStage::RadarObjectives);
     performance_.AddCounter(performance::PerfCounterId::RadarEntitySweeps, 1);
-    objective_entities_.CollectEntities(frame, get_map_objectives());
+    objective_entities_.CollectEntities(frame, objectives_);
 }
 
 void ObjectivesLayer::Draw(const RadarFrame& frame)
@@ -130,8 +130,6 @@ void ObjectivesLayer::DrawHostages(const RadarFrame& frame)
 
 void ObjectivesLayer::DrawSites(const RadarFrame& frame)
 {
-    get_map_objectives();
-
     int site_px = ComputeSiteHeightPx(frame);
     bool batched = text_.CheckAvailable(site_px);
 

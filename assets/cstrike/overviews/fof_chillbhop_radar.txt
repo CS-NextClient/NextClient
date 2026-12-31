@@ -1,0 +1,7 @@
+radar
+{
+    layers
+    {
+        hide { mins "-1 1023 543" maxs "3073 1073 620" }
+    }
+}

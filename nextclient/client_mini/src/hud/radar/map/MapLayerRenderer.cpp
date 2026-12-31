@@ -54,6 +54,11 @@ namespace
     {
         for (const RadarMapSurface& surface : surfaces)
         {
+            if (surface.platform)
+            {
+                continue;
+            }
+
             if (surface.surface_id < 0 || (size_t)surface.surface_id >= materials.size())
             {
                 Wait(
@@ -218,9 +223,10 @@ namespace
 
         for (const RadarMapSurface& surface : surfaces)
         {
+            bool use_texture = textured && !surface.platform;
             glActiveTexture(GL_TEXTURE1);
 
-            if (textured && materials[surface.surface_id].needs_lightmap)
+            if (use_texture && materials[surface.surface_id].needs_lightmap)
             {
                 glEnable(GL_TEXTURE_2D);
                 glBindTexture(GL_TEXTURE_2D, materials[surface.surface_id].lightmap_texture);
@@ -233,7 +239,7 @@ namespace
 
             glActiveTexture(GL_TEXTURE0);
 
-            if (textured)
+            if (use_texture)
             {
                 glEnable(GL_TEXTURE_2D);
                 glBindTexture(GL_TEXTURE_2D, materials[surface.surface_id].base_texture);
@@ -244,19 +250,27 @@ namespace
                 glDisable(GL_TEXTURE_2D);
             }
 
+            if (surface.platform)
+            {
+                glColor4f(brightness, 0.72f * brightness, 0.25f * brightness, 1.0f);
+            }
+
             glBegin(GL_POLYGON);
 
             for (const RadarMapVertex& vertex : surface.vertices)
             {
-                float shade = ncl_math::Saturate((vertex.pos.z - group.min_height) / shade_span);
-                float color =
-                    (textured ? ncl_math::Lerp(0.55f, 1.0f, shade) : ncl_math::Lerp(kMapFlatMinBrightness, kMapFlatMaxBrightness, shade)) *
-                    brightness;
-                float red_blue = textured ? color : color * 0.82f;
+                if (!surface.platform)
+                {
+                    float shade = ncl_math::Saturate((vertex.pos.z - group.min_height) / shade_span);
+                    float color =
+                        textured ? ncl_math::Lerp(0.55f, 1.0f, shade) : ncl_math::Lerp(kMapFlatMinBrightness, kMapFlatMaxBrightness, shade);
+                    color *= brightness;
+                    float red_blue = textured ? color : color * 0.82f;
 
-                glColor4f(red_blue, color, red_blue, 1.0f);
+                    glColor4f(red_blue, color, red_blue, 1.0f);
+                }
 
-                if (textured)
+                if (use_texture)
                 {
                     glMultiTexCoord2f(GL_TEXTURE0, vertex.uv.x, vertex.uv.y);
                     glMultiTexCoord2f(GL_TEXTURE1, vertex.lightmap_uv.x, vertex.lightmap_uv.y);

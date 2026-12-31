@@ -1,0 +1,7 @@
+radar
+{
+    layers
+    {
+        layer { name "Middle" min_z "-2864" max_z "-2688" }
+    }
+}

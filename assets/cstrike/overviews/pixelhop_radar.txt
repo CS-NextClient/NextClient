@@ -1,0 +1,10 @@
+radar
+{
+    layers
+    {
+        layer { name "Cyan" min_z "512" max_z "2000" }
+        layer { name "Violet" min_z "-320" max_z "512" }
+        layer { name "Orange" min_z "-1664" max_z "-320" }
+        layer { name "Longjumps" min_z "-2700" max_z "-2432" }
+    }
+}

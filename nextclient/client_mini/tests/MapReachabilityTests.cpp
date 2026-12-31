@@ -220,8 +220,8 @@ TEST(MapReachability, ConnectedFaceKeepsItsCompleteSourceContour)
 
 TEST(MapReachability, EntryPointsIncludeSpawnsAndTeleportDestinations)
 {
-    std::vector<ncl_math::Vector3> entries;
-    ASSERT_TRUE(MapReachability_ReadEntryPoints(
+    RadarMapEntities parsed;
+    ASSERT_TRUE(MapReachability_ReadEntities(
         R"(
         { "classname" "worldspawn" }
         { "origin" "+1 -2 3.5" "classname" "info_player_start" }
@@ -231,11 +231,11 @@ TEST(MapReachability, EntryPointsIncludeSpawnsAndTeleportDestinations)
         { "classname" "light" "origin" "13 14 15" }
     )",
         -18.0f,
-        entries
+        parsed
     ));
-    ASSERT_EQ(entries.size(), 4u);
-    EXPECT_EQ(entries[0], (ncl_math::Vector3{1.0f, -2.0f, 3.5f}));
-    EXPECT_EQ(entries[3], (ncl_math::Vector3{10.0f, 11.0f, 31.0f}));
+    ASSERT_EQ(parsed.entry_points.size(), 4u);
+    EXPECT_EQ(parsed.entry_points[0], (ncl_math::Vector3{1.0f, -2.0f, 3.5f}));
+    EXPECT_EQ(parsed.entry_points[3], (ncl_math::Vector3{10.0f, 11.0f, 31.0f}));
 }
 
 TEST(MapReachability, InvalidEntryDataClearsAllSeeds)
@@ -248,29 +248,29 @@ TEST(MapReachability, InvalidEntryDataClearsAllSeeds)
          })
     {
         SCOPED_TRACE(entities);
-        std::vector<ncl_math::Vector3> entries;
-        EXPECT_FALSE(MapReachability_ReadEntryPoints(entities, -18.0f, entries));
-        EXPECT_TRUE(entries.empty());
+        RadarMapEntities parsed;
+        EXPECT_FALSE(MapReachability_ReadEntities(entities, -18.0f, parsed));
+        EXPECT_TRUE(parsed.entry_points.empty());
     }
 }
 
 TEST(MapReachability, TeleportTargetsSeedTheirPlayerContactPosition)
 {
-    std::vector<ncl_math::Vector3> entries;
-    ASSERT_TRUE(MapReachability_ReadEntryPoints(
+    RadarMapEntities parsed;
+    ASSERT_TRUE(MapReachability_ReadEntities(
         R"(
         { "classname" "info_target" "targetname" "exit" "origin" "32 32 96" }
         { "classname" "trigger_teleport" "target" "exit" }
         { "classname" "info_target" "targetname" "decoration" "origin" "32 32 200" }
     )",
         -18.0f,
-        entries
+        parsed
     ));
-    ASSERT_EQ(entries.size(), 1u);
-    EXPECT_EQ(entries[0], (ncl_math::Vector3{32.0f, 32.0f, 115.0f}));
+    ASSERT_EQ(parsed.entry_points.size(), 1u);
+    EXPECT_EQ(parsed.entry_points[0], (ncl_math::Vector3{32.0f, 32.0f, 115.0f}));
 
     RadarMapLayerFixture fixture = RoofFixture();
-    fixture.geometry.entry_points.insert(fixture.geometry.entry_points.end(), entries.begin(), entries.end());
+    fixture.geometry.entry_points.insert(fixture.geometry.entry_points.end(), parsed.entry_points.begin(), parsed.entry_points.end());
     RadarMapLayers map;
     ASSERT_EQ(map.Build(std::move(fixture.geometry)), RadarMapStatus::Ready);
     EXPECT_TRUE(ContainsSource(map, 1));

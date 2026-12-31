@@ -16,6 +16,7 @@
 #include "hud/radar/map/layers/RadarLayerContext.h"
 #include "hud/radar/integration/LayerAnalysis.h"
 #include "hud/radar/map/MapBspGeometry.h"
+#include "hud/radar/map/MapOverrides.h"
 #include "hud/radar/integration/RadarScoreboard.h"
 #include "hud/radar/layers/BackdropLayer.h"
 #include "hud/radar/layers/ServerLayer.h"
@@ -44,6 +45,7 @@ private:
     SmokeRegistry smoke_;
     RadarBroadcast broadcast_;
     RadarMapLayers map_layers_;
+    RadarMapOverrides map_overrides_;
     radar::integration::LayerAnalysis layer_analysis_;
     RadarLayerContext layer_context_;
     RadarLayerLifecycle layer_lifecycle_;
@@ -107,6 +109,7 @@ private:
     void UpdatePolicy(float flTime);
     void OnPlayerRespawn(PlayersLayer::ResetReason reason = PlayersLayer::ResetReason::Hud, float previous_time = 0.0f, float time = 0.0f);
     void ResetMapLayers();
+    void LoadMapOverrides();
     void ReportLayerFailure(radar::MapMode mode, int layer);
     RadarMapStatus EnsureMapLayers(radar::MapMode mode);
     RadarMapStatus EnsureMapLayout(radar::MapMode mode, bool prepare_only = false);

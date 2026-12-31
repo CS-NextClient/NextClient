@@ -1,5 +1,6 @@
 #include "MapBspGeometry.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <sstream>
 #include <utility>
@@ -233,7 +234,7 @@ namespace
 
             RadarMapVertex vertex{ncl_math::Vector3::Ref(world.vertexes[vertex_id].position), {}, {}};
 
-            if (!CopyUvs(surface, vertex))
+            if (!out.platform && !CopyUvs(surface, vertex))
             {
                 return Wait(reason, SurfaceReason(surface, surface_id, "surface_uvs") + " vertex=" + std::to_string(vertex_id));
             }
@@ -242,6 +243,67 @@ namespace
         }
 
         return true;
+    }
+
+    bool CoversPoint(const goldsrc::dmodel_t& model, ncl_math::Vector3 point)
+    {
+        return point.x >= model.mins[0] && point.x <= model.maxs[0] && point.y >= model.mins[1] && point.y <= model.maxs[1];
+    }
+
+    void CopyPlatforms(const goldsrc::model_t& world, const RadarMapEntities& entities, RadarMapGeometry& geometry)
+    {
+        if (!world.submodels || entities.teleports.empty())
+        {
+            return;
+        }
+
+        for (const RadarPlatformModel& platform : entities.platforms)
+        {
+            if (platform.model >= world.numsubmodels || platform.touch_trigger >= world.numsubmodels)
+            {
+                continue;
+            }
+
+            const goldsrc::dmodel_t& model = world.submodels[platform.model];
+            // GoldSrc expands each submodel bound by one unit on load.
+            float top = model.maxs[2] - 1.0f;
+            if (top - (model.mins[2] + 1.0f) <= platform.lip || model.numfaces <= 0 ||
+                model.firstface < world.firstmodelsurface + world.nummodelsurfaces || model.firstface > world.numsurfaces - model.numfaces)
+            {
+                continue;
+            }
+
+            ncl_math::Vector3 center = (ncl_math::Vector3::Ref(model.mins) + ncl_math::Vector3::Ref(model.maxs)) * 0.5f;
+            center.z = top;
+            if (platform.touch_trigger)
+            {
+                const goldsrc::dmodel_t& trigger = world.submodels[platform.touch_trigger];
+                if (trigger.mins[2] + 1.0f != top || !CoversPoint(trigger, center))
+                {
+                    continue;
+                }
+            }
+
+            bool over_teleport = std::any_of(entities.teleports.begin(), entities.teleports.end(), [&](int index) {
+                return index < world.numsubmodels && world.submodels[index].mins[2] + 1.0f < top &&
+                       CoversPoint(world.submodels[index], center);
+            });
+            if (!over_teleport)
+            {
+                continue;
+            }
+
+            for (int id = model.firstface; id < model.firstface + model.numfaces; id++)
+            {
+                RadarMapSurface surface{};
+                surface.platform = true;
+                if (CopySurface(world, id, surface, nullptr) && !surface.sky && surface.normal.z == 1.0f &&
+                    surface.vertices.front().pos.z == top)
+                {
+                    geometry.platforms.push_back(std::move(surface));
+                }
+            }
+        }
     }
 } // namespace
 
@@ -317,11 +379,6 @@ bool MapBspGeometry_Collect(
     geometry.bounds = {{world.mins[0], world.mins[1]}, {world.maxs[0], world.maxs[1]}};
     geometry.crouch_bounds = crouch_bounds;
 
-    if (world.entities)
-    {
-        MapReachability_ReadEntryPoints(world.entities, crouch_bounds.min.z, geometry.entry_points);
-    }
-
     RadarCollisionHull collision{};
 
     if (!CopyHull(world, hull, crouch_bounds, collision, waiting_reason))
@@ -343,6 +400,13 @@ bool MapBspGeometry_Collect(
         }
 
         geometry.surfaces.push_back(std::move(surface));
+    }
+
+    RadarMapEntities entities;
+    if (world.entities && MapReachability_ReadEntities(world.entities, crouch_bounds.min.z, entities))
+    {
+        geometry.entry_points = std::move(entities.entry_points);
+        CopyPlatforms(world, entities, geometry);
     }
 
     out = std::move(geometry);

@@ -1,0 +1,8 @@
+radar
+{
+    layers
+    {
+        layer { name "Tunnel" min_z "-176" max_z "-80" }
+        layer { name "Upper" min_z "176" max_z "256" }
+    }
+}

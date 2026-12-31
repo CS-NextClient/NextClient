@@ -42,7 +42,7 @@ If `NEXTCLIENT_RADAR_BSP` is unset or empty, the test is skipped. The map has no
 
 Set `NEXTCLIENT_RADAR_MESH_EXPORT` to an output JSON path to compare exported map coverage. The parent directory is created automatically. The export contains geometry and texture coordinates; use game observations to assess textures and lighting.
 
-To check corrections, set `NEXTCLIENT_RADAR_CORRECTIONS` to a file in the [documented format](../radar-layers.md), without comments. For `cs_assault`, use `assets/cstrike/overviews/cs_assault_layers.txt` and `NEXTCLIENT_RADAR_EXPECTED_LAYERS=1`. Check warehouse interior and exterior coverage. Unset correction variables before testing other maps.
+To check corrections, set `NEXTCLIENT_RADAR_CORRECTIONS` to a file in the [documented format](../radar-layers.md), without comments. For `cs_assault`, use `assets/cstrike/overviews/cs_assault_radar.txt` and `NEXTCLIENT_RADAR_EXPECTED_LAYERS=1`. Check warehouse interior and exterior coverage. Unset correction variables before testing other maps.
 
 Linux x86 example with native dependencies configured:
 

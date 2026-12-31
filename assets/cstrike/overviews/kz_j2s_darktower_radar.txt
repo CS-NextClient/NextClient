@@ -1,0 +1,12 @@
+radar
+{
+    layers
+    {
+        layer { name "Courtyard" min_z "-220" max_z "48" }
+        layer { name "Tower base" min_z "48" max_z "400" }
+        layer { name "Lower tower" min_z "400" max_z "784" }
+        layer { name "Upper tower" min_z "784" max_z "1200" }
+        layer { name "Finish" min_z "1200" max_z "1664" }
+        layer { name "Roof" min_z "1664" max_z "2500" }
+    }
+}
