@@ -37,6 +37,7 @@ public:
 
 private:
     std::array<Observation, kRadarMaxPlayers + 1> previous_{};
+    float previous_time_{};
     std::vector<Mark> marks_;
 
 public:

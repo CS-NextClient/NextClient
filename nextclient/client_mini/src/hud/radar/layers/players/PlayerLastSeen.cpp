@@ -24,7 +24,8 @@ void PlayerLastSeen::Update(std::span<const Observation> visible, float time)
         const Observation& previous = previous_[player];
         if (previous.player != 0 && current[player].player == 0)
         {
-            marks_.push_back({player, previous.pos, previous.team, time, 255, previous.yaw, previous.has_dir, previous.carrier});
+            // Drawing can pause while the radar is hidden. Age the mark from its last visible frame.
+            marks_.push_back({player, previous.pos, previous.team, previous_time_, 255, previous.yaw, previous.has_dir, previous.carrier});
         }
     }
 
@@ -40,6 +41,7 @@ void PlayerLastSeen::Update(std::span<const Observation> visible, float time)
         mark.uncertain = time >= mark.time + kLossGrace;
     }
     previous_ = current;
+    previous_time_ = time;
 }
 
 void PlayerLastSeen::Forget(int player)
@@ -56,5 +58,6 @@ void PlayerLastSeen::OnPlayerDeath(int player)
 void PlayerLastSeen::Reset()
 {
     previous_.fill(Observation{});
+    previous_time_ = 0.0f;
     marks_.clear();
 }

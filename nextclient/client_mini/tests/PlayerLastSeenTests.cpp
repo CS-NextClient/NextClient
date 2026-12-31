@@ -27,7 +27,7 @@ TEST(PlayerLastSeen, HoldsFadesAndExpiresAtTheSameTimeAsADeathMark)
     PlayerLastSeen memory;
     DeathMarks deaths;
     PlayerLastSeen::Observation seen[] = {{1, {100.0f, 100.0f}, RadarTeam::Terrorist}};
-    memory.Update(seen, 1.0f);
+    memory.Update(seen, 10.0f);
     memory.Update({}, 10.0f);
     deaths.Add(1, seen[0].pos, {255, 0, 0, 255}, 10.0f);
 
@@ -55,12 +55,30 @@ TEST(PlayerLastSeen, HoldsFadesAndExpiresAtTheSameTimeAsADeathMark)
     EXPECT_TRUE(memory.get_marks().empty());
 }
 
+TEST(PlayerLastSeen, HiddenRadarDoesNotRestartTheLastSightingLifetime)
+{
+    PlayerLastSeen memory;
+    PlayerLastSeen::Observation seen[] = {{1, {100, 100, 36}, RadarTeam::Terrorist}};
+    memory.Update(seen, 1.0f);
+    memory.Update({}, 10.0f);
+    EXPECT_TRUE(memory.get_marks().empty());
+
+    memory.Update(seen, 11.0f);
+    memory.Update({}, 14.75f);
+    ASSERT_EQ(memory.get_marks().size(), 1u);
+    EXPECT_TRUE(memory.get_marks()[0].uncertain);
+    EXPECT_NEAR(memory.get_marks()[0].alpha, 127, 1);
+
+    memory.Update({}, 15.5f);
+    EXPECT_TRUE(memory.get_marks().empty());
+}
+
 TEST(PlayerLastSeen, RepeatedMissingUpdatesDoNotExtendExpiration)
 {
     PlayerLastSeen memory;
     PlayerLastSeen::Observation seen[] = {{1, {100.0f, 100.0f}, RadarTeam::Terrorist}};
-    memory.Update(seen, 1.0f);
-    memory.Update({}, 2.0f);
+    memory.Update(seen, 2.0f);
+    memory.Update({}, 2.05f);
 
     for (float time : {2.1f, 3.0f, 4.0f, 5.0f, 6.49f})
     {
@@ -111,7 +129,7 @@ TEST(PlayerLastSeen, ReturningPlayerReplacesTheOldPositionRegardlessOfDistance)
     memory.Update({}, 4.0f);
     ASSERT_EQ(memory.get_marks().size(), 1u);
     EXPECT_EQ(memory.get_marks()[0].pos, (ncl_math::Vector3{1000.0f, 100.0f}));
-    EXPECT_FLOAT_EQ(memory.get_marks()[0].time, 4.0f);
+    EXPECT_FLOAT_EQ(memory.get_marks()[0].time, 3.0f);
 }
 
 TEST(PlayerLastSeen, NearbyVisiblePlayerDoesNotPreventANewLoss)
@@ -256,10 +274,9 @@ TEST(PlayerLastSeen, LossFreezesTheMarkerFor150MillisecondsBeforeBecomingUncerta
 {
     PlayerLastSeen memory;
     PlayerLastSeen::Observation seen[] = {{1, {100, 100, 36}, RadarTeam::Terrorist, 90, true, true}};
-    memory.Update(seen, 1.0f);
-    memory.Update({}, 2.0f);
+    memory.Update(seen, 2.0f);
 
-    for (float time : {2.0f, 2.1f, 2.149f})
+    for (float time : {2.01f, 2.1f, 2.149f})
     {
         memory.Update({}, time);
         ASSERT_EQ(memory.get_marks().size(), 1u);
