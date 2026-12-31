@@ -546,15 +546,23 @@ void RadarDrawContext::DrawBorderRing(ncl_math::Vector2 center, float outer, flo
     glColor4ub(255, 255, 255, 255);
 }
 
-void RadarDrawContext::DrawCone(
+void RadarDrawContext::DrawPlayerCone(
     ncl_math::Vector2 apex,
-    ncl_math::Vector2 dir,
-    float length,
+    ncl_math::Vector2 direction,
+    int marker_radius,
     float spread,
-    ncl_math::Color color,
-    float peak_alpha
+    ncl_math::Color color
 )
 {
+    ncl_math::Vector2 dir;
+    if (!ncl_math::TryNormalize(direction, &dir))
+    {
+        return;
+    }
+
+    ncl_math::Color light = ncl_math::Lerp(color, ncl_math::Color{255, 255, 255}, 2.0f / 3.0f);
+    float peak_alpha = 0.65f * (color.a / 255.0f);
+    float length = marker_radius * 6.5f;
     ncl_math::Vector2 perp = dir.Perp();
     float hw = length * tanf(spread);
     ncl_math::Vector2 tip = apex + dir * length;
@@ -564,9 +572,17 @@ void RadarDrawContext::DrawCone(
     bb.Include(tip - perp * hw);
     bb = bb.Expanded(2.0f);
     AddShapeQuad(
-        {.shape = kShapeCone, .feather = 1.5f, .center = apex, .len = length, .dir = dir, .spread = spread,
-         .color = color, .alpha = peak_alpha},
-        GL_SRC_ALPHA, GL_ONE, bb
+        {.shape = kShapeCone,
+         .feather = 1.5f,
+         .center = apex,
+         .len = length,
+         .dir = dir,
+         .spread = spread,
+         .color = light,
+         .alpha = peak_alpha},
+        GL_SRC_ALPHA,
+        GL_ONE,
+        bb
     );
 }
 

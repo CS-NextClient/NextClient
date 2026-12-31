@@ -204,7 +204,7 @@ void PlayersLayer::DrawObserver(const RadarFrame& frame)
     }
     else
     {
-        draw_.DrawCone(pos, dir, dot * 6.5f, ComputeHighlightConeSpread(frame), color, 0.65f * style.opacity);
+        draw_.DrawPlayerCone(pos, dir, dot, ComputeHighlightConeSpread(frame), color);
         DrawMarker(pos, dir, dot, color);
     }
 
@@ -969,15 +969,7 @@ void PlayersLayer::DrawPlayerLayers(const RadarFrame& frame, std::span<const Pla
             continue;
         }
 
-        ncl_math::Vector2 fwd;
-
-        if (!ncl_math::TryNormalize(job.dir, &fwd))
-        {
-            continue;
-        }
-
-        ncl_math::Color light = ncl_math::Lerp(job.col.WithAlpha(job.alpha), ncl_math::Color{255, 255, 255}, 2.0f / 3.0f);
-        draw_.DrawCone(job.pos, fwd, dot * 6.5f, cone_spread, light, 0.65f * (job.alpha / 255.0f));
+        draw_.DrawPlayerCone(job.pos, job.dir, dot, cone_spread, job.col.WithAlpha(job.alpha));
     }
     draw_.EndPrims();
 

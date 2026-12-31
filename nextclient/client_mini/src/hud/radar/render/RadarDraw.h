@@ -238,7 +238,7 @@ public:
 
     void DrawBorderRing(ncl_math::Vector2 center, float outer, float inner, float feather, ncl_math::Color color);
 
-    void DrawCone(ncl_math::Vector2 apex, ncl_math::Vector2 dir, float length, float spread, ncl_math::Color color, float peak_alpha);
+    void DrawPlayerCone(ncl_math::Vector2 apex, ncl_math::Vector2 direction, int marker_radius, float spread, ncl_math::Color color);
 
     // Captures the framebuffer, so it runs before the map and the markers. hud_w/hud_h are the HUD
     // coordinate space (GetScreenInfo) the captured rect is scaled to the framebuffer through: taking

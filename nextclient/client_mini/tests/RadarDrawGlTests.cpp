@@ -20,6 +20,8 @@
 #include "hud/radar/map/MapRender.h"
 #include "hud/radar/markers/RadarLayerMarker.h"
 #include "hud/radar/render/RadarDraw.h"
+#include "hud/radar/render/RadarPalette.h"
+#include "hud/radar/render/RadarView.h"
 
 goldsrc::cl_enginefunc_t gEngfuncs{};
 
@@ -895,6 +897,42 @@ TEST_F(RadarDrawGlTest, FullPlayerSetAndTrailsMatchSeparateDrawsAcrossRepeatedFr
             EXPECT_EQ(draw_.GetStats().quads, 4320);
         }
     }
+}
+
+TEST_F(RadarDrawGlTest, PlayerConeKeepsScreenSizeAndTintAcrossMapScales)
+{
+    auto render = [&](float scale) {
+        RadarTransform transform{};
+        transform.projection.basis_x = {0, -1};
+        transform.k = scale;
+        ncl_math::Vector2 direction = transform.MarkerDirection(0.0f);
+
+        glClearColor(0, 0, 0, 0);
+        glClear(GL_COLOR_BUFFER_BIT);
+        draw_.BeginPrims();
+        draw_.DrawPlayerCone({64.5f, 64.5f}, direction, 9, ncl_math::kPi / 4.0f, RadarPalette::kHighlight);
+        draw_.EndPrims();
+
+        std::vector<unsigned char> pixels(kImageSize * kImageSize * 4);
+        glReadPixels(0, 0, kImageSize, kImageSize, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        EXPECT_EQ(glGetError(), GL_NO_ERROR);
+        return pixels;
+    };
+
+    std::vector<unsigned char> reference = render(1.0f);
+    ncl_math::Color ahead = ReadPixel(64, 44);
+    EXPECT_NEAR(ahead.r, 37, 1);
+    EXPECT_NEAR(ahead.g, 48, 1);
+    EXPECT_NEAR(ahead.b, 38, 1);
+    EXPECT_EQ(ReadPixel(64, 66).g, 0);
+
+    for (float scale : {0.12f, 0.5f, 2.0f})
+    {
+        SCOPED_TRACE(scale);
+        EXPECT_EQ(render(scale), reference);
+    }
+
+    EXPECT_EQ(VisiblePixels(render(0.0f)), 0);
 }
 
 TEST_F(RadarDrawGlTest, CoincidentPlayerCrossfadeKeepsOpaqueMarkerBrightness)
