@@ -3,7 +3,7 @@
 #include <vgui_controls/Frame.h>
 #include <vgui_controls/PHandle.h>
 
-#include "GameUi/SettingsShare.h"
+#include "RadarPreview.h"
 #include "CvarToggleCheckButton.h"
 #include "CvarSlider.h"
 

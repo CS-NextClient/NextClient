@@ -281,7 +281,7 @@ namespace
 
 bool CL_IsServerControlledCvar(const char* name)
 {
-    CvarData* data = FindActiveSandboxCvar(name);
+    const CvarData* data = FindActiveSandboxCvar(name);
     return data && data->status == CvarStatus::Locked;
 }
 

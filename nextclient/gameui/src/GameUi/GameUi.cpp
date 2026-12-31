@@ -316,6 +316,12 @@ void CGameUI::Initialize(CreateInterfaceFn *factories, int count)
     }
 
     g_pScenePreview = static_cast<ScenePreviewInterface*>(factory(SCENE_PREVIEW_INTERFACE_VERSION, nullptr));
+    if (!g_pScenePreview)
+    {
+        Error(_T("next_engine_mini.dll is missing required interface " SCENE_PREVIEW_INTERFACE_VERSION));
+        return;
+    }
+
     m_MaterialEditor = g_pEngineMini->GetMaterialEdit();
     m_FileSystem = g_pFullFileSystem;
     m_Surface = vgui2::surface();

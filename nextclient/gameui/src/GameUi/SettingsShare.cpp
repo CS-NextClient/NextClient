@@ -9,6 +9,7 @@
 #include <vgui_controls/Controls.h>
 
 #include "GameUi.h"
+#include "OptionsDialog/RadarPreview.h"
 
 using namespace settings_code;
 

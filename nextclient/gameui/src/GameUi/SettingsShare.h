@@ -30,17 +30,6 @@ namespace settings_share
         void Reset();
     };
 
-    class RadarPreview
-    {
-    private:
-        std::array<std::optional<std::string>, settings_code::kFieldCount> originals_;
-
-    public:
-        void Set(settings_code::FieldId field, float value);
-        void Confirm(settings_code::FieldId field, RadarSettings* settings);
-        void Restore();
-    };
-
     void StoreHud(settings_code::Values& values, ncl_math::Color color, hud::BlendMode blend);
     ncl_math::Color GetHudColor(const settings_code::Values& values);
     ncl_math::Color ReadHudColor();

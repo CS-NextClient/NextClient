@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 #include <hud/radar_cvars.h>
 
+#include "GameUi/OptionsDialog/RadarPreview.h"
 #include "GameUi/SettingsShare.h"
 
 using namespace settings_code;

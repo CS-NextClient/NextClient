@@ -638,12 +638,14 @@ void COptionsSubGame::OnResetData()
 
     for (CCvarToggleCheckButton* check : checks_)
     {
+        check->SetSilentMode(true);
         check->Reset();
+        check->SetSilentMode(false);
     }
 
-    camera_check_->SetSelected(settings_share::ReadToggle(settings_code::kBobCamera));
-    disable_shift_check_->SetSelected(settings_share::ReadToggle(settings_code::kViewmodelDisableShift));
-    crosshair_dynamic_check_->SetSelected(settings_share::ReadToggle(settings_code::kDynamicCrosshair));
+    camera_check_->SilentSetSelected(settings_share::ReadToggle(settings_code::kBobCamera));
+    disable_shift_check_->SilentSetSelected(settings_share::ReadToggle(settings_code::kViewmodelDisableShift));
+    crosshair_dynamic_check_->SilentSetSelected(settings_share::ReadToggle(settings_code::kDynamicCrosshair));
 
     InitCrosshairTypeItems();
     InitCrosshairSizeItems();
