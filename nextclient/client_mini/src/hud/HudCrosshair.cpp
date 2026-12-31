@@ -244,9 +244,13 @@ void HudCrosshair::DrawCrosshair(float flTime, int weaponid)
     }
 
     if (cl()->gHUD->m_NightVision->m_fOn)
+    {
         DrawCrosshairEx(iBarSize, flCrosshairDistance, false, {250, 50, 50, 255});
+    }
     else
+    {
         DrawCrosshairEx(iBarSize, flCrosshairDistance, cl_crosshair_translucent_->value > 0.0f, m_color.WithAlpha(255));
+    }
 }
 
 int HudCrosshair::GetWeaponAccuracyFlags(int iWeaponID)

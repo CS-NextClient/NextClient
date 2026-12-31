@@ -221,17 +221,17 @@ namespace settings_share
         float value = engine->pfnGetCvarFloat(kFields[id].cvar);
         switch (id)
         {
-        case kRadarMode:
-            return value >= 1.0f;
+            case kRadarMode:
+                return value >= 1.0f;
 
-        case kViewmodelDisableShift:
-            return value >= 1.0f && value < 2.0f;
+            case kViewmodelDisableShift:
+                return value >= 1.0f && value < 2.0f;
 
-        case kCrosshairTranslucent:
-            return value > 0.0f;
+            case kCrosshairTranslucent:
+                return value > 0.0f;
 
-        default:
-            return value != 0.0f;
+            default:
+                return value != 0.0f;
         }
     }
 
