@@ -41,6 +41,7 @@ public:
     virtual TextRenderInterface* GetTextRender() = 0;
     virtual render::MaterialEditInterface* GetMaterialEdit() = 0;
     virtual bool QueueClientCommand(const char* command) = 0;
+    virtual bool IsServerControlledCvar(const char* name) const = 0;
 };
 
 #define ENGINE_MINI_INTERFACE_VERSION "EngineMini015"

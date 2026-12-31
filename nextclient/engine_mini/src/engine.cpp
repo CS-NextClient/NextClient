@@ -952,6 +952,11 @@ public:
     {
         return command_buffer_.Queue(command);
     }
+
+    bool IsServerControlledCvar(const char* name) const override
+    {
+        return CL_IsServerControlledCvar(name);
+    }
 };
 
 EXPOSE_SINGLE_INTERFACE(EngineMini, EngineMiniInterface, ENGINE_MINI_INTERFACE_VERSION);

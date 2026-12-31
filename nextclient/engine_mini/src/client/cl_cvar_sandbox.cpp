@@ -167,16 +167,27 @@ namespace
         InitSandbox();
     }
 
+    CvarData* FindActiveSandboxCvar(const char* name)
+    {
+        if (!g_CvarsSandboxAvailable || cls->state != goldsrc::ca_active)
+        {
+            return nullptr;
+        }
+
+        auto it = g_SandboxedCvars.find(name);
+        return it == g_SandboxedCvars.end() ? nullptr : &it->second;
+    }
+
     void CvarSet_Hook(const char* name, const char* value, nitroapi::NextHandlerInterface<void, const char*, const char*>* next)
     {
-        if (!g_CvarsSandboxAvailable || cls->state != goldsrc::ca_active || !g_SandboxedCvars.contains(name))
+        CvarData* cvar_data = FindActiveSandboxCvar(name);
+        if (!cvar_data)
         {
             next->Invoke(name, value);
             return;
         }
 
-        auto& cvar_data = g_SandboxedCvars[name];
-        switch (cvar_data.status)
+        switch (cvar_data->status)
         {
             case CvarStatus::Locked:
                 Con_Printf("Can't set cvar \"%s\", this cvar controlled by server until you disconnect\n", name);
@@ -185,9 +196,9 @@ namespace
             case CvarStatus::Unlocked:
                 next->Invoke(name, value);
 
-                if (cvar_data.original_value != value)
+                if (cvar_data->original_value != value)
                 {
-                    cvar_data.original_value = value;
+                    cvar_data->original_value = value;
 
                     g_CvarsSandboxAvailable = BackupCvars();
                     if (!g_CvarsSandboxAvailable)
@@ -267,6 +278,12 @@ namespace
         return 1;
     }
 } // namespace
+
+bool CL_IsServerControlledCvar(const char* name)
+{
+    CvarData* data = FindActiveSandboxCvar(name);
+    return data && data->status == CvarStatus::Locked;
+}
 
 void CL_CvarsSandboxInit()
 {
