@@ -14,6 +14,7 @@
 #include <hud/radar_cvars.h>
 #include <goldsrc/client_api.h>
 
+#include "GameUi/BasePanel.h"
 #include "GameUi/Controls/cvar_context_menu.h"
 #include "GameUi/GameUi.h"
 
@@ -310,7 +311,7 @@ void CHudRadarDialog::Activate()
     input()->SetAppModalSurface(GetVPanel());
 
     // Resource loading and reparenting must finish before positioning the dialog.
-    MoveToCenterOfScreen();
+    BasePanel()->PositionOptionsSubDialog(*this);
 }
 
 void CHudRadarDialog::OnClose()

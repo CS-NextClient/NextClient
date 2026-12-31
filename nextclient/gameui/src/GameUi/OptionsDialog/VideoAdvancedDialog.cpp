@@ -8,6 +8,7 @@
 #include <vgui_controls/ComboBox.h>
 #include <vgui_controls/TextEntry.h>
 
+#include "GameUi/BasePanel.h"
 #include "GameUi/GameUi.h"
 
 CVideoAdvancedDialog::CVideoAdvancedDialog(vgui2::Panel *parent) :
@@ -16,7 +17,6 @@ CVideoAdvancedDialog::CVideoAdvancedDialog(vgui2::Panel *parent) :
     SetBounds(0, 0, 372, 150);
 
     SetTitle("#GameUI_VideoAdvanced", true);
-    MoveToCenterOfScreen();
     SetSizeable(false);
     SetMoveable(true);
     SetDeleteSelfOnClose(true);
@@ -61,6 +61,7 @@ CVideoAdvancedDialog::~CVideoAdvancedDialog()
 void CVideoAdvancedDialog::Activate()
 {
     BaseClass::Activate();
+    BasePanel()->PositionOptionsSubDialog(*this);
 
     vgui2::input()->SetAppModalSurface(GetVPanel());
 }

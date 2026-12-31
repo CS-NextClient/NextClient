@@ -17,6 +17,7 @@
 #include <vgui/IInputInternal.h>
 
 #include "FileSystem.h"
+#include "GameUi/BasePanel.h"
 
 #define OPTIONS_FILE "user.scr"
 
@@ -53,7 +54,6 @@ CMultiplayerAdvancedDialog::CMultiplayerAdvancedDialog(vgui2::Panel *parent) :
     LoadControlSettings("Resource\\MultiplayerAdvancedDialog.res");
     CreateControls();
 
-    MoveToCenterOfScreen();
     SetSizeable(false);
     SetDeleteSelfOnClose(true);
 }
@@ -65,7 +65,15 @@ CMultiplayerAdvancedDialog::~CMultiplayerAdvancedDialog(void)
 
 void CMultiplayerAdvancedDialog::Activate(void)
 {
+    int x, y, wide, tall;
+    vgui2::surface()->GetWorkspaceBounds(x, y, wide, tall);
+    if (GetTall() > tall)
+    {
+        SetTall(tall);
+    }
+
     BaseClass::Activate();
+    BasePanel()->PositionOptionsSubDialog(*this);
 
     vgui2::input()->SetAppModalSurface(GetVPanel());
 }
