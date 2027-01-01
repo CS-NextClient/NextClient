@@ -17,14 +17,27 @@ The server sends the private resource list only to clients that report NextClien
 
 The natives return `1` on success or `0` on failure. Invalid arguments are reported in the server module log. `ncl_mat_unbind` also returns `0` when the specified binding is absent.
 
+All six material natives take an optional final argument, `recipient = 0`. The `entity` argument identifies the object being drawn. The `recipient` argument selects who sees the change.
+
+| `recipient` | Audience |
+|---|---|
+| `0` or omitted | All eligible players, including late joiners. |
+| `id` | Only the connected player with that positive index. |
+
+A negative index, an out-of-range index or a disconnected player makes the native return `0` without changing any settings. Disconnecting discards personal settings. The next player in the same slot receives the shared settings.
+
+Update the server module and recompile plugins that use material natives with the matching `next_client_api.inc`. The Pawn compiler supplies `0` when the source omits `recipient`.
+
 | Function | Purpose |
 |---|---|
 | `ncl_mat_bind` | Bind the named preset material. Adding a new binding replaces the rendered material for the same texture. Binding an existing preset/material pair again leaves it unchanged. Stored instance parameter values remain in effect. |
-| `ncl_mat_unbind` | Remove the named preset material binding. |
-| `ncl_mat_clear` | Clear the entity's materials and stop its material synchronization. |
+| `ncl_mat_unbind` | Remove the named binding from the selected scope. Removing a personal binding preserves the shared one. |
+| `ncl_mat_clear` | With `id`, clear that player's personal settings and restore the current shared settings. With `0`, remove all shared and personal settings for the entity. |
 | `ncl_mat_param` | Set one instance scalar on the material identified by its model texture name. |
 | `ncl_mat_param_all` | Set one instance scalar on every bound material declaring that parameter. |
 | `ncl_mat_through_walls` | Explicit transmission outside PVS for a bound entity to ready clients with `NCL_FEATURE_MATERIALS_V1`. Disable restores PAS material synchronization. See [effects](material-effects.md#server-control). |
+
+The client applies shared bindings first and personal bindings last. A personal parameter overrides the same shared key, including its texture name if specified. Other shared changes continue to apply. A personal setting for transmission outside the potentially visible set (PVS) overrides the shared setting. Clearing the personal settings restores the current shared settings.
 
 Materials can be assigned to server entities. For Counter-Strike weapons, the assignment follows pickup and dropping. While a player carries the weapon, the material appears on the first-person weapon and carried `p_` model. After dropping, it appears on the weapon on the ground.
 

@@ -23,7 +23,7 @@ python tools/test_server/test_server.py prepare
 
 Инструмент ищет `NextClientServerApi` рядом с этим репозиторием и на один каталог выше. Например, для `D:/projects/nextclient/NextClient` будет найден `D:/projects/NextClientServerApi`.
 
-В Windows модуль ищется в `cmake-build-release-visual-studio-2026-x86` и `cmake-build-release-visual-studio-2022-x86`; в Linux проверяются `cmake-build-release-wsl` и `cmake-build-release-linux`. На обеих платформах также проверяются `build/Release`, `build` и `addons/amxmodx/modules` внутри репозитория API. Модуль должен иметь формат x86 PE/ELF для текущей платформы и содержать native `ncl_mat_through_walls`; заголовочный файл должен объявлять эту функцию.
+В Windows модуль ищется в `cmake-build-release-visual-studio-2026-x86` и `cmake-build-release-visual-studio-2022-x86`; в Linux проверяются `cmake-build-release-wsl` и `cmake-build-release-linux`. На обеих платформах также проверяются `build/Release`, `build` и `addons/amxmodx/modules` внутри репозитория API. Модуль должен иметь формат x86 PE/ELF для текущей платформы и регистрировать натив `ncl_mat_through_walls`. В заголовочном файле из той же сборки этот натив должен принимать необязательный аргумент `recipient`.
 
 Если репозиторий или готовый модуль находится в другом месте, укажите пути явно:
 

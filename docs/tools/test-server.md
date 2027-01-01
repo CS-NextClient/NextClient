@@ -23,7 +23,7 @@ The server remains stopped. Its default directory is `build/test-server/<platfor
 
 API discovery checks `NextClientServerApi` next to this repository and one parent directory above it. For example, `D:/projects/nextclient/NextClient` finds `D:/projects/NextClientServerApi`.
 
-On Windows, module discovery checks `cmake-build-release-visual-studio-2026-x86` and `cmake-build-release-visual-studio-2022-x86`; Linux checks `cmake-build-release-wsl` and `cmake-build-release-linux`. Both platforms also check `build/Release`, `build`, and `addons/amxmodx/modules` within the API repository. The module must match the host's x86 PE/ELF format and expose `ncl_mat_through_walls`; the header must declare that native.
+On Windows, module discovery checks `cmake-build-release-visual-studio-2026-x86` and `cmake-build-release-visual-studio-2022-x86`; Linux checks `cmake-build-release-wsl` and `cmake-build-release-linux`. Both platforms also check `build/Release`, `build`, and `addons/amxmodx/modules` within the API repository. The module must match the host's x86 PE/ELF format and register `ncl_mat_through_walls`. The matching header must declare this native with the optional `recipient` argument.
 
 For another location or build output, specify paths explicitly:
 

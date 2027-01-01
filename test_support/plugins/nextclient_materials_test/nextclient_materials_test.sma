@@ -114,7 +114,7 @@ RemoveTarget(id)
 {
     if (IsTarget(id))
     {
-        ncl_mat_clear(g_Target[id]);
+        ncl_mat_clear(g_Target[id], id);
         engfunc(EngFunc_RemoveEntity, g_Target[id]);
     }
 
@@ -129,7 +129,7 @@ bool:ApplyParameters(id)
 {
     for (new index = 0; index < sizeof PARAM_NAMES; index++)
     {
-        if (!ncl_mat_param_all(g_Target[id], PARAM_NAMES[index], g_Values[id][index]))
+        if (!ncl_mat_param_all(g_Target[id], PARAM_NAMES[index], g_Values[id][index], id))
         {
             Notify(id, "Parameter failed: %s", PARAM_NAMES[index]);
             return false;
@@ -142,22 +142,22 @@ bool:ApplyParameters(id)
 bool:BindTarget(id)
 {
     g_Bound[id] = false;
-    ncl_mat_clear(g_Target[id]);
+    ncl_mat_clear(g_Target[id], id);
 
     new material[64];
     for (new texture = 0; texture < TEXTURE_COUNTS[g_Model[id]]; texture++)
     {
         formatex(material, charsmax(material), "%s_%s_%d", MODEL_NAMES[g_Model[id]], PROGRAMS[g_Program[id]], texture);
-        if (!ncl_mat_bind(g_Target[id], PRESET, material))
+        if (!ncl_mat_bind(g_Target[id], PRESET, material, id))
         {
-            ncl_mat_clear(g_Target[id]);
+            ncl_mat_clear(g_Target[id], id);
             Notify(id, "Binding failed: %s", material);
             return false;
         }
     }
-    if (!ApplyParameters(id) || !ncl_mat_through_walls(g_Target[id], g_OutsidePvs[id]))
+    if (!ApplyParameters(id) || !ncl_mat_through_walls(g_Target[id], g_OutsidePvs[id], id))
     {
-        ncl_mat_clear(g_Target[id]);
+        ncl_mat_clear(g_Target[id], id);
         Notify(id, "Binding setup failed; check the module log.");
         return false;
     }
@@ -443,7 +443,7 @@ bool:SetParameter(id, parameter, Float:value)
     {
         return false;
     }
-    if (!ncl_mat_param_all(g_Target[id], PARAM_NAMES[parameter], value))
+    if (!ncl_mat_param_all(g_Target[id], PARAM_NAMES[parameter], value, id))
     {
         Notify(id, "Parameter update failed: %s", PARAM_NAMES[parameter]);
         return false;
@@ -469,7 +469,7 @@ bool:ReadParameter(const text[], parameter, &Float:value)
 
 SetOutsidePvs(id, bool:enabled)
 {
-    if (ncl_mat_through_walls(g_Target[id], enabled))
+    if (ncl_mat_through_walls(g_Target[id], enabled, id))
     {
         g_OutsidePvs[id] = enabled;
     }

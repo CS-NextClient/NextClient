@@ -6,7 +6,7 @@ This standalone AMX Mod X plugin creates one test model per player. It exercises
 
 ## Install
 
-This plugin runs separately from `nextclient_testlab`. It requires an updated NextClientServerApi module with `ncl_mat_through_walls`; standard TestLab scenarios do not require that module.
+This plugin runs separately from `nextclient_testlab`. Build and run it with matching versions of `next_client_api.inc` and the NextClientServerApi module supporting the `recipient` argument. Standard TestLab scenarios do not require that module.
 
 1. Compile `nextclient_materials_test.sma` as described below or use `nextclient_materials_test.amxx` from the prepared package.
 2. Copy the `.amxx` into the server's game directory at `addons/amxmodx/plugins/nextclient_materials_test.amxx`.
@@ -110,7 +110,9 @@ ncl_fx set glitch_speed 12
 
 `ncl_fx set glitch_speed 0` freezes the pattern. Change `glitch_seed` for a different deformation, or set `glitch 0` to disable it. Test `ncl_fx set dissolve 0.5` and `ncl_fx set noise 0.5` separately, then combine them with fill/outline/glitch. Setting either amount to `1` removes the complete surface and its effect coverage. Repeat with `ncl_fx program weapon_finish`, `ncl_fx spawn ak47` and `ncl_fx spawn chick`.
 
-For outside-PVS checks, leave the target in another room or beyond a map leaf boundary and compare `ncl_fx pvs 1` with `ncl_fx pvs 0`. A second vanilla client should retain normal visibility behavior. GameDLL rejection rules and the engine's maximum number of entities per packet remain in force. The GameDLL visibility cache can retain a recently visible entity briefly after disabling the flag. Console status reports the requested transmission flag and material binding result; the visual PVS observation requires connected clients and is not an automated test.
+Connect two NextClient players with shaders enabled. Have the first player create a model and enable fill and outline. In the open, the second player should see the ordinary model without these effects. Behind an opaque wall, only the first player should see the highlight. Compare both clients from the same camera position.
+
+For outside-PVS checks, leave the target in another room or beyond a map leaf boundary and compare `ncl_fx pvs 1` with `ncl_fx pvs 0`. The second NextClient player and any players using the stock client should retain normal visibility. GameDLL rejection rules and the engine's maximum number of entities per packet remain in force. The GameDLL visibility cache can retain a recently visible entity briefly after disabling the flag. Console status reports the requested transmission flag and material binding result; the visual PVS observation requires connected clients and is not an automated test.
 
 ## Build
 

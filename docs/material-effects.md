@@ -67,6 +67,16 @@ When investigating a problem, save the output of `r_mat_scene_state` in the edit
 
 In a network game, only explicit server calls to `ncl_mat_param_all` or `ncl_mat_param` set `uOccludedAmount` and `uOutlineWidth`. A synchronized binding starts both values at zero regardless of its preset; removing a server parameter disables that effect again. Local model documents and console bindings cannot activate fill or outline. Material mutation commands require a disconnected client. The main-menu editor supports all effects. `ncl_mat_through_walls` separately permits transmission outside PVS.
 
+To highlight a model for one player, pass the same connected player index as the final `recipient` argument to `ncl_mat_bind`, the calls setting `uOccludedAmount` and `uOutlineWidth`, and `ncl_mat_through_walls`. If the material is already shared, set only the personal effect parameters and transmission flag. Leave the shared fill and outline at zero. Restricting transmission alone still allows other players to see shared effects on models they receive normally. See [server material API](weapon-materials-server-api.md#natives).
+
+To turn off a shared highlight for one connected player, override both shared effect parameters and the outside-PVS permission for that player. Use the same parameter scope as the shared calls. This example uses a shared material with parameters set by `ncl_mat_param_all`.
+
+```pawn
+ncl_mat_param_all(entity, "uOccludedAmount", 0.0, id);
+ncl_mat_param_all(entity, "uOutlineWidth", 0.0, id);
+ncl_mat_through_walls(entity, false, id);
+```
+
 Create a preset with the required model texture name, deliver it with the existing private download API, and bind it through `ncl_mat_bind`. The following material parameters enable orange fill and outline:
 
 ```json

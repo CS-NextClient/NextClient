@@ -26,10 +26,10 @@ def Plugins_ResolveApi(config, server_api=None, server_api_module=None):
                            error="NextClientServerApi is required. Use prepare --server-api <repository>.",
                            required_header=kApiHeader)
     include = api / kApiHeader
-    if not re.search(r"^\s*native\s+(?:\w+:)?ncl_mat_through_walls\s*\(",
+    if not re.search(r"^\s*native\s+ncl_mat_through_walls\s*\([^)]*\brecipient\s*=\s*0\s*\)\s*;",
                      include.read_text(encoding="utf-8"), re.M):
         return Result_Make(False, "server_api_outdated", path=str(include),
-                           error="NextClientServerApi must declare ncl_mat_through_walls.")
+                           error="NextClientServerApi must support the recipient argument of ncl_mat_through_walls.")
     configured_module = server_api_module or config["paths"]["server_api_module"]
     name = "nextclientapi_amxx.dll" if os.name == "nt" else "nextclientapi_amxx_i386.so"
     builds = ["cmake-build-release-visual-studio-2026-x86", "cmake-build-release-visual-studio-2022-x86"] \
@@ -43,7 +43,7 @@ def Plugins_ResolveApi(config, server_api=None, server_api_module=None):
                            error=f"Build the {kPlatform} API module or use prepare --server-api-module <{name}>.")
     if not Install_IsX86(module):
         return Result_Make(False, "server_api_wrong_architecture", path=str(module), expected=kPlatform)
-    if kApiNative not in module.read_bytes():
+    if kApiNative + b"\x00" not in module.read_bytes():
         return Result_Make(False, "server_api_outdated", path=str(module),
                            error="The API module must register ncl_mat_through_walls. Build the updated module.")
     return Result_Make(True, "server_api_found", root=str(api), module=str(module), include=str(include))

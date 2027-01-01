@@ -32,7 +32,7 @@ class AllPluginTests(unittest.TestCase):
         api = root / "NextClientServerApi"
         include = api / "addons/amxmodx/scripting/include/next_client_api.inc"
         include.parent.mkdir(parents=True)
-        include.write_text("native ncl_mat_through_walls(entity, bool:enabled = true);\n")
+        include.write_text("native ncl_mat_through_walls(entity, bool:enabled = true, recipient = 0);\n")
         name = "nextclientapi_amxx.dll" if os.name == "nt" else "nextclientapi_amxx_i386.so"
         build = "cmake-build-release-visual-studio-2026-x86" if os.name == "nt" else "cmake-build-release-wsl"
         module = api / build / name
@@ -87,7 +87,8 @@ class AllPluginTests(unittest.TestCase):
             with self.subTest(changed=changed), tempfile.TemporaryDirectory() as directory:
                 api, module = self.ApiFixture(Path(directory))
                 if changed == "header":
-                    (api / "addons/amxmodx/scripting/include/next_client_api.inc").write_text("native old_api();")
+                    (api / "addons/amxmodx/scripting/include/next_client_api.inc").write_text(
+                        "native ncl_mat_through_walls(entity, bool:enabled = true);")
                 elif changed == "module":
                     module.write_bytes(module.read_bytes().replace(b"ncl_mat_through_walls", b"old_material_native_"))
                 else:
@@ -100,7 +101,8 @@ class AllPluginTests(unittest.TestCase):
         from all_plugins import Plugins_ResolveApi
         with tempfile.TemporaryDirectory() as directory:
             api, module = self.ApiFixture(Path(directory))
-            (api / "addons/amxmodx/scripting/include/next_client_api.inc").write_text("// ncl_mat_through_walls is unavailable\n")
+            (api / "addons/amxmodx/scripting/include/next_client_api.inc").write_text(
+                "// native ncl_mat_through_walls(entity, bool:enabled = true, recipient = 0);\n")
             result = Plugins_ResolveApi(Config_Load(), str(api))
             self.assertEqual(result["code"], "server_api_outdated")
 
