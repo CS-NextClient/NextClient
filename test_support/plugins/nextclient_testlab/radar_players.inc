@@ -30,9 +30,6 @@ bool:Players_StartStep(ScenarioId:scenario, step_index, generation)
         {
             new TeamName:team = get_member(g_OperatorSlot, m_iTeam) == TEAM_CT ? TEAM_TERRORIST : TEAM_CT;
             if (!Actors_EnsureTeam(g_OperatorSlot, team)) { return false; }
-            rg_round_respawn(g_OperatorSlot);
-            Radar_ProbeCheck("lifecycle_role", get_member(g_OperatorSlot, m_iTeam) == team, "normal role change and respawn with the same operator userid");
-            Core_StageFinished(generation);
         }
         else if (step_index == 1) { g_ProbeRestarted = false; rg_restart_round(); g_ScenePhase = 70; }
         else
@@ -96,6 +93,20 @@ Players_Tick(ScenarioId:scenario, generation, Float:now)
     if (g_CoreState != Core_Running) { return; }
     if (scenario == Scenario_Lifecycle)
     {
+        if (g_Stage == 0)
+        {
+            // GetIntoGame can return a spectator to observer mode after an early respawn.
+            if (get_member(g_OperatorSlot, m_iJoiningState) != JOINED) { return; }
+            if (!is_user_alive(g_OperatorSlot)) { rg_round_respawn(g_OperatorSlot); }
+
+            new TeamName:team = g_OperatorRole == 1 ? TEAM_TERRORIST : TEAM_CT;
+            new bool:valid = get_member(g_OperatorSlot, m_iTeam) == team && is_user_alive(g_OperatorSlot)
+                && !(get_member(g_OperatorSlot, m_afPhysicsFlags) & PFLAG_OBSERVER);
+            Radar_ProbeCheck("lifecycle_role", valid, "same operator joined the target team alive and left observer mode");
+            if (!valid) { Core_Fail(generation, "lifecycle_role_postcondition_failed"); }
+            else { Core_StageFinished(generation); }
+            return;
+        }
         if (g_ScenePhase == 70 && g_ProbeRestarted && Actors_AreJoined() && Actors_IsJoined(2))
         {
             new bool:valid = Actors_Count() == 3 && !Radar_FindBomb() && !Radar_FindBombBox();

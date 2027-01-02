@@ -149,11 +149,13 @@ Selftests_Core()
     g_CoreState = Core_Running;
     Radar_ProbeCheck("step_while_running_busy", !Core_CanStep(), "running rejects second step");
     new Float:remainder;
-    new msec = Actors_AccumulateMsec(0.0015, remainder);
-    msec += Actors_AccumulateMsec(0.0015, remainder);
+    new msec = Actors_AccumulateMsec(0.0015, remainder, true);
+    msec += Actors_AccumulateMsec(0.0015, remainder, true);
     Radar_ProbeCheck("fractional_msec", msec == 3 && floatabs(remainder) < 0.001, "two 1.5 ms ticks produce 3 ms");
-    Radar_ProbeCheck("gap_rejected", Actors_AccumulateMsec(0.251, remainder) == -1, "no catch-up after 0.25 seconds");
-    Radar_ProbeCheck("msec_bound", Actors_AccumulateMsec(0.125, remainder) == -1, "RunPlayerMove msec never exceeds 100");
+    Radar_ProbeCheck("gap_rejected", Actors_AccumulateMsec(0.251, remainder, false) == -1, "no catch-up after 0.25 seconds");
+    Radar_ProbeCheck("msec_bound", Actors_AccumulateMsec(0.125, remainder, true) == -1, "RunPlayerMove msec never exceeds 100");
+    msec = Actors_AccumulateMsec(0.140, remainder, false);
+    Radar_ProbeCheck("idle_tick_bound", msec == 100 && floatabs(remainder) < 0.001, "idle spawn delay does not carry into the next input");
     Radar_ProbeCheck("pending_wrong_session", !Core_PendingIsValid("wrong", g_MapEpoch, true, 200, 100), "session mismatch rejected");
     Radar_ProbeCheck("pending_wrong_map", !Core_PendingIsValid(g_SessionId, g_MapEpoch, false, 200, 100), "map mismatch rejected");
     Radar_ProbeCheck("pending_expired", !Core_PendingIsValid(g_SessionId, g_MapEpoch, true, 99, 100), "expired pending rejected");
@@ -212,6 +214,10 @@ Selftests_Tick(Float:now)
     }
     else if (g_SelftestCoreStep == 3 && Actors_AreJoined())
     {
+        new bool:fake_clients = (pev(g_ActorSlots[0], pev_flags) & FL_FAKECLIENT) != 0
+            && (pev(g_ActorSlots[1], pev_flags) & FL_FAKECLIENT) != 0
+            && (pev(g_OperatorSlot, pev_flags) & FL_FAKECLIENT) != 0;
+        Radar_ProbeCheck("actor_fake_client_flags", fake_clients, "both players and the technical operator retain FL_FAKECLIENT after joining");
         Core_RoundReset(false);
         g_SelftestCoreStep = 4;
     }

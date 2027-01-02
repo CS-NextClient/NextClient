@@ -70,6 +70,19 @@ bool:Actors_Create(actor, TeamName:team)
     return true;
 }
 
+public Actors_Spawned(slot)
+{
+    // ReGameDLL clears FL_FAKECLIENT on every player spawn.
+    for (new actor = 0; actor < sizeof g_ActorSlots; actor++)
+    {
+        if (g_ActorSlots[actor] == slot && Actors_IsCurrent(actor))
+        {
+            set_pev(slot, pev_flags, pev(slot, pev_flags) | FL_FAKECLIENT);
+            break;
+        }
+    }
+}
+
 Actors_ReleaseInput()
 {
     for (new actor = 0; actor < sizeof g_ActorSlots; actor++)
@@ -170,7 +183,8 @@ bool:Actors_Tick(Float:now)
         {
             continue;
         }
-        new msec = Actors_AccumulateMsec(elapsed, g_ActorMsec[actor]);
+        new bool:has_input = g_ActorForward[actor] != 0.0 || g_ActorButtons[actor] != 0;
+        new msec = Actors_AccumulateMsec(elapsed, g_ActorMsec[actor], has_input);
         if (msec < 0)
         {
             return false;
@@ -198,7 +212,7 @@ bool:Actors_Tick(Float:now)
     return true;
 }
 
-Actors_AccumulateMsec(Float:elapsed, &Float:remainder)
+Actors_AccumulateMsec(Float:elapsed, &Float:remainder, bool:has_input)
 {
     if (elapsed < 0.0 || elapsed > 0.25)
     {
@@ -210,7 +224,8 @@ Actors_AccumulateMsec(Float:elapsed, &Float:remainder)
     if (msec > 100)
     {
         remainder = 0.0;
-        return -1;
+        // A slow spawn can discard idle time, but dropping input would change the scene.
+        return has_input ? -1 : 100;
     }
     remainder -= float(msec);
     return msec;
@@ -447,7 +462,7 @@ bool:Actors_FindMove(actor, Float:distance = 64.0)
         target[0] = origin[0] + floatcos(float(direction * 45), degrees) * distance;
         target[1] = origin[1] + floatsin(float(direction * 45), degrees) * distance;
         target[2] = origin[2];
-        engfunc(EngFunc_TraceHull, origin, target, IGNORE_MONSTERS, HULL_HUMAN, g_ActorSlots[actor], trace);
+        engfunc(EngFunc_TraceHull, origin, target, DONT_IGNORE_MONSTERS, HULL_HUMAN, g_ActorSlots[actor], trace);
         new Float:fraction;
         get_tr2(trace, TR_flFraction, fraction);
         if (fraction == 1.0 && !get_tr2(trace, TR_StartSolid))

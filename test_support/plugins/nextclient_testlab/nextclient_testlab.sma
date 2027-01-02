@@ -38,6 +38,7 @@ public plugin_init()
     register_concmd("nct_anchor", "Radar_Anchor", 0, "", 0);
     register_forward(FM_StartFrame, "Radar_StartFrame");
     register_forward(FM_AddToFullPack, "Diagnostics_FullPack", true);
+    RegisterHookChain(RG_CBasePlayer_Spawn, "Actors_Spawned", true);
     RegisterHookChain(RG_CSGameRules_RestartRound, "Radar_RoundRestarted", true);
     RegisterHookChain(RG_CBasePlayer_ImpulseCommands, "Radar_InputObserved");
     RegisterHam(Ham_Use, "hostage_entity", "Radar_HostageUsed", true);
