@@ -82,6 +82,10 @@ The correction for `kz_j2s_darktower` separates the courtyard, tower base, two s
 
 `de_dust2002_radar.txt` hides two strips of wall at Z = 48 outside the playable area. The corrections for `de_dust`, `de_dust2`, `de_dust2_snow` and `de_dust2_winter` remove exterior details that expand the overview bounds. The correction for `de_inferno_2x2` hides three isolated wall fragments beyond the end of the route.
 
+`de_nuke_radar.txt` keeps the lower bombsite, side passages, catwalks and vents on one underground layer. The main floor and rooftops each have their own layer. Small rock and roof fragments that covered underground passages are hidden. Overlap warnings are expected where the catwalks cross the floor below and where structures overlap on the other two layers.
+
+`de_torn_radar.txt` keeps both bombsites and the routes from both spawns on one layer. It hides the roofs over the passages to the temple and keeps the roof players can cross from CT spawn. The two floors near Terrorist spawn share the same outline, so overlap warnings for `Main` are expected.
+
 `de_train_radar.txt` hides roof sections at Z = 160 and Z = 240 to expose the tracks, train cars and passages underneath. These display corrections preserve floor selection.
 
 `fy_pool_day_radar.txt` hides the roof over the locker rooms at Z = 192 and the floor beneath the map at Z = -220. The pool bottom and the locker rooms remain visible. The correction preserves automatic layer selection.

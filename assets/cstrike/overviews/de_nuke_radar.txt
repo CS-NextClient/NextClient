@@ -1,0 +1,16 @@
+radar
+{
+    layers
+    {
+        layer { name "Underground" min_z "-800" max_z "-528" }
+        layer { name "Main" min_z "-528" max_z "-280" }
+        layer { name "Upper" min_z "-280" max_z "64" }
+        hide { mins "240 -992 -288" maxs "256 -928 -95" }
+        hide { mins "432 -1536 -96" maxs "544 -1472 -95" }
+        hide { mins "736 -1536 -96" maxs "848 -1472 -95" }
+        hide { mins "320 -2496 -415.99" maxs "768 -2304 -32" }
+        hide { mins "448 -2560 -256" maxs "658.29 -2496 -32" }
+        hide { mins "640 -2528 -256" maxs "677 -2496 -224" }
+        hide { mins "1392 -2416 -100" maxs "1472 -2368 -32" }
+    }
+}

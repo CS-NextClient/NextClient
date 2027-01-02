@@ -1,0 +1,17 @@
+radar
+{
+    layers
+    {
+        layer { name "Main" min_z "-4096" max_z "4096" }
+        hide { mins "-4096 -4096 -32" maxs "4096 4096 4096" }
+        hide { mins "-4096 -864 -96" maxs "4096 4096 -32" }
+        hide { mins "-2304 -1216 -240" maxs "-784 256 -32" }
+        hide { mins "-1824 2016 -112" maxs "-1712 2240 -96" }
+        hide { mins "-1256 8 -368" maxs "-1224 32 -367" }
+        hide { mins "-1144 2496 -112" maxs "-944 2752 -96" }
+        hide { mins "-448 -48 -160" maxs "24 608 -96" }
+        hide { mins "-128 2072 -124" maxs "128 2240 -96" }
+        hide { mins "1104 992 -136" maxs "1168 1232 -96" }
+        hide { mins "2184 108 -112" maxs "2280 256 -96" }
+    }
+}
