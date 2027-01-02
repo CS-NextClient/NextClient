@@ -63,6 +63,8 @@ Record missing dependencies and skipped checks explicitly. Compare performance u
 
 ## Runtime evidence
 
+Before loading `bhop_worms`, copy `bhop_worms.bsp` to `cstrike/maps/` and both `worms.wad` and `timecounter.wad` from the map package to `cstrike/` on the server and the client. A missing WAD can stop the dedicated server during map loading, before the client connects.
+
 The developer runs the installed game and follows the [acceptance cases](radar-layer-cases.md) in radar modes 5 and 6, including the expanded radar. Record the loaded client revision and configuration. Complete installation using the [installation procedure](installation-and-factory.md).
 
 For each case, record the map and route, radar and observer modes, expected floor, screenshot or video, and `radar_layers_dump` before, during, and after the action. Use `pass`, `fail`, or `not_run`. A failure report includes the exact trigger and the corresponding dump fields. Field meanings are listed in the [radar reference](../radar-layers.md).
