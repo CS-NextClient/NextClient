@@ -1,3 +1,5 @@
+import base64
+import binascii
 import hashlib
 import json
 import os
@@ -12,6 +14,7 @@ from common import (Path_Inside, Path_Resolve, Result_Make,
 kMaterialsMarker = ".nextclient-materials-build.json"
 kMaterialsPlugin = "nextclient_materials_test.amxx"
 kApiHeader = "addons/amxmodx/scripting/include/next_client_api.inc"
+kApiKeys = "addons/amxmodx/data/nextclient_api/pkeys"
 kApiNative = b"ncl_mat_through_walls"
 
 
@@ -103,6 +106,16 @@ def Plugins_EnableMaterials(root):
     Plugins_ReplaceFiles(root, Plugins_ConfigFiles(root))
 
 
+def Plugins_IsPublicKeyPem(data):
+    lines = data.splitlines()
+    if len(lines) < 3 or lines[0] != b"-----BEGIN PUBLIC KEY-----" or lines[-1] != b"-----END PUBLIC KEY-----":
+        return False
+    try:
+        return bool(base64.b64decode(b"".join(lines[1:-1]), validate=True))
+    except binascii.Error:
+        return False
+
+
 def Plugins_BuildMaterials(config, lock, api):
     from install import Install_RunCompiler
     from runtime import Runtime_Status
@@ -121,6 +134,21 @@ def Plugins_BuildMaterials(config, lock, api):
     name = "nextclientapi_amxx.dll" if os.name == "nt" else "nextclientapi_amxx_i386.so"
     files = {"cstrike/addons/amxmodx/modules/" + name: Path(api["module"]),
              "cstrike/" + kApiHeader: Path(api["include"])}
+    active = Path_Inside(api["root"], f"{kApiKeys}/active.txt")
+    if active.is_file():
+        # The Linux API reads each name with std::getline and keeps a trailing CR.
+        versions = active.read_bytes().splitlines()
+        files[f"cstrike/{kApiKeys}/active.txt"] = b"".join(entry + b"\n" for entry in versions)
+        for entry in versions:
+            version = entry.decode("ascii", errors="replace")
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", version):
+                return Result_Make(False, "server_api_invalid_public_key", path=str(active), version=version)
+            relative = f"{kApiKeys}/{version}.pem"
+            key = Path_Inside(api["root"], relative)
+            data = key.read_bytes() if key.is_file() else b""
+            if not Plugins_IsPublicKeyPem(data):
+                return Result_Make(False, "server_api_invalid_public_key", path=str(key), version=version)
+            files["cstrike/" + relative] = data
     for path in sorted(resources.rglob("*")):
         if path.is_file():
             relative = path.relative_to(resources).as_posix()
@@ -137,8 +165,9 @@ def Plugins_BuildMaterials(config, lock, api):
         metadata = dict(result["details"]["build"], platform=kPlatform, server_api=api,
                         module_hash=hashlib.sha256(Path(api["module"]).read_bytes()).hexdigest(),
                         header_hash=hashlib.sha256(Path(api["include"]).read_bytes()).hexdigest(),
-                        resources={name: hashlib.sha256(path.read_bytes()).hexdigest()
-                                   for name, path in files.items() if name.startswith("cstrike/materials/")})
+                        resources={name: hashlib.sha256(source if isinstance(source, bytes) else source.read_bytes()).hexdigest()
+                                   for name, source in files.items()
+                                   if name.startswith(("cstrike/materials/", f"cstrike/{kApiKeys}/"))})
         files["cstrike/addons/amxmodx/plugins/" + kMaterialsPlugin] = destination
         files[kMaterialsMarker] = (json.dumps(metadata, indent=2) + "\n").encode("utf-8")
         files.update(configs)

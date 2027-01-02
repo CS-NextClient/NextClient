@@ -17,7 +17,9 @@ Requirements: Python 3.12 or newer, access to Steam and the pinned HTTPS archive
 python tools/test_server/test_server.py prepare
 ```
 
-This single command installs the Valve server, ReHLDS, ReGameDLL, Metamod, AMX Mod X and ReAPI; compiles and enables both `nextclient_testlab` and `nextclient_materials_test`; installs the NextClientServerApi module and header; and copies the material preset and dissolve mask.
+The command installs the Valve server, ReHLDS, ReGameDLL, Metamod, AMX Mod X and ReAPI. It compiles and enables `nextclient_testlab` and `nextclient_materials_test`, installs the NextClientServerApi module and header, and copies the material preset and dissolve mask.
+
+If the NextClientServerApi repository provides `addons/amxmodx/data/nextclient_api/pkeys/active.txt`, the tool installs the list with LF line endings and the public keys it names. Before deploying the module, the tool checks the file names, the PEM delimiters and the Base64 payload. The server API parses the keys when it loads them.
 
 The server remains stopped. Its default directory is `build/test-server/<platform>`. Start it with `python tools/test_server/test_server.py start --map cs_office`, then connect from the manually started client to `127.0.0.1:27020`.
 
@@ -31,7 +33,7 @@ For another location or build output, specify paths explicitly:
 python tools/test_server/test_server.py prepare --server-api D:/projects/NextClientServerApi --server-api-module D:/build/api/nextclientapi_amxx.dll
 ```
 
-`--server-api-module` is optional when discovery finds the build. Successful preparation saves explicit paths in the selected local JSON configuration and preserves other settings. `prepare` creates that configuration when missing. Missing or outdated API files produce an error with the searched paths before any download or server installation; preparation never silently omits a plugin. It copies the ready API binary without building the API repository. Use `prepare --repair-base` to reinstall the Valve base as well.
+`--server-api-module` is optional when discovery finds the build. Successful preparation saves explicit paths in the selected local JSON configuration and preserves other settings. `prepare` creates that configuration when missing. The tool checks the API header and module before downloading archives or installing the server. If either is missing or outdated, preparation stops and reports the paths it checked. It copies the ready API binary without building the API repository. Use `prepare --repair-base` to reinstall the Valve base as well.
 
 Repeat `prepare` to refresh the complete installation. `build` recompiles the installed plugin set and refreshes material resources and the API binary on a full installation. The server must be stopped for either operation.
 

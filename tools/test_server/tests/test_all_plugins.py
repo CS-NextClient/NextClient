@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -142,6 +143,52 @@ class AllPluginTests(unittest.TestCase):
             metadata = Json_Read(server / ".nextclient-materials-build.json")
             self.assertEqual(metadata["platform"], kPlatform)
             self.assertIn("module_hash", metadata)
+
+    def test_api_deploys_only_active_public_keys(self):
+        from all_plugins import Plugins_BuildMaterials, Plugins_ResolveApi
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            api, _ = self.ApiFixture(root)
+            config, server = self.ServerFixture(root)
+            relative = "addons/amxmodx/data/nextclient_api/pkeys"
+            keys = api / relative
+            keys.mkdir(parents=True)
+            (keys / "active.txt").write_bytes(b"rsa-1\r\nrsa-2\r\n")
+            for version in [1, 2, 3]:
+                (keys / f"rsa-{version}.pem").write_text(
+                    f"-----BEGIN PUBLIC KEY-----\nfixture{version}\n-----END PUBLIC KEY-----\n")
+            resolved = Plugins_ResolveApi(config, str(api))["details"]
+            with patch("install.Install_RunCompiler", side_effect=self.CompileFixture):
+                result = Plugins_BuildMaterials(config, {}, resolved)
+            self.assertTrue(result["ok"], result)
+            installed = server / "cstrike" / relative
+            self.assertEqual({path.name for path in installed.iterdir()}, {"active.txt", "rsa-1.pem", "rsa-2.pem"})
+            for path in installed.iterdir():
+                expected = b"rsa-1\nrsa-2\n" if path.name == "active.txt" else (keys / path.name).read_bytes()
+                self.assertEqual(path.read_bytes(), expected)
+                resources = result["details"]["build"]["resources"]
+                self.assertEqual(resources[f"cstrike/{relative}/{path.name}"], hashlib.sha256(expected).hexdigest())
+
+    def test_invalid_key_list_stops_api_deployment_before_compilation(self):
+        from all_plugins import Plugins_BuildMaterials, Plugins_ResolveApi
+        for version in ["missing", "../outside", "not-public", "truncated", "invalid-base64"]:
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                api, module = self.ApiFixture(root)
+                config, server = self.ServerFixture(root)
+                keys = api / "addons/amxmodx/data/nextclient_api/pkeys"
+                keys.mkdir(parents=True)
+                (keys / "active.txt").write_text(version + "\n")
+                (keys / "not-public.pem").write_text("unrelated file")
+                (keys / "truncated.pem").write_text("-----BEGIN PUBLIC KEY-----\n")
+                (keys / "invalid-base64.pem").write_text("-----BEGIN PUBLIC KEY-----\n=\n-----END PUBLIC KEY-----\n")
+                (keys.parent / "outside.pem").write_text("-----BEGIN PUBLIC KEY-----\n")
+                resolved = Plugins_ResolveApi(config, str(api))["details"]
+                with patch("install.Install_RunCompiler", side_effect=self.CompileFixture) as compiler:
+                    result = Plugins_BuildMaterials(config, {}, resolved)
+                self.assertEqual(result["code"], "server_api_invalid_public_key")
+                compiler.assert_not_called()
+                self.assertFalse((server / "cstrike/addons/amxmodx/modules" / module.name).exists())
 
     def test_failed_material_compilation_preserves_installed_files_and_config(self):
         from all_plugins import Plugins_BuildMaterials, Plugins_ResolveApi
